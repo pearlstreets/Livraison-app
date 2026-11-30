@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { motifCotransport } from '../services/cotransport';
+import { motifCotransport, statutModifiable } from '../services/cotransport';
 
 const BRAND = '#FF6A13';
 
@@ -32,6 +32,9 @@ export default function StatutCotransportScreen({ navigation }) {
   };
 
   const assurance = motif === 'assurance';
+  // Pays, véhicule ou plafond : passage en auto-entrepreneur proposé d'abord
+  // (serveur récent seulement), le support devient secondaire.
+  const passageAE = ['pays', 'vehicule', 'plafond'].includes(motif) && statutModifiable(user);
   const attestationEnvoyee = assurance && typeof user?.rc_pro_url === 'string' && user.rc_pro_url.trim().length > 0;
   // Motif inconnu (ajouté plus tard côté serveur) : texte générique, jamais
   // celui d'un autre motif.
@@ -76,9 +79,14 @@ export default function StatutCotransportScreen({ navigation }) {
           <Text style={s.boutonTxt}>{t('cotransportInsuranceSend')}</Text>
         </Pressable>
       )}
+      {passageAE && (
+        <Pressable style={s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('MonStatut')}>
+          <Text style={s.boutonTxt}>{t('monStatutSubmit')}</Text>
+        </Pressable>
+      )}
       {motif === 'vehicule' && (
-        <Pressable style={s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('Vehicle')}>
-          <Text style={s.boutonTxt}>{t('cotransportChangeVehicle')}</Text>
+        <Pressable style={passageAE ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('Vehicle')}>
+          <Text style={passageAE ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportChangeVehicle')}</Text>
         </Pressable>
       )}
       {assurance ? (
@@ -86,8 +94,8 @@ export default function StatutCotransportScreen({ navigation }) {
           {relecture ? <ActivityIndicator color={BRAND} /> : <Text style={s.boutonSecondaireTxt}>{t('cotransportRefresh')}</Text>}
         </Pressable>
       ) : (
-        <Pressable style={motif === 'vehicule' ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('ContactSupport')}>
-          <Text style={motif === 'vehicule' ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportContactSupport')}</Text>
+        <Pressable style={motif === 'vehicule' || passageAE ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('ContactSupport')}>
+          <Text style={motif === 'vehicule' || passageAE ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportContactSupport')}</Text>
         </Pressable>
       )}
     </ScrollView>
