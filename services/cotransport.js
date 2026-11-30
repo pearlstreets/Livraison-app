@@ -30,8 +30,9 @@ export const PAYS_PARTICULIER = ['FR', 'GP', 'MQ', 'RE', 'GF', 'IE', 'GB', 'DK',
 export const PAYS_ASSURANCE_PARTICULIER = ['GB', 'IE'];
 
 // Ce qui manque au particulier pour livrer, selon le serveur
-// (cotransport_motif) : '' (rien), 'cgu', 'trajets', 'pays', 'vehicule' ou
-// 'assurance'. Champ absent (ancien serveur) : déduit de cgu_a_jour et des
+// (cotransport_motif) : '' (rien), 'cgu', 'trajets', 'pays', 'vehicule',
+// 'assurance' ou 'plafond' (plafond annuel des participations atteint, plus de
+// course jusqu'au 1er janvier). Champ absent (ancien serveur) : déduit de cgu_a_jour et des
 // trajets, 'cgu' ou '' ; sans cotransport_requis, toujours ''. Réservé aux
 // particuliers : un pro (statut connu autre que particulier) n'est jamais bloqué.
 export function motifCotransport(user) {
@@ -39,7 +40,7 @@ export function motifCotransport(user) {
   if (typeof user?.legal_status === 'string' && user.legal_status && user.legal_status !== 'particulier') return '';
   const motif = user?.cotransport_motif;
   if (typeof motif === 'string') {
-    return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance'].includes(motif) ? motif : '';
+    return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance', 'plafond'].includes(motif) ? motif : '';
   }
   return user?.cgu_a_jour !== true || trajetsDe(user).length === 0 ? 'cgu' : '';
 }
@@ -50,10 +51,11 @@ export function cotransportAFaire(user) {
   return motif === 'cgu' || motif === 'trajets';
 }
 
-// Écran « Statut à changer » ou « Attestation d'assurance » à montrer.
+// Écran « Statut à changer », « Attestation d'assurance » ou « Plafond annuel
+// atteint » à montrer.
 export function cotransportBloque(user) {
   const motif = motifCotransport(user);
-  return motif === 'pays' || motif === 'vehicule' || motif === 'assurance';
+  return motif === 'pays' || motif === 'vehicule' || motif === 'assurance' || motif === 'plafond';
 }
 
 // Page des CGU dans la langue de l'app (adresse du serveur si elle est donnée).
