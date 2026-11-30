@@ -22,6 +22,8 @@ import { chargerDocumentsSeuil, donneesConnues, ecouter, estDocumentsRequis, sig
 import { chargerEtapes, cleCourse, enregistrerEtape, garderSeulement, lireEtape, oublierEtape } from '../services/etapesCourses';
 import { annoncerCourses, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
 import { peutSimuler } from '../utils/simulation';
+import { cotransportAFaire } from '../services/cotransport';
+import NouvellesConditionsScreen from './NouvellesConditionsScreen';
 
 // Libellé de l'étape en cours d'une course acceptée (index DeliveryFlow).
 const ACTIVE_STEP_KEYS = ['pickup', 'enRoute', 'arrived', 'deliveryCode', 'deliveryDone'];
@@ -531,6 +533,12 @@ export default function OrdersScreen({ navigation, route }) {
         <Text style={styles.deactivatedSub}>{t('accountDeactivatedMsg')}</Text>
       </View>
     );
+  }
+
+  // Livreur particulier : nouvelles conditions (CGU, trajets) avant l'accueil.
+  // Jamais pendant une course en cours, qui reste accessible.
+  if (cotransportAFaire(user) && active.length === 0) {
+    return <NouvellesConditionsScreen />;
   }
 
   if (carteVide && !vueListe) {
