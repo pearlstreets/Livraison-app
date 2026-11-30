@@ -11,7 +11,7 @@ const BRAND = '#FF6A13';
 
 // Livreur particulier qui ne peut plus livrer en l'état (cotransport_motif) :
 // pays non ouvert, véhicule autre que la voiture, attestation d'assurance
-// manquante (GB, IE). Affiché à la place de l'accueil ; la barre d'onglets
+// manquante (GB, IE), plafond annuel des participations atteint. Affiché à la place de l'accueil ; la barre d'onglets
 // reste là (Profil, déconnexion, suppression du compte).
 export default function StatutCotransportScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -33,10 +33,22 @@ export default function StatutCotransportScreen({ navigation }) {
 
   const assurance = motif === 'assurance';
   const attestationEnvoyee = assurance && typeof user?.rc_pro_url === 'string' && user.rc_pro_url.trim().length > 0;
-  const titre = assurance ? t('cotransportInsuranceTitle') : t('cotransportStatusTitle');
-  const texte = assurance
-    ? (attestationEnvoyee ? t('cotransportInsuranceSent') : t('cotransportInsuranceText'))
-    : motif === 'vehicule' ? t('cotransportVehicleText') : t('cotransportCountryText');
+  // Motif inconnu (ajouté plus tard côté serveur) : texte générique, jamais
+  // celui d'un autre motif.
+  const titres = {
+    assurance: 'cotransportInsuranceTitle',
+    pays: 'cotransportStatusTitle',
+    vehicule: 'cotransportStatusTitle',
+    plafond: 'cotransportCapTitle',
+  };
+  const textes = {
+    assurance: attestationEnvoyee ? 'cotransportInsuranceSent' : 'cotransportInsuranceText',
+    pays: 'cotransportCountryText',
+    vehicule: 'cotransportVehicleText',
+    plafond: 'cotransportCapText',
+  };
+  const titre = t(titres[motif] || 'cotransportBlockedTitle');
+  const texte = t(textes[motif] || 'cotransportBlockedText');
 
   return (
     <ScrollView style={s.ecran} contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]}>
