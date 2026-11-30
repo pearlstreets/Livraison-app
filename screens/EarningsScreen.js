@@ -51,7 +51,7 @@ export default function EarningsScreen({ navigation }) {
   const bankLabel = bankTail ? `••${bankTail}` : t('yourSavedAccount');
   const [encaissModal, setEncaissModal] = useState(false);
   // Virement instantané : limites lues sur le serveur (3 par jour, minimum, banque).
-  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice);
+  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice, user);
 
   useFocusEffect(useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -76,7 +76,7 @@ export default function EarningsScreen({ navigation }) {
         <View style={s.balanceCard}>
           <Text style={s.balanceLabel}>{t('currentBalance')}</Text>
           <Text style={s.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{earn.earnings}</Text>
-          <Text style={s.cashoutLimit}>{nextPayoutText(wallet, t, fmtPrice)}</Text>
+          <Text style={s.cashoutLimit}>{nextPayoutText(wallet, t, fmtPrice, user)}</Text>
           <Pressable style={[s.encaissBtn, (earn.earningsCents <= 0 || blocked) && { opacity: 0.4 }]} onPress={startEncaiss}>
             <Ionicons name="flash" size={16} color={BRAND} />
             <Text style={s.encaissTxt}>{t('cashout')}</Text>
