@@ -5,6 +5,7 @@ import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
@@ -12,7 +13,7 @@ import { formatDayMonth, isSameDay } from '../lib/i18nFormat';
 
 const BRAND = '#FF6A13';
 
-const HistoryOrderItem = React.memo(({ order, navigation, t, fmtPrice }) => {
+const HistoryOrderItem = React.memo(({ order, navigation, t, fmtPrice, sansBonus }) => {
   const { colors } = useTheme();
   const s = stylesPour(colors);
   const isCancelled = order.status === 'cancelled';
@@ -39,7 +40,7 @@ const HistoryOrderItem = React.memo(({ order, navigation, t, fmtPrice }) => {
             </Text>
             {!isCancelled && Number(order.tipEur) > 0 && <Text style={s.orderTip}>+ {fmtPrice(Number(order.tipEur))} {t('tip')}</Text>}
           </View>
-          {!isCancelled && Number(order.bonusEur) > 0 && (
+          {!sansBonus && !isCancelled && Number(order.bonusEur) > 0 && (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Text style={s.orderBonus}>+ {fmtPrice(Number(order.bonusEur))} {t('bonusShort')}</Text>
             </View>
@@ -71,6 +72,8 @@ export default function DeliveryHistoryScreen({ navigation }) {
   const { colors } = useTheme();
   const s = stylesPour(colors);
   const { user, deliveryHistory: historiqueBrut } = useAuth();
+  // Particulier (cotransportage) : aucun bonus de demande affiché.
+  const particulier = estCotransport(user);
   // Liste toujours exploitable, même si le contexte n'en fournit pas encore.
   const deliveryHistory = Array.isArray(historiqueBrut) ? historiqueBrut : [];
   const { fmtPrice } = useCurrency();
@@ -113,8 +116,8 @@ export default function DeliveryHistoryScreen({ navigation }) {
   }, [historiqueBrut, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderItem = useCallback(({ item }) => (
-    <HistoryOrderItem order={item} navigation={navigation} t={t} fmtPrice={fmtPrice} />
-  ), [navigation, t, fmtPrice]);
+    <HistoryOrderItem order={item} navigation={navigation} t={t} fmtPrice={fmtPrice} sansBonus={particulier} />
+  ), [navigation, t, fmtPrice, particulier]);
 
   const renderSectionHeader = useCallback(({ section }) => (
     <Text style={s.dateHeader}>{section.title}</Text>

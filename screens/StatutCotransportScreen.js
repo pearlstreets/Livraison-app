@@ -1,0 +1,95 @@
+import React, { useMemo, useState } from 'react';
+import { ScrollView, View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../contexts/LanguageContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { motifCotransport } from '../services/cotransport';
+
+const BRAND = '#FF6A13';
+
+// Livreur particulier qui ne peut plus livrer en l'état (cotransport_motif) :
+// pays non ouvert, véhicule autre que la voiture, attestation d'assurance
+// manquante (GB, IE). Affiché à la place de l'accueil ; la barre d'onglets
+// reste là (Profil, déconnexion, suppression du compte).
+export default function StatutCotransportScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const s = useMemo(() => styles(colors), [colors]);
+  const { t } = useLanguage();
+  const { user, refreshProfile } = useAuth() || {};
+  const motif = motifCotransport(user);
+  const [relecture, setRelecture] = useState(false);
+
+  // Écran du Profil ouvert par-dessus le menu (retour possible vers le menu).
+  const ouvrirProfil = (screen, params) => {
+    try { navigation?.navigate?.('Profil', { screen, params, initial: false }); } catch { /* navigation indisponible */ }
+  };
+  const relire = async () => {
+    setRelecture(true);
+    try { await refreshProfile?.(); } finally { setRelecture(false); }
+  };
+
+  const assurance = motif === 'assurance';
+  const attestationEnvoyee = assurance && typeof user?.rc_pro_url === 'string' && user.rc_pro_url.trim().length > 0;
+  const titre = assurance ? t('cotransportInsuranceTitle') : t('cotransportStatusTitle');
+  const texte = assurance
+    ? (attestationEnvoyee ? t('cotransportInsuranceSent') : t('cotransportInsuranceText'))
+    : motif === 'vehicule' ? t('cotransportVehicleText') : t('cotransportCountryText');
+
+  return (
+    <ScrollView style={s.ecran} contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]}>
+      <View style={s.icone}>
+        <Ionicons name={assurance ? 'shield-checkmark-outline' : 'information-circle-outline'} size={32} color={BRAND} />
+      </View>
+      <Text style={s.titre}>{titre}</Text>
+      <Text style={s.texte}>{texte}</Text>
+
+      {assurance && !attestationEnvoyee && (
+        <Pressable
+          style={s.bouton}
+          accessibilityRole="button"
+          onPress={() => ouvrirProfil('DocumentDetail', {
+            doc: {
+              field: 'rc_pro_url',
+              label: t('docInsuranceHireReward'),
+              status: t('missing'),
+              icon: 'alert-circle-outline',
+              color: '#e74c3c',
+              provided: false,
+            },
+          })}
+        >
+          <Text style={s.boutonTxt}>{t('cotransportInsuranceSend')}</Text>
+        </Pressable>
+      )}
+      {motif === 'vehicule' && (
+        <Pressable style={s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('Vehicle')}>
+          <Text style={s.boutonTxt}>{t('cotransportChangeVehicle')}</Text>
+        </Pressable>
+      )}
+      {assurance ? (
+        <Pressable style={s.boutonSecondaire} accessibilityRole="button" onPress={relire} disabled={relecture}>
+          {relecture ? <ActivityIndicator color={BRAND} /> : <Text style={s.boutonSecondaireTxt}>{t('cotransportRefresh')}</Text>}
+        </Pressable>
+      ) : (
+        <Pressable style={motif === 'vehicule' ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('ContactSupport')}>
+          <Text style={motif === 'vehicule' ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportContactSupport')}</Text>
+        </Pressable>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = (c) => StyleSheet.create({
+  ecran: { flex: 1, backgroundColor: c.bg },
+  contenu: { paddingHorizontal: 24, paddingBottom: 40 },
+  icone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  titre: { fontSize: 22, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 12 },
+  texte: { fontSize: 15, color: c.textSoft, lineHeight: 22, marginTop: 12, textAlign: 'center' },
+  bouton: { height: 48, backgroundColor: BRAND, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+  boutonTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  boutonSecondaire: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: BRAND, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  boutonSecondaireTxt: { color: BRAND, fontWeight: '700', fontSize: 16 },
+});
