@@ -7,6 +7,7 @@ import { useCurrency } from '../contexts/CurrencyContext';
 import { formatDayMonth } from '../lib/i18nFormat';
 import { ecranDeplie, largeurMoitie } from '../utils/deuxEcrans';
 import { useTheme } from '../contexts/ThemeContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 
 const BRAND = '#FF6A13';
 
@@ -27,10 +28,11 @@ const MESSAGE_REFUS = {
 };
 
 // Texte du motif pour lequel le virement instantané n'est pas possible, ou null.
-export function instantBlockedMessage(wallet, balanceCents, t, fmtPrice) {
+// user (facultatif) : vocabulaire du livreur particulier (texteSelonStatut).
+export function instantBlockedMessage(wallet, balanceCents, t, fmtPrice, user) {
   const i = wallet?.instant;
   if (!i) return null;
-  if (!i.available) return t(MESSAGE_REFUS[i.reason] || 'cashoutErrOff');
+  if (!i.available) return texteSelonStatut(t, MESSAGE_REFUS[i.reason] || 'cashoutErrOff', user);
   // Limites du serveur seulement : une valeur absente ne bloque rien ici (le
   // serveur tranchera et donnera son motif).
   if (i.remainingToday != null && i.remainingToday <= 0) {
@@ -41,16 +43,17 @@ export function instantBlockedMessage(wallet, balanceCents, t, fmtPrice) {
 }
 
 // Ligne « Prochain virement le 9 nov : 12,00 € » de la carte de solde.
-export function nextPayoutText(wallet, t, fmtPrice) {
+// user (facultatif) : vocabulaire du livreur particulier (texteSelonStatut).
+export function nextPayoutText(wallet, t, fmtPrice, user) {
   if (!wallet) return t('weeklyAutoPayouts');
-  if (!wallet.bankReady) return t('addBankToGetPaid');
+  if (!wallet.bankReady) return texteSelonStatut(t, 'addBankToGetPaid', user);
   if (!wallet.nextPayoutDate) return t('weeklyAutoPayouts');
   return t('nextPayoutLine', { date: formatDayMonth(wallet.nextPayoutDate), amount: fmtPrice(wallet.nextPayoutEur || 0) });
 }
 
 export default function InstantCashoutSheet({ visible, onClose, accountLabel }) {
   const { t } = useLanguage();
-  const { currentEarningsCents, wallet, cashOut } = useAuth();
+  const { user, currentEarningsCents, wallet, cashOut } = useAuth();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
@@ -133,7 +136,7 @@ export default function InstantCashoutSheet({ visible, onClose, accountLabel }) 
       const maxMontant = result.maxAmount ?? null;
       if ((cle === 'cashoutErrLimit' && max == null) || (cle === 'cashoutErrMin' && min == null)
         || (cle === 'cashoutErrMax' && maxMontant == null)) cle = 'cashoutErrGeneric';
-      desc = t(cle, {
+      desc = texteSelonStatut(t, cle, user, {
         max: cle === 'cashoutErrMax' ? fmtPrice(maxMontant) : max,
         min: min != null ? fmtPrice(min) : null,
       });

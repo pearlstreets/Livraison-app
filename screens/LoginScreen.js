@@ -207,7 +207,7 @@ export default function LoginScreen() {
   const [associes, setAssocies] = useState([]);
   const [stripeAccepte, setStripeAccepte] = useState(false);
   const [stripeInfo, setStripeInfo] = useState(null); // { publishable_key, country, stripe_form }
-  // Particulier (cotransportage, 30/11/2026) : trajets habituels et CGU livreur particulier.
+  // Trajets habituels (particulier seulement) et CGU des livreurs Pearl Delivery (tous les statuts).
   const [trajets, setTrajets] = useState([{}]);
   const [cguParticulier, setCguParticulier] = useState(false);
 
@@ -663,7 +663,7 @@ export default function LoginScreen() {
     if (!isPro && !particulierPaysOk) { setError(t('particulierCountryClosed')); return; }
     if (!isPro && vehicle !== 'car') { setError(t('particulierCarOnly')); return; }
     if (!isPro && !(trajets.length > 0 && trajets.every(trajetComplet))) { setError(t('cotransportRoutesRequired')); return; }
-    if (!isPro && !cguParticulier) { setError(t('cotransportCguRequired')); return; }
+    if (!cguParticulier) { setError(t('cotransportCguRequired')); return; }
     if (stripeActif && !stripeAccepte) { setError(t('errorStripeTerms')); return; }
     setLoading(true);
     let docUrls;
@@ -735,8 +735,10 @@ export default function LoginScreen() {
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
       vehicle_type: vehicle, role: isPro ? 'professionaluser' : 'user', documents: docUrls,
+      // CGU des livreurs Pearl Delivery : acceptées par tous les statuts.
+      cgu_acceptees: true, cgu_version: CGU_VERSION,
       ...(isPro ? {} : {
-        cgu_acceptees: true, cgu_version: CGU_VERSION, trajets: trajetsPourServeur(trajets),
+        trajets: trajetsPourServeur(trajets),
         ...(domicile ? { domicile_lat: domicile.lat, domicile_lng: domicile.lng } : {}),
       }),
     }); } catch { result = null; }
@@ -1252,9 +1254,9 @@ export default function LoginScreen() {
                   </Text>
                 </Pressable>
               )}
-              {!isPro && <CaseCgu cochee={cguParticulier} onToggle={() => setCguParticulier((v) => !v)} url={urlCgu(null, lang)} />}
-              {!isPro && !cguParticulier && <Text style={p.hintSous}>{t('cotransportCguRequired')}</Text>}
-              <Pressable style={[p.btn, (loading || (!isPro && !cguParticulier)) && {opacity:0.6}]} onPress={handleSignup} disabled={loading || (!isPro && !cguParticulier)}>
+              <CaseCgu cochee={cguParticulier} onToggle={() => setCguParticulier((v) => !v)} url={urlCgu(null, lang)} />
+              {!cguParticulier && <Text style={p.hintSous}>{t('cotransportCguRequired')}</Text>}
+              <Pressable style={[p.btn, (loading || !cguParticulier) && {opacity:0.6}]} onPress={handleSignup} disabled={loading || !cguParticulier}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={p.btnTxt}>{t('submitApplication') || 'Envoyer la demande'}</Text>}
               </Pressable>
             </>
