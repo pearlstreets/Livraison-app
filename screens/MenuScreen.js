@@ -13,6 +13,7 @@ import { isSameDay } from '../lib/i18nFormat';
 import { CONFIDENTIALITE_LIVREUR } from '../utils/stripeCompte';
 import { authService } from '../services/authService';
 import { ticketService } from '../services/ticketService';
+import { estCotransport } from '../services/cotransport';
 
 const BRAND = '#FF6A13';
 // Valeur backend du véhicule → clé de traduction du libellé.
@@ -241,14 +242,14 @@ export default function MenuScreen({ navigation }) {
             <Text style={s.accountStatValue}>{totalDeliveries ?? 0}</Text>
             <Text style={s.accountStatLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('courses')}</Text>
           </Pressable>
-          <View style={s.accountStatDivider} />
-          <Pressable style={s.accountStat} onPress={() => navigation.navigate('Warnings')}>
+          {!estCotransport(user) && <View style={s.accountStatDivider} />}
+          {!estCotransport(user) && <Pressable style={s.accountStat} onPress={() => navigation.navigate('Warnings')}>
             <Ionicons name="warning" size={18} color={nbWarnings > 0 ? '#e74c3c' : colors.chevron} />
             <Text style={[s.accountStatValue, nbWarnings > 0 && { color: '#e74c3c' }]}>{nbWarnings}/3</Text>
             <Text style={s.accountStatLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('warnings')}</Text>
-          </Pressable>
+          </Pressable>}
         </View>
-        {nbWarnings > 0 && nbWarnings < 3 && (
+        {!estCotransport(user) && nbWarnings > 0 && nbWarnings < 3 && (
           <View style={s.warningHint}>
             <Ionicons name="information-circle" size={14} color="#f5a623" style={{ marginRight: 6 }} />
             <Text style={s.warningHintText}>{t('attention')} : {3 - nbWarnings} {t('warningRemaining')}</Text>
@@ -270,6 +271,7 @@ export default function MenuScreen({ navigation }) {
       <View style={s.section}>
         <MenuItem icon="chatbubbles-outline" label={t('ticketsTitle')} onPress={() => navigation.navigate('TicketsList')} badge={nbTickets > 0 ? String(nbTickets) : null} />
         <MenuItem icon="document-text-outline" label={t('documents')} onPress={() => navigation.navigate('Documents')} />
+        {estCotransport(user) && <MenuItem icon="git-compare-outline" label={t('cotransportMyRoutes')} onPress={() => navigation.navigate('MesTrajets')} />}
         <MenuItem icon="car-outline" label={t('vehicle')} onPress={() => navigation.navigate('Vehicle')} detail={t(VEHICLE_LABEL_KEYS[user?.vehicle] || 'bike')} />
         <MenuItem icon="notifications-outline" label={t('notifReglagesTitre')} onPress={() => navigation.navigate('NotificationsReglages')} />
         <MenuItem icon="star-outline" label={t('ratings')} onPress={() => navigation.navigate('Ratings')} />

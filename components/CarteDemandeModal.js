@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapsAvailable } from '../lib/maps';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
+import { estCotransport } from '../services/cotransport';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { deliveryService } from '../services/deliveryService';
@@ -41,6 +43,8 @@ async function positionConnue() {
 export default function CarteDemandeModal({ visible, onClose }) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
+  // Particulier (cotransportage) : aucun bonus de demande affiché.
+  const particulier = estCotransport((useAuth() || {}).user);
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   // Fond, bouton fermer et panneau du bas suivent le thème ; les repères posés sur la carte restent clairs.
@@ -145,7 +149,7 @@ export default function CarteDemandeModal({ visible, onClose }) {
                     <Ionicons name="restaurant" size={16} color={l.id === choisiId ? '#fff' : '#1c1c1e'} />
                   </View>
                   <Text style={s.repereNom} numberOfLines={1}>{l.nom}</Text>
-                  {l.bonus > 0 && (
+                  {!particulier && l.bonus > 0 && (
                     <View style={s.repereBonus}>
                       <Text style={s.repereBonusTxt}>+{fmtPrice(l.bonus)}</Text>
                     </View>
@@ -176,7 +180,7 @@ export default function CarteDemandeModal({ visible, onClose }) {
                   <Ionicons name="flame" size={14} color="#fff" />
                   <Text style={s.pastilleTxt}>{t(cles.titre)}</Text>
                 </View>
-                {choisi.bonus > 0 && (
+                {!particulier && choisi.bonus > 0 && (
                   <View style={[s.pastille, { backgroundColor: VERT_BONUS }]}>
                     <Ionicons name="trending-up" size={14} color="#fff" />
                     <Text style={s.pastilleTxt}>{t('carteDemandBonus', { montant: fmtPrice(choisi.bonus) })}</Text>
@@ -189,7 +193,7 @@ export default function CarteDemandeModal({ visible, onClose }) {
               )}
               <Text style={[s.proches, th.texte]}>{libelleProches}</Text>
               <Text style={[s.phrase, th.texteDiscret]}>{t(cles.phrase)} {t('carteDemandUpdatedEvery10')}</Text>
-              {choisi.bonus > 0 && <Text style={[s.phrase, th.texteDiscret]}>{t('carteDemandBonusText')}</Text>}
+              {!particulier && choisi.bonus > 0 && <Text style={[s.phrase, th.texteDiscret]}>{t('carteDemandBonusText')}</Text>}
               <Pressable style={s.naviguer} onPress={naviguer} accessibilityRole="button">
                 <Ionicons name="navigate" size={18} color="#fff" />
                 <Text style={s.naviguerTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('carteDemandNavigate')}</Text>

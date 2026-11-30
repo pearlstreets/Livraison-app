@@ -5,6 +5,8 @@ import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { formatRange, weekdayShortNames } from '../lib/i18nFormat';
@@ -27,7 +29,7 @@ const EMPTY_WEEK = { start: '', range: '', total: 0, bars: [0, 0, 0, 0, 0, 0, 0]
 
 export default function WeekDetailScreen({ route, navigation }) {
   const { t } = useLanguage();
-  const { weeklyEarnings } = useAuth();
+  const { user, weeklyEarnings } = useAuth();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
@@ -115,7 +117,7 @@ export default function WeekDetailScreen({ route, navigation }) {
         <Text style={s.detailValue}>{fmtPrice(week.tips)}</Text>
       </View>
       <View style={s.detailRowDashed} />
-      {week.bonus > 0 && (
+      {!estCotransport(user) && week.bonus > 0 && (
         <>
           <View style={s.detailRow}>
             <Text style={s.detailLabel}>{t('demandBonus')}</Text>
@@ -125,7 +127,7 @@ export default function WeekDetailScreen({ route, navigation }) {
         </>
       )}
       <View style={s.detailRow}>
-        <Text style={[s.detailLabel, { fontWeight: '800' }]}>{t('totalEarnings')}</Text>
+        <Text style={[s.detailLabel, { fontWeight: '800' }]}>{texteSelonStatut(t, 'totalEarnings', user)}</Text>
         <Text style={[s.detailValue, { fontWeight: '900' }]}>{fmtPrice(week.total)}</Text>
       </View>
 

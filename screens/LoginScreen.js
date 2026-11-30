@@ -17,6 +17,8 @@ import { ecrireBrouillonInscription, lireBrouillonInscription, effacerBrouillonI
 
 import { countryName } from '../data/countryNames';
 import { authService } from '../services/authService';
+import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
+import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate } from '../utils/stripeCompte';
 
 const BRAND = '#FF6A13'; // orange du logo de l'app (essai 04/11)
@@ -205,6 +207,9 @@ export default function LoginScreen() {
   const [associes, setAssocies] = useState([]);
   const [stripeAccepte, setStripeAccepte] = useState(false);
   const [stripeInfo, setStripeInfo] = useState(null); // { publishable_key, country, stripe_form }
+  // Trajets habituels (particulier seulement) et CGU des livreurs Pearl Delivery (tous les statuts).
+  const [trajets, setTrajets] = useState([{}]);
+  const [cguParticulier, setCguParticulier] = useState(false);
 
   // Documents
   const [docIdFront, setDocIdFront] = useState(null);
@@ -329,6 +334,18 @@ export default function LoginScreen() {
   // serveur et Stripe c'est une société ; la question des 25 % est réglée.
   const associeUnique = isPro && proStatus === 'societe_unique';
   const legalStatus = isPro ? (associeUnique ? 'societe' : proStatus) : 'particulier';
+  // Particulier : pays ouverts seulement, voiture seulement (le serveur refuse
+  // aussi les autres cas, son message s'affiche tel quel).
+  const particulierPaysOk = isPro !== false || PAYS_PARTICULIER.includes(country);
+  const assuranceParticulier = isPro === false && PAYS_ASSURANCE_PARTICULIER.includes(country);
+  useEffect(() => {
+    if (isPro === false && vehicle !== 'car') setVehicle('car');
+  }, [isPro, vehicle]);
+  const passerAutoEntrepreneur = () => {
+    setIsPro(true);
+    setProStatus('auto_entrepreneur');
+    setError('');
+  };
 
   // Page 2 : le pays de résidence dit si le compte de virement Stripe est
   // créé dès l'inscription (société : compte entreprise, représentant et associés).
@@ -429,6 +446,11 @@ export default function LoginScreen() {
       { slot: 'driver_license', url: 'driver_license_url', label: t('driverLicense'), aide: t('docHelpLicense'), value: docLicense, setter: setDocLicense, icon: 'car-outline', pdf: true },
     ] : []),
     { slot: 'proof_of_address', url: 'proof_of_address_url', label: t('docProofOfAddress'), aide: t('docHelpAddress'), value: docProofAddress, setter: setDocProofAddress, icon: 'home-outline', pdf: true },
+    // Particulier au Royaume-Uni ou en Irlande : attestation d'assurance
+    // « hire and reward », envoyée dans le champ de la RC Pro.
+    ...(assuranceParticulier ? [
+      { slot: 'rc_pro', url: 'rc_pro_url', label: t('docInsuranceHireReward'), aide: t('docHelpInsuranceHireReward'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true },
+    ] : []),
     ...(isPro ? [
       { slot: 'rc_pro', url: 'rc_pro_url', label: t('docRcPro'), aide: t('docHelpRcPro'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true },
       ...(legalStatus === 'societe' ? [{ slot: 'kbis', url: 'kbis_doc_url', label: t('docKbiss'), aide: t('docHelpKbis'), value: docKbiss, setter: setDocKbiss, icon: 'document-text-outline', pdf: true }] : []),
@@ -638,6 +660,10 @@ export default function LoginScreen() {
       if (liste.some((a) => !dateValide(a.dob || ''))) { setError(t('payoutSetupInvalidDob')); return; }
       if (liste.some((a) => !isValidEmail(a.email.trim()))) { setError(t('errorInvalidEmail') || 'Format email invalide'); return; }
     }
+    if (!isPro && !particulierPaysOk) { setError(t('particulierCountryClosed')); return; }
+    if (!isPro && vehicle !== 'car') { setError(t('particulierCarOnly')); return; }
+    if (!isPro && !(trajets.length > 0 && trajets.every(trajetComplet))) { setError(t('cotransportRoutesRequired')); return; }
+    if (!cguParticulier) { setError(t('cotransportCguRequired')); return; }
     if (stripeActif && !stripeAccepte) { setError(t('errorStripeTerms')); return; }
     setLoading(true);
     let docUrls;
@@ -694,6 +720,9 @@ export default function LoginScreen() {
         setLoading(false); setError(t('errorNetwork') || t('genericError')); return;
       }
     }
+    // Domicile du particulier : adresse saisie géocodée en silence ; échec =
+    // inscription sans domicile.
+    const domicile = isPro ? null : await geocoderAdresse(`${address.trim()}, ${postalCode.trim()} ${city.trim()}`);
     let result;
     // Exception imprévue : le chargement s'arrête et l'erreur s'affiche.
     try { result = await register({
@@ -706,6 +735,12 @@ export default function LoginScreen() {
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
       vehicle_type: vehicle, role: isPro ? 'professionaluser' : 'user', documents: docUrls,
+      // CGU des livreurs Pearl Delivery : acceptées par tous les statuts.
+      cgu_acceptees: true, cgu_version: CGU_VERSION,
+      ...(isPro ? {} : {
+        trajets: trajetsPourServeur(trajets),
+        ...(domicile ? { domicile_lat: domicile.lat, domicile_lng: domicile.lng } : {}),
+      }),
     }); } catch { result = null; }
     setLoading(false);
     if (result && result.ok) { termineRef.current = true; effacerBrouillonConnexion(); effacerBrouillonInscription(); setPendingValidation(true); return; }
@@ -1037,6 +1072,14 @@ export default function LoginScreen() {
                 <Text style={[p.selectTxt, {flex:1}]}>{countryName(selectedCountry.code, lang, selectedCountry.name)}</Text>
                 <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
               </TouchableOpacity>
+              {!particulierPaysOk && (
+                <View style={p.carteAssocie}>
+                  <Text style={p.checkTxt}>{t('particulierCountryClosed')}</Text>
+                  <TouchableOpacity onPress={passerAutoEntrepreneur} style={{marginTop:8}}>
+                    <Text style={p.lien}>{t('switchToAutoEntrepreneur')}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <Text style={p.label}>{t('streetAddress') || t('driverAddressLabel') || 'Adresse'}</Text>
               <TextInput
                 style={p.input}
@@ -1155,18 +1198,28 @@ export default function LoginScreen() {
                 </>
               )}
 
+              {!isPro && (
+                <>
+                  {section('git-compare-outline', t('cotransportRoutesTitle'))}
+                  <Text style={p.hint}>{t('cotransportRoutesHint')}</Text>
+                  <TrajetsEditeur trajets={trajets} onChange={setTrajets} />
+                </>
+              )}
+
               {section('bicycle-outline', t('sectionVehicle'))}
               <View style={p.chipsRow}>
                 {SIGNUP_VEHICLES.map((v) => {
                   const active = vehicle === v.id;
+                  const interdit = !isPro && v.id !== 'car';
                   return (
-                    <TouchableOpacity key={v.id} onPress={() => setVehicle(v.id)} style={[p.vehicule, active && p.chipActif, v.id === 'walk' && {marginRight:0}]}>
+                    <TouchableOpacity key={v.id} onPress={() => setVehicle(v.id)} disabled={interdit} style={[p.vehicule, active && p.chipActif, v.id === 'walk' && {marginRight:0}, interdit && {opacity:0.4}]}>
                       <Ionicons name={v.icon} size={22} color={active ? BRAND : '#9CA3AF'} />
                       <Text style={[p.vehiculeTxt, active && {color:BRAND, fontWeight:'700'}]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t(v.labelKey) || v.id}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
+              {!isPro && <Text style={p.hintSous}>{t('particulierCarOnly')}</Text>}
 
               {section('card-outline', t('sectionPayouts'))}
               <Text style={p.hint}>{t('payoutSetupIntro')}</Text>
@@ -1201,7 +1254,9 @@ export default function LoginScreen() {
                   </Text>
                 </Pressable>
               )}
-              <Pressable style={[p.btn, loading && {opacity:0.6}]} onPress={handleSignup} disabled={loading}>
+              <CaseCgu cochee={cguParticulier} onToggle={() => setCguParticulier((v) => !v)} url={urlCgu(null, lang)} />
+              {!cguParticulier && <Text style={p.hintSous}>{t('cotransportCguRequired')}</Text>}
+              <Pressable style={[p.btn, (loading || !cguParticulier) && {opacity:0.6}]} onPress={handleSignup} disabled={loading || !cguParticulier}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={p.btnTxt}>{t('submitApplication') || 'Envoyer la demande'}</Text>}
               </Pressable>
             </>

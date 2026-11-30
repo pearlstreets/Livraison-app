@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useFocusEffect } from '@react-navigation/native';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { formatRange, weekdayInitials } from '../lib/i18nFormat';
@@ -37,7 +38,7 @@ function MiniChart({ bars, s }) {
 export default function EarningsScreen({ navigation }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { currentEarningsCents, wallet, weeklyEarnings, currentIban, refreshEarnings } = useAuth();
+  const { user, currentEarningsCents, wallet, weeklyEarnings, currentIban, refreshEarnings } = useAuth();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
@@ -50,7 +51,7 @@ export default function EarningsScreen({ navigation }) {
   const bankLabel = bankTail ? `••${bankTail}` : t('yourSavedAccount');
   const [encaissModal, setEncaissModal] = useState(false);
   // Virement instantané : limites lues sur le serveur (3 par jour, minimum, banque).
-  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice);
+  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice, user);
 
   useFocusEffect(useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -70,12 +71,12 @@ export default function EarningsScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={[s.header, { paddingTop: insets.top }]}>{t('earnings')}</Text>
+        <Text style={[s.header, { paddingTop: insets.top }]}>{texteSelonStatut(t, 'earnings', user)}</Text>
 
         <View style={s.balanceCard}>
           <Text style={s.balanceLabel}>{t('currentBalance')}</Text>
           <Text style={s.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{earn.earnings}</Text>
-          <Text style={s.cashoutLimit}>{nextPayoutText(wallet, t, fmtPrice)}</Text>
+          <Text style={s.cashoutLimit}>{nextPayoutText(wallet, t, fmtPrice, user)}</Text>
           <Pressable style={[s.encaissBtn, (earn.earningsCents <= 0 || blocked) && { opacity: 0.4 }]} onPress={startEncaiss}>
             <Ionicons name="flash" size={16} color={BRAND} />
             <Text style={s.encaissTxt}>{t('cashout')}</Text>
@@ -91,14 +92,14 @@ export default function EarningsScreen({ navigation }) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.releveTitle}>{t('releveComptable')}</Text>
-            <Text style={s.releveDesc}>{t('releveComptableDesc')}</Text>
+            <Text style={s.releveDesc}>{texteSelonStatut(t, 'releveComptableDesc', user)}</Text>
           </View>
           <Ionicons name={dirIcon('chevron-forward')} size={16} color={colors.chevron} />
         </Pressable>
 
         <Text style={s.sectionHeader}>{t('selectWeek')}</Text>
         <View style={s.tableHeader}>
-          <Text style={s.tableHeaderLeft}>{t('weeklyEarnings')}</Text>
+          <Text style={s.tableHeaderLeft}>{texteSelonStatut(t, 'weeklyEarnings', user)}</Text>
           <Text style={s.tableHeaderRight}>{weekdayInitials().join('  ')}</Text>
         </View>
 
