@@ -467,6 +467,17 @@ export function AuthProvider({ children }) {
         'legal_address', 'birth_date', 'tax_id', 'postal_code', 'city', 'delivery_zone', 'siret',
         'vat_number', 'iban', 'iban_holder_name', 'account_token', 'person_tokens',
       ].forEach((k) => { if (data[k]) payload[k] = data[k]; });
+      // Particulier (cotransportage, 30/11/2026) : CGU acceptées, trajets
+      // habituels et domicile s'il a pu être géocodé.
+      if (data.cgu_acceptees === true) {
+        payload.cgu_acceptees = true;
+        payload.cgu_version = data.cgu_version;
+      }
+      if (Array.isArray(data.trajets) && data.trajets.length) payload.trajets = data.trajets;
+      if (Number.isFinite(data.domicile_lat) && Number.isFinite(data.domicile_lng)) {
+        payload.domicile_lat = data.domicile_lat;
+        payload.domicile_lng = data.domicile_lng;
+      }
       if (data.documents) {
         const d = data.documents;
         [
@@ -769,7 +780,7 @@ export function AuthProvider({ children }) {
       warnings, accountActive, rating, totalDeliveries,
       cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
       deliveryHistory, addToHistory, markOrderReported, refreshAll,
-      refreshEarnings, refreshTickets, refreshOpportunities, refreshProfile,
+      refreshEarnings, refreshTickets, refreshOpportunities, refreshProfile, applyProfile,
       getTicketMessages, saveTicketMessages, markTicketRead, getUnreadTicketCount,
       ticketMessages, ticketReadCounts,
       currentEarningsCents, wallet, cashOut, versements, weeklyEarnings, currentIban, setCurrentIban,
