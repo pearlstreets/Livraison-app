@@ -13,6 +13,7 @@ import { isSameDay } from '../lib/i18nFormat';
 import { CONFIDENTIALITE_LIVREUR } from '../utils/stripeCompte';
 import { authService } from '../services/authService';
 import { ticketService } from '../services/ticketService';
+import { estCotransport } from '../services/cotransport';
 
 const BRAND = '#FF6A13';
 // Valeur backend du véhicule → clé de traduction du libellé.
@@ -270,6 +271,7 @@ export default function MenuScreen({ navigation }) {
       <View style={s.section}>
         <MenuItem icon="chatbubbles-outline" label={t('ticketsTitle')} onPress={() => navigation.navigate('TicketsList')} badge={nbTickets > 0 ? String(nbTickets) : null} />
         <MenuItem icon="document-text-outline" label={t('documents')} onPress={() => navigation.navigate('Documents')} />
+        {estCotransport(user) && <MenuItem icon="git-compare-outline" label={t('cotransportMyRoutes')} onPress={() => navigation.navigate('MesTrajets')} />}
         <MenuItem icon="car-outline" label={t('vehicle')} onPress={() => navigation.navigate('Vehicle')} detail={t(VEHICLE_LABEL_KEYS[user?.vehicle] || 'bike')} />
         <MenuItem icon="notifications-outline" label={t('notifReglagesTitre')} onPress={() => navigation.navigate('NotificationsReglages')} />
         <MenuItem icon="star-outline" label={t('ratings')} onPress={() => navigation.navigate('Ratings')} />

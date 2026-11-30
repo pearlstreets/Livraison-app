@@ -17,6 +17,8 @@ import { ecrireBrouillonInscription, lireBrouillonInscription, effacerBrouillonI
 
 import { countryName } from '../data/countryNames';
 import { authService } from '../services/authService';
+import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
+import { CGU_VERSION, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate } from '../utils/stripeCompte';
 
 const BRAND = '#FF6A13'; // orange du logo de l'app (essai 04/11)
@@ -205,6 +207,9 @@ export default function LoginScreen() {
   const [associes, setAssocies] = useState([]);
   const [stripeAccepte, setStripeAccepte] = useState(false);
   const [stripeInfo, setStripeInfo] = useState(null); // { publishable_key, country, stripe_form }
+  // Particulier (cotransportage, 30/11/2026) : trajets habituels et CGU livreur particulier.
+  const [trajets, setTrajets] = useState([{}]);
+  const [cguParticulier, setCguParticulier] = useState(false);
 
   // Documents
   const [docIdFront, setDocIdFront] = useState(null);
@@ -638,6 +643,8 @@ export default function LoginScreen() {
       if (liste.some((a) => !dateValide(a.dob || ''))) { setError(t('payoutSetupInvalidDob')); return; }
       if (liste.some((a) => !isValidEmail(a.email.trim()))) { setError(t('errorInvalidEmail') || 'Format email invalide'); return; }
     }
+    if (!isPro && !(trajets.length > 0 && trajets.every(trajetComplet))) { setError(t('cotransportRoutesRequired')); return; }
+    if (!isPro && !cguParticulier) { setError(t('cotransportCguRequired')); return; }
     if (stripeActif && !stripeAccepte) { setError(t('errorStripeTerms')); return; }
     setLoading(true);
     let docUrls;
@@ -694,6 +701,9 @@ export default function LoginScreen() {
         setLoading(false); setError(t('errorNetwork') || t('genericError')); return;
       }
     }
+    // Domicile du particulier : adresse saisie géocodée en silence ; échec =
+    // inscription sans domicile.
+    const domicile = isPro ? null : await geocoderAdresse(`${address.trim()}, ${postalCode.trim()} ${city.trim()}`);
     let result;
     // Exception imprévue : le chargement s'arrête et l'erreur s'affiche.
     try { result = await register({
@@ -706,6 +716,10 @@ export default function LoginScreen() {
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
       vehicle_type: vehicle, role: isPro ? 'professionaluser' : 'user', documents: docUrls,
+      ...(isPro ? {} : {
+        cgu_acceptees: true, cgu_version: CGU_VERSION, trajets: trajetsPourServeur(trajets),
+        ...(domicile ? { domicile_lat: domicile.lat, domicile_lng: domicile.lng } : {}),
+      }),
     }); } catch { result = null; }
     setLoading(false);
     if (result && result.ok) { termineRef.current = true; effacerBrouillonConnexion(); effacerBrouillonInscription(); setPendingValidation(true); return; }
@@ -1155,6 +1169,14 @@ export default function LoginScreen() {
                 </>
               )}
 
+              {!isPro && (
+                <>
+                  {section('git-compare-outline', t('cotransportRoutesTitle'))}
+                  <Text style={p.hint}>{t('cotransportRoutesHint')}</Text>
+                  <TrajetsEditeur trajets={trajets} onChange={setTrajets} />
+                </>
+              )}
+
               {section('bicycle-outline', t('sectionVehicle'))}
               <View style={p.chipsRow}>
                 {SIGNUP_VEHICLES.map((v) => {
@@ -1201,7 +1223,9 @@ export default function LoginScreen() {
                   </Text>
                 </Pressable>
               )}
-              <Pressable style={[p.btn, loading && {opacity:0.6}]} onPress={handleSignup} disabled={loading}>
+              {!isPro && <CaseCgu cochee={cguParticulier} onToggle={() => setCguParticulier((v) => !v)} url={urlCgu(null, lang)} />}
+              {!isPro && !cguParticulier && <Text style={p.hintSous}>{t('cotransportCguRequired')}</Text>}
+              <Pressable style={[p.btn, (loading || (!isPro && !cguParticulier)) && {opacity:0.6}]} onPress={handleSignup} disabled={loading || (!isPro && !cguParticulier)}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={p.btnTxt}>{t('submitApplication') || 'Envoyer la demande'}</Text>}
               </Pressable>
             </>

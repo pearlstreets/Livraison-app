@@ -70,6 +70,8 @@ import VersementDetailScreen from './screens/VersementDetailScreen';
 import VerificationIdentiteScreen from './screens/VerificationIdentiteScreen';
 import ReleveComptableScreen from './screens/ReleveComptableScreen';
 import NotificationsReglagesScreen from './screens/NotificationsReglagesScreen';
+import MesTrajetsScreen from './screens/MesTrajetsScreen';
+import { texteSelonStatut } from './utils/texteSelonStatut';
 import JeuxScreen from './screens/JeuxScreen';
 import JeuToitsScreen from './screens/JeuToitsScreen';
 import JeuSommetScreen from './screens/JeuSommetScreen';
@@ -297,6 +299,7 @@ function MenuStackScreen() {
       <MenuStack.Screen name="Warnings" component={WarningsScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="NotificationsReglages" component={NotificationsReglagesScreen} options={{ headerShown: false }} />
+      <MenuStack.Screen name="MesTrajets" component={MesTrajetsScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="Jeux" component={JeuxScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuToits" component={JeuToitsScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuSommet" component={JeuSommetScreen} options={{ headerShown: false }} />
@@ -414,7 +417,7 @@ function Main() {
           return { headerShown: false, tabBarLabel: t('tabHome'), tabBarStyle: routeName === 'DeliveryFlow' ? { display: 'none' } : barre };
         }} />
       <Tab.Screen name="MessagesTab" component={DEPLIE ? InboxStackScreen : InboxScreen} options={{ headerShown: false, tabBarLabel: t('tabMessages') }} />
-      <Tab.Screen name="Revenus" component={EarningsStackScreen} options={{ headerShown: false, tabBarLabel: t('tabEarnings') }} />
+      <Tab.Screen name="Revenus" component={EarningsStackScreen} options={{ headerShown: false, tabBarLabel: texteSelonStatut(t, 'tabEarnings', user) }} />
       <Tab.Screen name="Profil" component={MenuStackScreen} options={({ route }) => ({ headerShown: false, tabBarLabel: t('tabProfile'), tabBarBadge: totalProfileNotifs > 0 ? totalProfileNotifs : undefined, tabBarBadgeStyle: { backgroundColor: '#e74c3c', fontSize: 10 }, ...(['JeuToits', 'JeuSommet', 'JeuDrone', 'JeuSlalom', 'JeuCoupe', 'JeuMemoire', 'JeuBasket', 'JeuPile'].includes(getFocusedRouteNameFromRoute(route)) ? { tabBarStyle: { display: 'none' } } : {}) })}
         listeners={({ navigation }) => ({
           tabPress: () => { navigation.navigate('Profil', { screen: 'MenuMain' }); },
