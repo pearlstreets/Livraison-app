@@ -32,13 +32,15 @@ export const PAYS_ASSURANCE_PARTICULIER = ['GB', 'IE'];
 // Ce qui manque au particulier pour livrer, selon le serveur
 // (cotransport_motif) : '' (rien), 'cgu', 'trajets', 'pays', 'vehicule' ou
 // 'assurance'. Champ absent (ancien serveur) : déduit de cgu_a_jour et des
-// trajets, 'cgu' ou '' ; sans cotransport_requis, toujours ''.
+// trajets, 'cgu' ou '' ; sans cotransport_requis, toujours ''. Réservé aux
+// particuliers : un pro (statut connu autre que particulier) n'est jamais bloqué.
 export function motifCotransport(user) {
+  if (!estCotransport(user)) return '';
+  if (typeof user?.legal_status === 'string' && user.legal_status && user.legal_status !== 'particulier') return '';
   const motif = user?.cotransport_motif;
   if (typeof motif === 'string') {
     return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance'].includes(motif) ? motif : '';
   }
-  if (!estCotransport(user)) return '';
   return user?.cgu_a_jour !== true || trajetsDe(user).length === 0 ? 'cgu' : '';
 }
 
