@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { mapsAvailable } from '../lib/maps';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { deliveryService } from '../services/deliveryService';
@@ -41,6 +43,7 @@ async function positionConnue() {
 export default function CarteDemandeModal({ visible, onClose }) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
+  const { user } = useAuth() || {};
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   // Fond, bouton fermer et panneau du bas suivent le thème ; les repères posés sur la carte restent clairs.
@@ -189,7 +192,7 @@ export default function CarteDemandeModal({ visible, onClose }) {
               )}
               <Text style={[s.proches, th.texte]}>{libelleProches}</Text>
               <Text style={[s.phrase, th.texteDiscret]}>{t(cles.phrase)} {t('carteDemandUpdatedEvery10')}</Text>
-              {choisi.bonus > 0 && <Text style={[s.phrase, th.texteDiscret]}>{t('carteDemandBonusText')}</Text>}
+              {choisi.bonus > 0 && <Text style={[s.phrase, th.texteDiscret]}>{texteSelonStatut(t, 'carteDemandBonusText', user)}</Text>}
               <Pressable style={s.naviguer} onPress={naviguer} accessibilityRole="button">
                 <Ionicons name="navigate" size={18} color="#fff" />
                 <Text style={s.naviguerTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('carteDemandNavigate')}</Text>
