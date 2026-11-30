@@ -5,6 +5,7 @@ import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -17,7 +18,7 @@ const parseNum = (v) => { if (!v) return 0; const n = parseFloat(String(v).repla
 
 export default function DeliveryDetailScreen({ navigation, route }) {
   const { t } = useLanguage();
-  const { deliveryHistory } = useAuth();
+  const { user, deliveryHistory } = useAuth();
   const { fmtPrice } = useCurrency();
   const insets = useSafeAreaInsets();
   const { colors, dark } = useTheme();
@@ -102,7 +103,7 @@ export default function DeliveryDetailScreen({ navigation, route }) {
             <Text style={s.detailValue}>{order.distanceText || order.distance}</Text>
           </View>
           <View style={s.detailRow}>
-            <Text style={s.detailLabel}>{t('courseGain')}</Text>
+            <Text style={s.detailLabel}>{texteSelonStatut(t, 'courseGain', user)}</Text>
             <Text style={s.detailValue}>{order.priceEur != null ? fmtPrice(Number(order.priceEur) || 0) : (order.priceText || order.price)}</Text>
           </View>
           {!!order.tip && (

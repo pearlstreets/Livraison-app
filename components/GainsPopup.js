@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatDayMonth, formatTime, weekdayShortNames } from '../lib/i18nFormat';
@@ -62,7 +64,7 @@ function nomMois(d) {
 
 export default function GainsPopup({ visible, onClose, navigation }) {
   const insets = useSafeAreaInsets();
-  const { weeklyEarnings, deliveryHistory, currentEarningsCents, refreshEarnings } = useAuth();
+  const { user, weeklyEarnings, deliveryHistory, currentEarningsCents, refreshEarnings } = useAuth();
   const { t } = useLanguage();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
@@ -238,7 +240,7 @@ export default function GainsPopup({ visible, onClose, navigation }) {
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} onPress={onClose} accessibilityRole="button" accessibilityLabel={tr('close', 'Fermer')} />
         <View style={[s.feuille, { paddingBottom: insets.bottom + 12, maxHeight: '88%', marginTop: insets.top + 40 }]}>
           <View style={s.entete}>
-            <Text style={s.titre} numberOfLines={1}>{tr('earnings', 'Revenus')}</Text>
+            <Text style={s.titre} numberOfLines={1}>{estCotransport(user) ? texteSelonStatut(t, 'earnings', user) : tr('earnings', 'Revenus')}</Text>
             <Pressable onPress={onClose} hitSlop={10} style={s.croix} accessibilityRole="button" accessibilityLabel={tr('close', 'Fermer')}>
               <Ionicons name="close" size={22} color={colors.text} />
             </Pressable>
@@ -331,7 +333,7 @@ export default function GainsPopup({ visible, onClose, navigation }) {
             )}
 
             <Pressable style={s.bouton} onPress={ouvrirRevenus}>
-              <Text style={s.boutonTxt}>{tr('gainsSeeAll', 'Voir tous mes revenus')}</Text>
+              <Text style={s.boutonTxt}>{estCotransport(user) ? texteSelonStatut(t, 'gainsSeeAll', user) : tr('gainsSeeAll', 'Voir tous mes revenus')}</Text>
             </Pressable>
           </ScrollView>
         </View>

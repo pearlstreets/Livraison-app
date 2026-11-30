@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
@@ -69,7 +70,7 @@ export default function DeliveryHistoryScreen({ navigation }) {
   const { t } = useLanguage();
   const { colors } = useTheme();
   const s = stylesPour(colors);
-  const { deliveryHistory: historiqueBrut } = useAuth();
+  const { user, deliveryHistory: historiqueBrut } = useAuth();
   // Liste toujours exploitable, même si le contexte n'en fournit pas encore.
   const deliveryHistory = Array.isArray(historiqueBrut) ? historiqueBrut : [];
   const { fmtPrice } = useCurrency();
@@ -142,7 +143,7 @@ export default function DeliveryHistoryScreen({ navigation }) {
           </View>
           <View style={s.statCard}>
             <Text style={[s.statValue, { color: BRAND }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{fmtPrice(totalEarnings)}</Text>
-            <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('gains')}</Text>
+            <Text style={s.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{texteSelonStatut(t, 'gains', user)}</Text>
           </View>
           <View style={s.statCard}>
             <Text style={[s.statValue, { color: '#FF6A13' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{fmtPrice(totalTips)}</Text>

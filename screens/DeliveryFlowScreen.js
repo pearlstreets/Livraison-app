@@ -6,6 +6,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { texteSelonStatut } from '../utils/texteSelonStatut';
 import { useCurrency } from '../contexts/CurrencyContext';
 import translations from '../contexts/translations';
 import { useTheme } from '../contexts/ThemeContext';
@@ -1221,7 +1222,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             {/* Gain de la course */}
             <View style={[ss.earningsBanner, { marginBottom: 12 }]}>
               {order._isMock ? (
-                <Text style={ss.earningsBannerSub}>{t('testRunNoGain')}</Text>
+                <Text style={ss.earningsBannerSub}>{texteSelonStatut(t, 'testRunNoGain', user)}</Text>
               ) : (
                 <>
                   <Text style={ss.earningsBannerLabel}>+ {price}</Text>
@@ -1246,7 +1247,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               </View>
               {!order._isMock && (
                 <View style={[ss.summaryRow, { borderBottomWidth: 0 }]}>
-                  <Text style={[ss.summaryLabel, { fontWeight: '800' }]}>{t('gain')}</Text>
+                  <Text style={[ss.summaryLabel, { fontWeight: '800' }]}>{texteSelonStatut(t, 'gain', user)}</Text>
                   <Text style={[ss.summaryValue, { color: BRAND, fontWeight: '900', fontSize: 18 }]}>{price}</Text>
                 </View>
               )}
