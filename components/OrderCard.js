@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, Linking, Animated, Image } fr
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
+import { estCotransport } from '../services/cotransport';
 import { useTheme } from '../contexts/ThemeContext';
 
 // Bonus du livreur envoyés par le serveur (`bonus.details[].cle`).
@@ -141,6 +143,8 @@ function InlineMetrics({ distance, eta, items, readyTime, styles, colors, dark }
 export default function OrderCard({ order, onAccept, onDecline, onOpen, initialAccepted=false }) {
   const { fmtPrice: fmtDriverPrice } = useDriverCurrency();
   const { t } = useLanguage();
+  // Particulier (cotransportage) : montant du serveur tel quel, sans bonus.
+  const particulier = estCotransport((useAuth() || {}).user);
   const { colors, dark } = useTheme();
   // Couleurs du thème : en mode clair, valeurs identiques à la carte d'origine.
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
@@ -214,7 +218,8 @@ export default function OrderCard({ order, onAccept, onDecline, onOpen, initialA
               <Text style={styles.priceLead}>+</Text>
               <Text style={styles.priceText} numberOfLines={1}>{price}</Text>
             </View>
-            {order?.bonusEur > 0 && (
+            {particulier && <Text style={styles.participationKm} numberOfLines={2}>{t('cotransportAmountByKm')}</Text>}
+            {!particulier && order?.bonusEur > 0 && (
               <View style={styles.bonusPill}>
                 <Text style={styles.bonusPillText}>{t('bonusIncluded', { montant: fmtDriverPrice(order.bonusEur) })}</Text>
               </View>
@@ -224,7 +229,7 @@ export default function OrderCard({ order, onAccept, onDecline, onOpen, initialA
       </View>
 
       {/* Bonus compris dans le prix (zone calme). */}
-      {Array.isArray(order?.bonus) && order.bonus.length > 0 && (
+      {!particulier && Array.isArray(order?.bonus) && order.bonus.length > 0 && (
         <View style={styles.bonusRow}>
           {order.bonus.filter(Boolean).map((b, i) => (
             <View key={`${b.cle || 'bonus'}-${i}`} style={styles.bonusChip}>
@@ -341,6 +346,7 @@ const makeStyles = (c, dark) => StyleSheet.create({
   category: { color: BRAND, fontWeight: '700', fontSize: 11, marginLeft: 4, flexShrink: 1 },
   priceCol: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '60%' },
   priceWrap: { flexDirection: 'row', alignItems: 'baseline' },
+  participationKm: { marginTop: 2, fontSize: 11, color: c.textMuted, textAlign: 'right' },
   bonusPill: { marginTop: 3, backgroundColor: '#00A86B', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
   bonusPillText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   bonusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },

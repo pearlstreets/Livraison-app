@@ -7,6 +7,7 @@ import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context'
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useCurrency } from '../contexts/CurrencyContext';
 import translations from '../contexts/translations';
 import { useTheme } from '../contexts/ThemeContext';
@@ -1310,12 +1311,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
           <View style={ss.cancelCard}>
             <Ionicons name="warning" size={36} color="#e74c3c" />
             <Text style={ss.cancelTitle}>{t('cancelDeliveryTitle')}</Text>
-            <Text style={ss.cancelSub}>
+            {!estCotransport(user) && <Text style={ss.cancelSub}>
               {weeklyCancels < plafondAnnulations
                 ? t('cancelsLeftBeforeWarning', { n: plafondAnnulations - weeklyCancels })
                 : t('cancelsExceeded')}
-            </Text>
-            {weeklyCancels >= plafondAnnulations && (
+            </Text>}
+            {!estCotransport(user) && weeklyCancels >= plafondAnnulations && (
               <View style={ss.cancelWarningBadge}>
                 <Ionicons name="alert-circle" size={16} color="#e74c3c" style={{ marginRight: 6 }} />
                 <Text style={ss.cancelWarningText}>{t('warningWillBeAdded')}</Text>
@@ -1349,7 +1350,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               if (remaining === null) { const r = cancelOrder(); remaining = r.remaining; warned = r.warning; }
               try { await refreshAll?.(); } catch {}
               const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString() };
-              if (warned) {
+              if (warned && !estCotransport(user)) {
                 Alert.alert(t('warning'), t('warningAdded'), [
                   { text: t('ok'), onPress: () => navigation.navigate('OrdersMain', { cancelledOrder }) },
                 ]);

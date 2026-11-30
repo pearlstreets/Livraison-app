@@ -22,8 +22,9 @@ import { chargerDocumentsSeuil, donneesConnues, ecouter, estDocumentsRequis, sig
 import { chargerEtapes, cleCourse, enregistrerEtape, garderSeulement, lireEtape, oublierEtape } from '../services/etapesCourses';
 import { annoncerCourses, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
 import { peutSimuler } from '../utils/simulation';
-import { cotransportAFaire } from '../services/cotransport';
+import { cotransportAFaire, cotransportBloque } from '../services/cotransport';
 import NouvellesConditionsScreen from './NouvellesConditionsScreen';
+import StatutCotransportScreen from './StatutCotransportScreen';
 
 // Libellé de l'étape en cours d'une course acceptée (index DeliveryFlow).
 const ACTIVE_STEP_KEYS = ['pickup', 'enRoute', 'arrived', 'deliveryCode', 'deliveryDone'];
@@ -539,6 +540,10 @@ export default function OrdersScreen({ navigation, route }) {
   // Jamais pendant une course en cours, qui reste accessible.
   if (cotransportAFaire(user) && active.length === 0) {
     return <NouvellesConditionsScreen />;
+  }
+  // Pays, véhicule ou attestation d'assurance : ce qu'il faut faire pour livrer.
+  if (cotransportBloque(user) && active.length === 0) {
+    return <StatutCotransportScreen navigation={navigation} />;
   }
 
   if (carteVide && !vueListe) {
