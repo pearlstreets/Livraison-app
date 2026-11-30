@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
 import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -112,7 +113,7 @@ export default function DeliveryDetailScreen({ navigation, route }) {
               <Text style={[s.detailValue, { color: BRAND }]}>{order.tipEur != null ? fmtPrice(Number(order.tipEur) || 0) : order.tip}</Text>
             </View>
           )}
-          {Number(order.bonusEur) > 0 && (
+          {!estCotransport(user) && Number(order.bonusEur) > 0 && (
             <View style={s.detailRow}>
               <Text style={s.detailLabel}>{t('demandBonus')}</Text>
               <Text style={[s.detailValue, { color: '#00A86B' }]}>{fmtPrice(Number(order.bonusEur))}</Text>

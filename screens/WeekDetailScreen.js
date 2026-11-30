@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
 import { texteSelonStatut } from '../utils/texteSelonStatut';
+import { estCotransport } from '../services/cotransport';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { formatRange, weekdayShortNames } from '../lib/i18nFormat';
@@ -116,7 +117,7 @@ export default function WeekDetailScreen({ route, navigation }) {
         <Text style={s.detailValue}>{fmtPrice(week.tips)}</Text>
       </View>
       <View style={s.detailRowDashed} />
-      {week.bonus > 0 && (
+      {!estCotransport(user) && week.bonus > 0 && (
         <>
           <View style={s.detailRow}>
             <Text style={s.detailLabel}>{t('demandBonus')}</Text>
