@@ -260,7 +260,7 @@ export default function GainsPopup({ visible, onClose, navigation }) {
             <View style={s.carte}>
               <Ligne s={s} label={tr('gainsCoursesNet', 'Courses (net)')} valeur={fmtPrice(vue.net)} />
               <Ligne s={s} label={tr('tips', 'Pourboires')} valeur={fmtPrice(vue.tips)} />
-              <Ligne s={s} label={tr('gainsBonus', 'Bonus')} valeur={fmtPrice(vue.bonus)} />
+              {!estCotransport(user) && <Ligne s={s} label={tr('gainsBonus', 'Bonus')} valeur={fmtPrice(vue.bonus)} />}
               <Ligne s={s} label={tr('courses', 'Courses')} valeur={String(vue.nbCourses)} />
               <Ligne s={s} label={tr('gainsAvgPerCourse', 'Moyenne par course')} valeur={vue.nbCourses > 0 ? fmtPrice(vue.moyenne) : '-'} />
               <Ligne s={s} label={tr('currentBalance', 'Solde actuel')} valeur={fmtPrice(solde)} fort dernier />

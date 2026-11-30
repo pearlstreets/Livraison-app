@@ -24,10 +24,34 @@ export function trajetsDe(user) {
   return Array.isArray(user?.trajets) ? user.trajets : [];
 }
 
+// Pays où le statut particulier est ouvert (le serveur refuse les autres).
+export const PAYS_PARTICULIER = ['FR', 'GP', 'MQ', 'RE', 'GF', 'IE', 'GB', 'DK', 'PL'];
+// Pays où le particulier envoie une attestation d'assurance « hire and reward ».
+export const PAYS_ASSURANCE_PARTICULIER = ['GB', 'IE'];
+
+// Ce qui manque au particulier pour livrer, selon le serveur
+// (cotransport_motif) : '' (rien), 'cgu', 'trajets', 'pays', 'vehicule' ou
+// 'assurance'. Champ absent (ancien serveur) : déduit de cgu_a_jour et des
+// trajets, 'cgu' ou '' ; sans cotransport_requis, toujours ''.
+export function motifCotransport(user) {
+  const motif = user?.cotransport_motif;
+  if (typeof motif === 'string') {
+    return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance'].includes(motif) ? motif : '';
+  }
+  if (!estCotransport(user)) return '';
+  return user?.cgu_a_jour !== true || trajetsDe(user).length === 0 ? 'cgu' : '';
+}
+
 // Écran « Nouvelles conditions » à montrer : CGU pas à jour ou aucun trajet.
 export function cotransportAFaire(user) {
-  if (!estCotransport(user)) return false;
-  return user?.cgu_a_jour !== true || trajetsDe(user).length === 0;
+  const motif = motifCotransport(user);
+  return motif === 'cgu' || motif === 'trajets';
+}
+
+// Écran « Statut à changer » ou « Attestation d'assurance » à montrer.
+export function cotransportBloque(user) {
+  const motif = motifCotransport(user);
+  return motif === 'pays' || motif === 'vehicule' || motif === 'assurance';
 }
 
 // Page des CGU dans la langue de l'app (adresse du serveur si elle est donnée).
