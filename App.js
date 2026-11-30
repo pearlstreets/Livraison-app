@@ -71,6 +71,7 @@ import VerificationIdentiteScreen from './screens/VerificationIdentiteScreen';
 import ReleveComptableScreen from './screens/ReleveComptableScreen';
 import NotificationsReglagesScreen from './screens/NotificationsReglagesScreen';
 import MesTrajetsScreen from './screens/MesTrajetsScreen';
+import MonStatutScreen from './screens/MonStatutScreen';
 import { texteSelonStatut } from './utils/texteSelonStatut';
 import JeuxScreen from './screens/JeuxScreen';
 import JeuToitsScreen from './screens/JeuToitsScreen';
@@ -300,6 +301,7 @@ function MenuStackScreen() {
       <MenuStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="NotificationsReglages" component={NotificationsReglagesScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="MesTrajets" component={MesTrajetsScreen} options={{ headerShown: false }} />
+      <MenuStack.Screen name="MonStatut" component={MonStatutScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="Jeux" component={JeuxScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuToits" component={JeuToitsScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuSommet" component={JeuSommetScreen} options={{ headerShown: false }} />

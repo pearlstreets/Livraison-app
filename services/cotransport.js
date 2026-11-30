@@ -8,6 +8,7 @@ import api from './api';
 export const URL_COTRANSPORT = {
   cgu: '/api/v1/delivery/driver/cgu/',
   trajets: '/api/v1/delivery/driver/trajets/',
+  statut: '/api/v1/delivery/driver/statut/',
 };
 
 export const CGU_VERSION = '2026-11-30';
@@ -97,6 +98,44 @@ export async function enregistrerTrajets(trajets, domicile) {
     corps.domicile_lng = nombre(domicile.lng);
   }
   return profilDe(await api.put(URL_COTRANSPORT.trajets, corps));
+}
+
+// Passage du particulier en auto-entrepreneur (Profil > Mon statut). Le
+// serveur dit si le livreur peut le faire ; champ absent (ancien serveur) :
+// menu masqué.
+export function statutModifiable(user) {
+  return user?.statut_modifiable === true;
+}
+
+// Numéro d'activité selon le pays du livreur : clés du libellé et de l'aide,
+// nettoyage et contrôle de forme. Le serveur garde le dernier mot.
+const PAYS_SIRET = ['FR', 'GP', 'MQ', 'RE', 'GF', 'YT'];
+const sansSeparateurs = (v) => String(v || '').replace(/[\s.\-/]/g, '').toUpperCase();
+const CHAMPS_NUMERO = {
+  siret: { label: 'monStatutNumFr', aide: 'monStatutNumFrHint', clavier: 'number-pad', nettoyer: (v) => sansSeparateurs(v), valide: (v) => /^\d{14}$/.test(v) },
+  IT: { label: 'monStatutNumIt', aide: 'monStatutNumItHint', clavier: 'number-pad', nettoyer: (v) => sansSeparateurs(v).replace(/^IT/, ''), valide: (v) => /^\d{11}$/.test(v) },
+  ES: { label: 'monStatutNumEs', aide: 'monStatutNumEsHint', clavier: 'default', nettoyer: (v) => sansSeparateurs(v).replace(/^ES(?=[0-9A-Z]{9}$)/, ''), valide: (v) => /^[0-9A-Z]{9}$/.test(v) },
+  PT: { label: 'monStatutNumPt', aide: 'monStatutNumPtHint', clavier: 'number-pad', nettoyer: (v) => sansSeparateurs(v).replace(/^PT/, ''), valide: (v) => /^\d{9}$/.test(v) },
+  DE: { label: 'monStatutNumDe', aide: 'monStatutNumDeHint', clavier: 'default', nettoyer: (v) => sansSeparateurs(v), valide: (v) => /^\d{10,13}$/.test(v) },
+  BE: { label: 'monStatutNumBe', aide: 'monStatutNumBeHint', clavier: 'number-pad', nettoyer: (v) => sansSeparateurs(v).replace(/^BE/, ''), valide: (v) => /^[01]\d{9}$/.test(v) },
+  autre: { label: 'monStatutNumOther', aide: 'monStatutNumOtherHint', clavier: 'default', nettoyer: (v) => sansSeparateurs(v), valide: (v) => /^[0-9A-Z]{4,32}$/.test(v) },
+};
+
+export function champNumeroActivite(pays) {
+  const code = typeof pays === 'string' ? pays.toUpperCase() : '';
+  if (PAYS_SIRET.includes(code)) return { ...CHAMPS_NUMERO.siret, siret: true, ficheRegistre: code === 'FR' };
+  return { ...(CHAMPS_NUMERO[code] || CHAMPS_NUMERO.autre), siret: false, ficheRegistre: false };
+}
+
+// Réponse 200 : {status, data: profil, message}. Profil null s'il manque.
+export async function passerAutoEntrepreneur({ numero, rcProUrl }) {
+  const res = await api.post(URL_COTRANSPORT.statut, { legal_status: 'auto_entrepreneur', siret: numero, rc_pro_url: rcProUrl });
+  const profil = res?.data?.data;
+  const message = res?.data?.message;
+  return {
+    profil: profil && typeof profil === 'object' && !Array.isArray(profil) ? profil : null,
+    message: typeof message === 'string' && message.trim() && message.length <= 400 ? message.trim() : '',
+  };
 }
 
 // Suggestions d'adresse : Photon (OpenStreetMap), comme l'inscription. Photon
