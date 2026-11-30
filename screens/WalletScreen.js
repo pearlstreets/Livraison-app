@@ -18,7 +18,7 @@ const BRAND = '#FF6A13';
 
 export default function WalletScreen({ navigation }) {
   const { t } = useLanguage();
-  const { currentEarningsCents, wallet, versements, currentIban, refreshEarnings } = useAuth();
+  const { user, currentEarningsCents, wallet, versements, currentIban, refreshEarnings } = useAuth();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
   const s = useMemo(() => makeStyles(colors), [colors]);
@@ -43,7 +43,7 @@ export default function WalletScreen({ navigation }) {
   }, [refreshEarnings]));
 
   // Virement instantané : limites lues sur le serveur (3 par jour, minimum, banque).
-  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice);
+  const blocked = instantBlockedMessage(wallet, earn.earningsCents, t, fmtPrice, user);
   function startEncaiss() {
     if (earn.earningsCents <= 0) return;
     if (blocked) {
@@ -76,7 +76,7 @@ export default function WalletScreen({ navigation }) {
             <Text style={s.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{fmtPrice((earn.earningsCents || 0) / 100)}</Text>
             <Ionicons name={dirIcon('chevron-forward')} size={22} color="#999" />
           </View>
-          <Text style={s.nextPayout}>{nextPayoutText(wallet, t, fmtPrice)}</Text>
+          <Text style={s.nextPayout}>{nextPayoutText(wallet, t, fmtPrice, user)}</Text>
           <Pressable style={[s.encaissBtn, (earn.earningsCents <= 0 || blocked) && { opacity: 0.4 }]} onPress={startEncaiss}>
             <Ionicons name="flash" size={16} color={BRAND} />
             <Text style={s.encaissTxt}>{t('cashout')}</Text>
