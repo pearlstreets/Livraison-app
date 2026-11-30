@@ -40,7 +40,9 @@ export function motifCotransport(user) {
   if (typeof user?.legal_status === 'string' && user.legal_status && user.legal_status !== 'particulier') return '';
   const motif = user?.cotransport_motif;
   if (typeof motif === 'string') {
-    return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance', 'plafond'].includes(motif) ? motif : '';
+    if (!motif) return '';
+    // Motif inconnu (ajouté plus tard côté serveur) : écran générique.
+    return ['cgu', 'trajets', 'pays', 'vehicule', 'assurance', 'plafond'].includes(motif) ? motif : 'inconnu';
   }
   return user?.cgu_a_jour !== true || trajetsDe(user).length === 0 ? 'cgu' : '';
 }
@@ -55,7 +57,7 @@ export function cotransportAFaire(user) {
 // atteint » à montrer.
 export function cotransportBloque(user) {
   const motif = motifCotransport(user);
-  return motif === 'pays' || motif === 'vehicule' || motif === 'assurance' || motif === 'plafond';
+  return motif !== '' && motif !== 'cgu' && motif !== 'trajets';
 }
 
 // Page des CGU dans la langue de l'app (adresse du serveur si elle est donnée).
