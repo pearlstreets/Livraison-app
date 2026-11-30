@@ -236,7 +236,7 @@ const SIMULATION_POUR_TOUS = true;
 
 export default function OrdersScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
-  const { accountActive, addToHistory, isOnline, setIsOnline, user } = useAuth();
+  const { accountActive, addToHistory, isOnline, setIsOnline, user, refreshProfile } = useAuth();
   const { t } = useLanguage();
   const { colors, dark } = useTheme();
   const { fmtPrice } = useCurrency();
@@ -455,6 +455,9 @@ export default function OrdersScreen({ navigation, route }) {
       else if (e?.status === 409 || e?.status === 404) Alert.alert(t('error'), t('orderNoLongerAvailable'));
       else if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
       else Alert.alert(t('error'), (e?.status === 403 && e.serverMessage) || t('acceptOrderError'));
+      // Refus lié au statut (plafond, trajets, CGU) : le profil relu affiche
+      // tout de suite l'écran qui explique quoi faire.
+      if (e?.status === 403 && typeof refreshProfile === 'function') refreshProfile().catch(() => {});
       // Réponse perdue ou course déjà attribuée : elle est peut-être à ce
       // livreur, on relit ses courses en cours sur le serveur.
       if (e?.isNetworkError || e?.status === 409) restaurerCourses();
