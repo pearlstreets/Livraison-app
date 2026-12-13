@@ -85,8 +85,16 @@ export async function envoyerPosition(lat, lng, { forcer = false, mocked = false
   }
 }
 
+// Heure de la dernière mesure reçue par la tâche de fond : le battement de
+// hooks/useLocationTracking.js ne relit pas le GPS quand elle suffit.
+let mesureTache = 0;
+export function derniereMesureTache() {
+  return mesureTache;
+}
+
 TaskManager.defineTask(TACHE_POSITION, async ({ data, error }) => {
   if (error || !data?.locations?.length) return;
+  mesureTache = Date.now();
   const derniere = data.locations[data.locations.length - 1];
   const { latitude, longitude } = derniere.coords;
   await envoyerPosition(latitude, longitude, { mocked: derniere.mocked });
