@@ -26,8 +26,6 @@ export const GOUTTES = Array.from({ length: 26 }, (_, i) => ({
   id: i, x: (i * 41 + 7) % 100, v: 1.1 + ((i * 13) % 7) / 10, p: ((i * 29) % 100) / 100,
 }));
 export const OR = '#F2B705';
-export const LARGEUR_VUE = 300; // largeur de monde visible (unités)
-export const HAUTEUR_VUE_MIN = 330;
 const BAS_DESSIN = -230; // les colonnes sont dessinées jusque sous l'écran
 export const TRANCHE = 240; // le décor fixe n'est recalculé qu'à chaque tranche de défilement
 export const PARALLAXE = 0.45;
@@ -475,7 +473,12 @@ function Plateforme({ p, s, pal, motif, monde }) {
   return (
     <View style={[pos(p.x, BAS_DESSIN, p.w, p.y - BAS_DESSIN, s), { backgroundColor: toit ? pal.toit : pal.trottoir }]}>
       {accessoires}
+      {/* Profondeur : face droite dans l'ombre, sous la corniche une bande sombre */}
+      {toit && <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: u(Math.min(12, p.w * 0.12)), backgroundColor: 'rgba(0,0,0,0.14)' }} />}
+      {toit && <View style={{ position: 'absolute', left: 0, right: 0, top: u(6), height: u(4), backgroundColor: 'rgba(0,0,0,0.12)' }} />}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: (toit ? 6 : 5) * s, backgroundColor: p.fragile ? '#C98A2B' : (toit ? pal.toitBord : pal.bordure) }} />
+      {/* Corniche éclairée */}
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(1, u(1.4)), backgroundColor: 'rgba(255,255,255,0.28)' }} />
       {motifs}
       {fenetres}
       {fissures}
@@ -884,6 +887,87 @@ export const Lointain = memo(function Lointain({ x1, x2, s, pal }) {
   return liste;
 });
 
+// Silhouettes de toits entre le lointain et le fond : cheminées, antennes, réservoirs
+// et pignons, tirés d'un motif fixe (un toit par case, recalculé par tranche).
+const CASE_SILHOUETTE = 74;
+const HEXA = /^#[0-9a-f]{6}$/i;
+export const Silhouettes = memo(function Silhouettes({ x1, x2, s, pal }) {
+  const couleur = HEXA.test(pal.loin || '') && HEXA.test(pal.fond || '') ? melange(pal.loin, pal.fond, 0.45) : pal.fond;
+  const u = (v) => v * s;
+  const liste = [];
+  for (let i = Math.floor(x1 / CASE_SILHOUETTE); i <= Math.floor(x2 / CASE_SILHOUETTE); i += 1) {
+    const a = Math.abs(i);
+    const w = 40 + ((a * 37) % 30);
+    const h = 34 + ((a * 61) % 46);
+    const x = i * CASE_SILHOUETTE + ((a * 17) % 20);
+    const genre = a % 4;
+    liste.push(
+      <View key={i} style={[pos(x, 6, w, h, s), { backgroundColor: couleur }]}>
+        {genre === 0 && <View style={{ position: 'absolute', left: u(w * 0.22), top: u(-12), width: u(7), height: u(12), backgroundColor: couleur }} />}
+        {genre === 1 && (
+          <View style={{ position: 'absolute', left: u(w * 0.6), top: u(-20), width: u(10), height: u(20) }}>
+            <View style={{ position: 'absolute', left: u(4.4), top: 0, width: u(1.2), height: u(20), backgroundColor: couleur }} />
+            <View style={{ position: 'absolute', left: 0, top: u(4), width: u(10), height: u(1.2), backgroundColor: couleur }} />
+          </View>
+        )}
+        {genre === 2 && <View style={{ position: 'absolute', left: u(w * 0.35), top: u(-13), width: u(13), height: u(10), borderRadius: u(2), backgroundColor: couleur }} />}
+        {genre === 3 && <View style={{ position: 'absolute', left: 0, top: u(-14), width: 0, height: 0, borderLeftWidth: u(w / 2), borderRightWidth: u(w / 2), borderBottomWidth: u(14), borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: couleur }} />}
+        {(a * 7) % 3 === 0 && <View style={{ position: 'absolute', left: u(w * 0.3), top: u(h * 0.35), width: u(4), height: u(5), backgroundColor: pal.fenetre, opacity: 0.55 }} />}
+      </View>,
+    );
+  }
+  return liste;
+});
+
+// Avant-plan léger : fils électriques qui pendent du haut de la scène, quelques fanions.
+// Défile plus vite que le jeu (voir l'écran), un fil sur deux cases, positions depuis le haut.
+const CASE_AVANT = 380;
+const SEGMENTS_FIL = 5;
+const FANIONS = ['#E74C3C', '#F2B705', '#2D9CDB'];
+export const AvantPlan = memo(function AvantPlan({ x1, x2, s, pal }) {
+  const liste = [];
+  for (let i = Math.floor(x1 / CASE_AVANT); i <= Math.floor(x2 / CASE_AVANT); i += 1) {
+    const a = Math.abs(i);
+    if (a % 2 === 1) continue;
+    const L = 230 + ((a * 53) % 90);
+    const x0 = i * CASE_AVANT + ((a * 29) % 60);
+    const haut = -2 + ((a * 13) % 10);
+    const creux = 22 + ((a * 7) % 18);
+    const point = (k) => ({ x: (k / SEGMENTS_FIL) * L, y: haut + creux * 4 * (k / SEGMENTS_FIL) * (1 - k / SEGMENTS_FIL) });
+    for (let k = 0; k < SEGMENTS_FIL; k += 1) {
+      const p1 = point(k);
+      const p2 = point(k + 1);
+      const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const angle = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
+      liste.push(
+        <View
+          key={`${i}_${k}`}
+          style={{
+            position: 'absolute', left: (x0 + (p1.x + p2.x) / 2 - d / 2) * s, top: ((p1.y + p2.y) / 2) * s - 0.75,
+            width: d * s, height: 1.5, backgroundColor: pal.toitBord, opacity: 0.6, transform: [{ rotate: `${angle}deg` }],
+          }}
+        />,
+      );
+    }
+    if (a % 4 === 0) {
+      [1, 2, 3, 4].forEach((k) => {
+        const p = point(k + 0.5);
+        liste.push(
+          <View
+            key={`${i}_f${k}`}
+            style={{
+              position: 'absolute', left: (x0 + p.x - 3) * s, top: p.y * s, width: 0, height: 0,
+              borderLeftWidth: 3 * s, borderRightWidth: 3 * s, borderTopWidth: 8 * s,
+              borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: FANIONS[(k + a) % FANIONS.length], opacity: 0.75,
+            }}
+          />,
+        );
+      });
+    }
+  }
+  return liste;
+});
+
 // Nuages : un par case, taille et hauteur variables.
 const CASE_NUAGE = 230;
 export const Nuages = memo(function Nuages({ x1, x2, s, pal }) {
@@ -1056,8 +1140,9 @@ function Chien({ t, s }) {
   const brun = '#A0672F';
   const fonce = '#6B3F1D';
   const clair = '#D9A877';
+  const bond = Math.abs(Math.sin(t * 15)) * 0.9;
   return (
-    <>
+    <View style={[StyleSheet.absoluteFill, { transform: [{ translateY: -bond * s }] }]}>
       <View style={{ position: 'absolute', left: u(0.5), bottom: u(11), width: u(3), height: u(9), borderRadius: u(1.5), backgroundColor: brun, transform: [{ rotate: `${-40 + queue}deg` }] }} />
       <Membre x={4} bas={0} long={6} large={3} angle={-pa} couleur={fonce} s={s} />
       <Membre x={15} bas={0} long={6} large={3} angle={pa} couleur={fonce} s={s} />
@@ -1074,7 +1159,7 @@ function Chien({ t, s }) {
       <View style={{ position: 'absolute', left: u(15.5), bottom: u(11), width: u(4), height: u(7.5), borderRadius: u(2), backgroundColor: fonce, transform: [{ rotate: `${12 + pa * 0.15}deg` }] }} />
       <View style={{ position: 'absolute', left: u(15), bottom: u(8.5), width: u(2.4), height: u(6.5), borderRadius: u(1), backgroundColor: '#E74C3C' }} />
       <View style={{ position: 'absolute', left: u(15.3), bottom: u(8), width: u(2), height: u(2), borderRadius: u(1), backgroundColor: OR }} />
-    </>
+    </View>
   );
 }
 
@@ -1084,8 +1169,8 @@ function Pigeon({ t, s }) {
   return (
     <>
       <View style={{ position: 'absolute', left: u(0), bottom: u(5), width: u(7), height: u(4), borderRadius: u(1.5), backgroundColor: '#5E6A78', transform: [{ rotate: '14deg' }] }} />
-      <View style={{ position: 'absolute', left: u(8), bottom: 0, width: u(1.2), height: u(3.5), backgroundColor: '#D9777A' }} />
-      <View style={{ position: 'absolute', left: u(11), bottom: 0, width: u(1.2), height: u(3.5), backgroundColor: '#D9777A' }} />
+      <View style={{ position: 'absolute', left: u(8), bottom: 0, width: u(1.2), height: u(3.5), backgroundColor: '#D9777A', transform: [{ rotate: `${Math.sin(t * 12) * 28}deg` }] }} />
+      <View style={{ position: 'absolute', left: u(11), bottom: 0, width: u(1.2), height: u(3.5), backgroundColor: '#D9777A', transform: [{ rotate: `${-Math.sin(t * 12) * 28}deg` }] }} />
       <View style={{ position: 'absolute', left: u(3), bottom: u(2.5), width: u(14), height: u(9), borderRadius: u(4.5), backgroundColor: '#8C98A6' }}>
         <View style={{ position: 'absolute', left: u(2), right: u(3), bottom: 0, height: u(3), borderRadius: u(1.5), backgroundColor: '#A9B3BF' }} />
       </View>
@@ -1120,8 +1205,9 @@ function Trottinette({ t, s }) {
   const u = (v) => v * s;
   const angle = (t * 720) % 360;
   const balance = Math.sin(t * 9) * 4;
+  const rebond = Math.abs(Math.sin(t * 13)) * 0.7;
   return (
-    <>
+    <View style={[StyleSheet.absoluteFill, { transform: [{ translateY: -rebond * s }] }]}>
       <View style={{ position: 'absolute', left: u(21.5), bottom: u(3), width: u(2), height: u(19), borderRadius: u(1), backgroundColor: '#5E6A78', transform: [{ rotate: '10deg' }] }} />
       <View style={{ position: 'absolute', left: u(19.5), bottom: u(21), width: u(8), height: u(2), borderRadius: u(1), backgroundColor: '#22303C' }} />
       <View style={{ position: 'absolute', left: u(3), bottom: u(3), width: u(21), height: u(2.8), borderRadius: u(1.4), backgroundColor: '#1E9E8C' }} />
@@ -1135,28 +1221,371 @@ function Trottinette({ t, s }) {
       <View style={{ position: 'absolute', left: u(10), bottom: u(19), width: u(6), height: u(6), borderRadius: u(3), backgroundColor: '#F2C79B' }} />
       <View style={{ position: 'absolute', left: u(9.4), bottom: u(22), width: u(7.2), height: u(3.6), borderTopLeftRadius: u(3.6), borderTopRightRadius: u(3.6), backgroundColor: '#E74C3C' }} />
       <View style={{ position: 'absolute', left: u(14.2), bottom: u(21.2), width: u(1.2), height: u(1.2), borderRadius: u(0.6), backgroundColor: '#1C2B3A' }} />
+    </View>
+  );
+}
+
+// Livreur rival à trottinette électrique : violet et gris, caisson gris sur le dos.
+// e.etat : 'patrouille' | 'alerte' (« ! » rouge, il tremble, voir Geneur) | 'charge' (traînées) | 'repos'.
+function Rival({ t, s, e }) {
+  const u = (v) => v * s;
+  const etat = e.etat || 'patrouille';
+  const charge = etat === 'charge';
+  const angle = etat === 'repos' ? 0 : (t * (charge ? 1600 : 720)) % 360;
+  const penche = charge ? -14 : 0;
+  const violet = '#6C3FB5';
+  const fonce = '#43287A';
+  return (
+    <>
+      {charge && [0, 1, 2].map((i) => (
+        <View key={`v${i}`} style={{ position: 'absolute', left: u(-10 - ((t * 60 + i * 5) % 8)), bottom: u(5 + i * 6), width: u(12 - i * 2), height: u(1.8), borderRadius: u(1), backgroundColor: '#B9A6E0', opacity: 0.8 - i * 0.2 }} />
+      ))}
+      <View style={{ position: 'absolute', left: u(21.5), bottom: u(3), width: u(2), height: u(19), borderRadius: u(1), backgroundColor: '#7D8590', transform: [{ rotate: '10deg' }] }} />
+      <View style={{ position: 'absolute', left: u(19.5), bottom: u(21), width: u(8), height: u(2), borderRadius: u(1), backgroundColor: '#2A2D34' }} />
+      <View style={{ position: 'absolute', left: u(3), bottom: u(3), width: u(21), height: u(2.8), borderRadius: u(1.4), backgroundColor: violet }} />
+      <Roue x={1} s={s} angle={angle} />
+      <Roue x={20} s={s} angle={angle} />
+      <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${penche}deg` }] }]}>
+        {/* Caisson de livraison gris, bande violette */}
+        <View style={{ position: 'absolute', left: u(1.5), bottom: u(12), width: u(9), height: u(10), borderRadius: u(1.5), backgroundColor: '#8E939C', borderWidth: Math.max(1, u(0.8)), borderColor: '#5B6069' }}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: u(3.5), height: u(2), backgroundColor: violet }} />
+        </View>
+        <View style={{ position: 'absolute', left: u(9), bottom: u(5.5), width: u(3), height: u(8), borderRadius: u(1.5), backgroundColor: '#2E3138', transform: [{ rotate: '8deg' }] }} />
+        <View style={{ position: 'absolute', left: u(12), bottom: u(5.5), width: u(3), height: u(8), borderRadius: u(1.5), backgroundColor: '#3B3F47', transform: [{ rotate: '-10deg' }] }} />
+        <View style={{ position: 'absolute', left: u(8.5), bottom: u(12), width: u(8), height: u(8), borderRadius: u(3), backgroundColor: violet }} />
+        <View style={{ position: 'absolute', left: u(14), bottom: u(17), width: u(8), height: u(2.4), borderRadius: u(1.2), backgroundColor: fonce, transform: [{ rotate: '-12deg' }] }} />
+        <View style={{ position: 'absolute', left: u(10), bottom: u(19), width: u(6), height: u(6), borderRadius: u(3), backgroundColor: '#E8B98C' }} />
+        {/* Casque gris, visière sombre */}
+        <View style={{ position: 'absolute', left: u(9.2), bottom: u(21.5), width: u(7.6), height: u(4.2), borderTopLeftRadius: u(3.8), borderTopRightRadius: u(3.8), backgroundColor: '#4A4F5A' }} />
+        <View style={{ position: 'absolute', left: u(13.5), bottom: u(21), width: u(3.4), height: u(1.6), borderRadius: u(0.8), backgroundColor: '#1B1D22' }} />
+      </View>
+      {etat === 'alerte' && (
+        <View style={[styles.bulle, { top: -15 * s, width: 12 * s, height: 12 * s, borderRadius: 6 * s }]}>
+          <MaterialCommunityIcons name="exclamation-thick" size={9 * s} color="#fff" />
+        </View>
+      )}
     </>
   );
 }
 
-const DESSINS_GENEURS = { chien: Chien, pigeon: Pigeon, trottinette: Trottinette };
+// Voisin grincheux au seau de bombes à eau : bras levé juste après un lancer (e.lance > 0.3).
+function Arroseur({ t, s, e }) {
+  const u = (v) => v * s;
+  const leve = (e.lance || 0) > 0.3;
+  const souffle = Math.sin(t * 3) * 0.5;
+  return (
+    <>
+      {/* Seau bleu plein de ballons, posé à l'arrière */}
+      <View style={{ position: 'absolute', left: u(-1), bottom: 0, width: u(9), height: u(8), borderBottomLeftRadius: u(2), borderBottomRightRadius: u(2), backgroundColor: '#2D6CDF', borderTopWidth: Math.max(1, u(1)), borderColor: '#1B4FA8' }}>
+        <View style={{ position: 'absolute', left: u(1), top: u(-3.5), width: u(3.5), height: u(3.5), borderRadius: u(1.8), backgroundColor: '#6FB7F0' }} />
+        <View style={{ position: 'absolute', left: u(4), top: u(-3), width: u(3.5), height: u(3.5), borderRadius: u(1.8), backgroundColor: '#3E9BE8' }} />
+      </View>
+      {/* Jambes, pantoufles */}
+      <View style={{ position: 'absolute', left: u(8), bottom: 0, width: u(3.5), height: u(11), borderRadius: u(1.5), backgroundColor: '#6B5A48' }} />
+      <View style={{ position: 'absolute', left: u(12.5), bottom: 0, width: u(3.5), height: u(11), borderRadius: u(1.5), backgroundColor: '#5A4A3A' }} />
+      <View style={{ position: 'absolute', left: u(7.5), bottom: 0, width: u(9.5), height: u(2), borderRadius: u(1), backgroundColor: '#8A2E3B' }} />
+      {/* Bras arrière, tricot de corps, ventre */}
+      <View style={{ position: 'absolute', left: u(6), bottom: u(12), width: u(3), height: u(8), borderRadius: u(1.5), backgroundColor: '#E8B98C', transform: [{ rotate: '18deg' }] }} />
+      <View style={{ position: 'absolute', left: u(7), bottom: u(10 + souffle), width: u(11), height: u(12), borderRadius: u(4), backgroundColor: '#E3E6EA', borderWidth: Math.max(1, u(0.6)), borderColor: '#B9BEC6' }} />
+      {/* Tête : crâne dégarni, sourcil froncé, moustache grise */}
+      <View style={{ position: 'absolute', left: u(8), bottom: u(21), width: u(9.5), height: u(9), borderRadius: u(4.5), backgroundColor: '#E8B98C' }} />
+      <View style={{ position: 'absolute', left: u(7.6), bottom: u(25.5), width: u(3), height: u(3), borderRadius: u(1.5), backgroundColor: '#B9BEC6' }} />
+      <View style={{ position: 'absolute', left: u(13), bottom: u(26.5), width: u(4), height: u(1.2), backgroundColor: '#3A3A3A', transform: [{ rotate: '18deg' }] }} />
+      <View style={{ position: 'absolute', left: u(14.5), bottom: u(25), width: u(1.4), height: u(1.4), borderRadius: u(0.7), backgroundColor: '#1C1C1C' }} />
+      <View style={{ position: 'absolute', left: u(13), bottom: u(22.5), width: u(5.5), height: u(1.8), borderRadius: u(0.9), backgroundColor: '#9AA0A8' }} />
+      {/* Bras avant : levé avec un ballon, sinon le long du corps */}
+      {leve ? (
+        <View style={{ position: 'absolute', left: u(15), bottom: u(20), width: u(3), height: u(10), borderRadius: u(1.5), backgroundColor: '#E8B98C', transform: [{ rotate: '-25deg' }] }}>
+          <View style={{ position: 'absolute', left: u(-1.5), top: u(-5), width: u(6), height: u(6), borderRadius: u(3), backgroundColor: '#3E9BE8' }} />
+        </View>
+      ) : (
+        <View style={{ position: 'absolute', left: u(15), bottom: u(11), width: u(3), height: u(9), borderRadius: u(1.5), backgroundColor: '#E8B98C', transform: [{ rotate: '-12deg' }] }} />
+      )}
+    </>
+  );
+}
 
-export function Geneur({ e, s, aboie }) {
+// Mouette : blanche, ailes grises bout noir. Ailes repliées en piqué ('descente'), battement sinon.
+function Mouette({ t, s, e }) {
+  const u = (v) => v * s;
+  const etat = e.etat || 'haut';
+  const pique = etat === 'descente';
+  const bat = pique ? 0 : Math.sin(t * (etat === 'bas' ? 9 : 14));
+  return (
+    <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: pique ? '24deg' : etat === 'montee' ? '-12deg' : '0deg' }] }]}>
+      {/* Queue */}
+      <View style={{ position: 'absolute', left: u(0), bottom: u(6), width: u(7), height: u(3.5), borderRadius: u(1.5), backgroundColor: '#C9CFD6' }} />
+      {/* Aile arrière (plus sombre) */}
+      <View style={{ position: 'absolute', left: u(7), bottom: u(8), width: u(pique ? 9 : 12), height: u(3.5), borderRadius: u(2), backgroundColor: '#8E98A3', transform: [{ translateY: u(-bat * 2) }, { rotate: `${pique ? -6 : -bat * 40}deg` }] }} />
+      {/* Corps */}
+      <View style={{ position: 'absolute', left: u(4), bottom: u(4), width: u(16), height: u(7), borderRadius: u(3.5), backgroundColor: '#FFFFFF', borderWidth: Math.max(1, u(0.5)), borderColor: '#D5DADF' }} />
+      <View style={{ position: 'absolute', left: u(17), bottom: u(7), width: u(6.5), height: u(6), borderRadius: u(3), backgroundColor: '#FFFFFF' }} />
+      <View style={{ position: 'absolute', left: u(20.5), bottom: u(10), width: u(1.4), height: u(1.4), borderRadius: u(0.7), backgroundColor: '#1C1C1C' }} />
+      <View style={{ position: 'absolute', left: u(22.5), bottom: u(8), width: u(4), height: u(1.8), borderRadius: u(0.9), backgroundColor: '#F2B705' }} />
+      {/* Aile avant, bout noir */}
+      <View style={{ position: 'absolute', left: u(6), bottom: u(8), width: u(pique ? 10 : 13), height: u(4.5), borderRadius: u(2.2), backgroundColor: '#B3BCC6', transform: [{ translateY: u(-bat * 3) }, { rotate: `${pique ? -8 : -14 - bat * 50}deg` }] }}>
+        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: u(3.5), borderRadius: u(2), backgroundColor: '#2A2D34' }} />
+      </View>
+    </View>
+  );
+}
+
+const DESSINS_GENEURS = { chien: Chien, pigeon: Pigeon, trottinette: Trottinette, rival: Rival, arroseur: Arroseur, mouette: Mouette };
+
+export function Geneur({ e, s, aboie, horloge }) {
   const Dessin = DESSINS_GENEURS[e.type] || Chien;
   const ecarte = e.ecarte > 0;
+  const t = e.temps != null ? e.temps : (horloge || 0);
+  // Rival en alerte : il tremble sur place avant de charger.
+  const tremble = e.type === 'rival' && e.etat === 'alerte' && !ecarte ? Math.sin(t * 90) * 1.2 * s : 0;
   return (
     <View
       style={[
         pos(e.x, e.y, e.w, e.h, s),
-        { opacity: ecarte ? Math.max(0, 1 - e.ecarte / 0.7) : 1, transform: [{ scaleX: e.dir > 0 ? 1 : -1 }, { rotate: ecarte ? '180deg' : '0deg' }] },
+        { opacity: ecarte ? Math.max(0, 1 - e.ecarte / 0.7) : 1, transform: [{ translateX: tremble }, { scaleX: e.dir > 0 ? 1 : -1 }, { rotate: ecarte ? '180deg' : '0deg' }] },
       ]}
     >
-      <Dessin t={e.temps || 0} s={s} />
+      <Dessin t={t} s={s} e={e} />
       {aboie && !ecarte && (
         <View style={[styles.bulle, { top: -14 * s, width: 12 * s, height: 12 * s, borderRadius: 6 * s }]}>
           <MaterialCommunityIcons name="exclamation-thick" size={9 * s} color="#fff" />
         </View>
       )}
+    </View>
+  );
+}
+
+// ---- Ombres portées ----
+// Hauteur du dessus de la plateforme sous le point x (la plus haute sous y), ou null.
+// À appeler avec les seules plateformes visibles : boucle courte.
+export function solSous(plateformes, x, y) {
+  let sol = null;
+  for (let i = 0; i < plateformes.length; i += 1) {
+    const p = plateformes[i];
+    if (x >= p.x && x <= p.x + p.w && p.y <= y + 4 && (sol === null || p.y > sol)) sol = p.y;
+  }
+  return sol;
+}
+
+// Ellipse sombre sur le toit, plus petite et plus pâle quand l'objet est haut.
+export function OmbreSol({ x, w, y, sol, s }) {
+  if (sol == null) return null;
+  const haut = Math.max(0, y - sol);
+  if (haut > 360) return null;
+  const k = Math.max(0.3, 1 - haut / 240);
+  const l = w * 0.95 * k;
+  const h = 2 + 3 * k;
+  return (
+    <View
+      pointerEvents="none"
+      style={[pos(x + w / 2 - l / 2, sol - h / 2, l, h, s), { borderRadius: (l / 2) * s, backgroundColor: `rgba(0,0,0,${(0.24 * k).toFixed(3)})` }]}
+    />
+  );
+}
+
+// ---- Niveaux en mondes : drapeau, colis dorés, vent, projectiles, boss ----
+// Drapeau de mi-parcours : balise de livraison sur mât fin gris, fanion rectangulaire
+// gris tant qu'il n'est pas pris, orange avec un colis une fois pris.
+export function Drapeau({ d, s, horloge }) {
+  const u = (v) => v * s;
+  const ondule = 0.9 + 0.1 * Math.sin(horloge * 6 + d.id);
+  const pris = !!d.pris;
+  return (
+    <View style={pos(d.x - 3, d.y, 30, 74, s)} pointerEvents="none">
+      <View style={{ position: 'absolute', left: 0, bottom: 0, width: u(8), height: u(3), borderRadius: u(1), backgroundColor: '#5E6872' }} />
+      <View style={{ position: 'absolute', left: u(2.8), bottom: u(2), width: u(2.4), height: u(70), backgroundColor: '#9AA3AD' }} />
+      {/* Voyant au sommet : vert une fois la balise prise */}
+      <View style={{ position: 'absolute', left: u(1.5), bottom: u(70), width: u(5), height: u(3.5), borderRadius: u(1), backgroundColor: pris ? '#2ECC71' : '#5E6872' }} />
+      <View
+        style={{
+          position: 'absolute', left: u(5), bottom: u(52), width: u(22), height: u(14), borderRadius: u(1.5),
+          backgroundColor: pris ? MARQUE : '#E6E9ED', borderWidth: Math.max(1, u(0.8)), borderColor: pris ? '#B84A08' : '#9AA3AD',
+          alignItems: 'center', justifyContent: 'center', transform: [{ translateX: -u(11) * (1 - ondule) }, { scaleX: ondule }],
+        }}
+      >
+        {pris
+          ? <MaterialCommunityIcons name="package-variant-closed" size={u(10)} color="#FFFFFF" />
+          : <View style={{ width: u(12), height: u(2), borderRadius: u(1), backgroundColor: '#B9C0C8' }} />}
+      </View>
+    </View>
+  );
+}
+
+// Colis doré caché : plus gros que les colis, halo qui pulse, deux étincelles.
+export function ColisDore({ c, s, horloge }) {
+  const t = TAILLES.special || 20;
+  const u = (v) => v * s;
+  const pouls = 0.5 + 0.5 * Math.sin(horloge * 5 + c.id);
+  const flot = Math.sin(horloge * 2.5 + c.id) * 2.5;
+  return (
+    <View style={[pos(c.x, c.y + flot, t, t, s), { transform: [{ scale: 0.94 + pouls * 0.1 }] }]} pointerEvents="none">
+      <View style={{ position: 'absolute', left: u(-8), top: u(-8), width: u(t + 16), height: u(t + 16), borderRadius: u((t + 16) / 2), backgroundColor: '#FFD34D', opacity: 0.22 + pouls * 0.3 }} />
+      <View style={{ position: 'absolute', left: 0, top: u(2), width: u(t), height: u(t - 2), borderRadius: u(3), backgroundColor: OR, borderWidth: Math.max(1, u(1.4)), borderColor: '#A8691F' }}>
+        <View style={{ position: 'absolute', left: u(t / 2 - 2.5), top: 0, bottom: 0, width: u(5), backgroundColor: '#FFFFFF', opacity: 0.85 }} />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: u((t - 2) / 2 - 2.5), height: u(5), backgroundColor: '#FFFFFF', opacity: 0.85 }} />
+        <View style={{ position: 'absolute', left: u(2), top: u(2), width: u(5), height: u(3), borderRadius: u(1.5), backgroundColor: 'rgba(255,255,255,0.55)' }} />
+      </View>
+      <View style={{ position: 'absolute', right: u(-5), top: u(-6), opacity: 0.4 + pouls * 0.6, transform: [{ scale: 0.7 + pouls * 0.6 }] }}>
+        <MaterialCommunityIcons name="star-four-points" size={u(11)} color="#FFFFFF" />
+      </View>
+      <View style={{ position: 'absolute', left: u(-5), bottom: u(-3), opacity: 1 - pouls * 0.7 }}>
+        <MaterialCommunityIcons name="star-four-points" size={u(8)} color="#FFF3B0" />
+      </View>
+    </View>
+  );
+}
+
+// Zones de vent : traînées qui filent dans le sens du vent au-dessus du toit, opacité selon
+// l'intensité (souffle(v, horloge), 0..1), manche à air au début de la zone.
+const TRAINEES_VENT = 7;
+export function Vents({ vents, x1, x2, s, horloge, souffle }) {
+  if (!vents || !vents.length) return null;
+  const u = (v) => v * s;
+  const rendu = [];
+  for (let n = 0; n < vents.length; n += 1) {
+    const v = vents[n];
+    if (v.x2 < x1 || v.x1 > x2) continue;
+    const force = Math.max(0, Math.min(1, typeof souffle === 'function' ? souffle(v, horloge) : 1));
+    const dir = v.dir < 0 ? -1 : 1;
+    const long = Math.max(1, v.x2 - v.x1);
+    if (force > 0.04) {
+      for (let i = 0; i < TRAINEES_VENT; i += 1) {
+        const k = (horloge * (0.5 + force * 0.9) * (180 / long) * (1 + (i % 3) * 0.25) + i * 0.37) % 1;
+        const lg = 16 + ((i * 11) % 18);
+        const x = dir > 0 ? v.x1 + k * long - lg : v.x2 - k * long;
+        rendu.push(
+          <View
+            key={`${v.id}_${i}`}
+            pointerEvents="none"
+            style={[pos(x, v.y + 8 + ((i * 29) % 80), lg, 1.6, s), { borderRadius: u(1), backgroundColor: '#FFFFFF', opacity: force * 0.7 * Math.sin(k * Math.PI) }]}
+          />,
+        );
+      }
+    }
+    // Manche à air : mât, manche rayée qui se relève avec la force du vent.
+    const xm = dir > 0 ? v.x1 + 4 : v.x2 - 6;
+    rendu.push(
+      <View key={`m${v.id}`} pointerEvents="none" style={[pos(xm, v.y, 2, 34, s), { backgroundColor: '#7E8A96' }]}>
+        <View
+          style={{
+            position: 'absolute', top: 0, left: dir > 0 ? u(1) : u(-15), width: u(16), height: u(6), flexDirection: 'row', overflow: 'hidden',
+            borderRadius: u(2),
+            // Pivot au mât : bord gauche si le vent va à droite, bord droit sinon.
+            transform: [{ translateX: u(-8 * dir) }, { rotate: `${dir * (70 - force * 68)}deg` }, { translateX: u(8 * dir) }],
+          }}
+        >
+          {[0, 1, 2, 3].map((i) => <View key={i} style={{ flex: 1, backgroundColor: i % 2 ? '#FFFFFF' : '#E74C3C' }} />)}
+        </View>
+      </View>,
+    );
+  }
+  return rendu;
+}
+
+// Projectile : bombe à eau (ballon, lancée par l'arroseur) ou colis piégé lâché par le drone
+// (bombe, avec sa cible au sol qui grossit quand elle approche).
+export function Projectile({ p, s, horloge }) {
+  const u = (v) => v * s;
+  if (p.type === 'bombe') {
+    const haut = p.sol != null ? Math.max(0, p.y - p.sol) : null;
+    const k = haut == null ? 0 : Math.max(0, Math.min(1, 1 - haut / 220));
+    const clic = Math.floor(horloge * (6 + k * 10)) % 2 === 0;
+    const lc = 10 + k * 16;
+    return (
+      <>
+        {haut != null && (
+          <View
+            pointerEvents="none"
+            style={[pos(p.x + p.w / 2 - lc / 2, p.sol - 2, lc, 4, s), { borderRadius: u(lc / 2), borderWidth: Math.max(1, u(1)), borderColor: '#E74C3C', backgroundColor: `rgba(231,76,60,${(0.12 + k * 0.25).toFixed(3)})` }]}
+          />
+        )}
+        <View pointerEvents="none" style={[pos(p.x, p.y, p.w, p.h, s), { borderRadius: u(2), backgroundColor: '#7A5A3A', borderWidth: Math.max(1, u(0.8)), borderColor: '#3E2C1C', transform: [{ rotate: `${Math.sin(horloge * 8) * 8}deg` }] }]}>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: u(p.h / 2 - 1.5), height: u(3), backgroundColor: '#2A2D34' }} />
+          <View style={{ position: 'absolute', left: u(p.w / 2 - 2), top: u(-3), width: u(4), height: u(4), borderRadius: u(2), backgroundColor: clic ? '#FF2D2D' : '#6E1A1A' }} />
+        </View>
+      </>
+    );
+  }
+  // Ballon d'eau : bleu, reflet, petit nœud, il s'étire dans le sens de sa course.
+  const etire = Math.min(0.25, Math.hypot(p.vx || 0, p.vy || 0) / 1600);
+  const angle = (Math.atan2(-(p.vy || 0), p.vx || 1) * 180) / Math.PI;
+  return (
+    <View pointerEvents="none" style={[pos(p.x, p.y, p.w, p.h, s), { transform: [{ rotate: `${angle}deg` }, { scaleX: 1 + etire }, { scaleY: 1 - etire * 0.6 }] }]}>
+      <View style={{ position: 'absolute', left: 0, top: 0, width: u(p.w), height: u(p.h), borderRadius: u(p.w / 2), backgroundColor: '#3E9BE8', borderWidth: Math.max(1, u(0.8)), borderColor: '#1B5FA8' }} />
+      <View style={{ position: 'absolute', left: u(p.w * 0.22), top: u(p.h * 0.18), width: u(p.w * 0.3), height: u(p.h * 0.22), borderRadius: u(p.w * 0.15), backgroundColor: 'rgba(255,255,255,0.7)' }} />
+      <View style={{ position: 'absolute', left: u(-2), top: u(p.h / 2 - 1), width: u(3), height: u(2), borderRadius: u(1), backgroundColor: '#1B5FA8' }} />
+    </View>
+  );
+}
+
+// Drone géant du rival (boss) : corps sombre, bande rouge, caméra rouge, 4 rotors qui tournent.
+// Alerte : clignote rouge ; touché : flash blanc ; vaincu : fumée, il bascule, tombe et s'estompe.
+const ROTORS_BOSS = [3, 17, 39, 53];
+export function DroneBoss({ b, s, horloge }) {
+  const u = (v) => v * s;
+  const etat = b.etat || 'vol';
+  const age = b.age || 0;
+  const vaincu = etat === 'vaincu';
+  const flash = etat === 'touche' && Math.floor(horloge * 18) % 2 === 0;
+  const rouge = etat === 'alerte' && Math.floor(horloge * 10) % 2 === 0;
+  const flotte = vaincu ? 0 : Math.sin(horloge * 3) * 1.5;
+  const bascule = vaincu ? Math.min(60, age * 50) : etat === 'pique' ? 10 : etat === 'remonte' ? -6 : Math.sin(horloge * 2) * 2;
+  const chute = vaincu ? Math.min(140, age * age * 110) : 0;
+  const opacite = vaincu ? Math.max(0, 1 - age / 1.6) : 1;
+  const vitesse = vaincu ? Math.max(0, 40 - age * 30) : etat === 'veille' ? 12 : 55;
+  const corps = rouge ? '#8E1414' : '#1E2229';
+  return (
+    <View pointerEvents="none" style={[pos(b.x, b.y, b.w || 64, b.h || 34, s), { opacity: opacite, transform: [{ translateY: u(chute - flotte) }, { rotate: `${bascule}deg` }] }]}>
+      {/* Bras et rotors */}
+      <View style={{ position: 'absolute', left: u(4), bottom: u(24), width: u(56), height: u(2.4), borderRadius: u(1.2), backgroundColor: '#3A3F48' }} />
+      {ROTORS_BOSS.map((x, i) => {
+        const h = 0.2 + 0.8 * Math.abs(Math.sin(horloge * vitesse + i * 1.3));
+        return (
+          <React.Fragment key={i}>
+            <View style={{ position: 'absolute', left: u(x + 2.5), bottom: u(25), width: u(3), height: u(4), backgroundColor: '#2A2D34' }} />
+            <View style={{ position: 'absolute', left: u(x + 4 - 7 * h), bottom: u(29), width: u(14 * h), height: u(1.8), borderRadius: u(0.9), backgroundColor: 'rgba(200,208,218,0.85)' }} />
+          </React.Fragment>
+        );
+      })}
+      {/* Corps, bande rouge, reflet */}
+      <View style={{ position: 'absolute', left: u(10), bottom: u(8), width: u(44), height: u(17), borderRadius: u(6), backgroundColor: corps, borderWidth: Math.max(1, u(1)), borderColor: '#0E1014' }}>
+        <View style={{ position: 'absolute', left: u(3), right: u(3), top: u(2), height: u(2.5), borderRadius: u(1.2), backgroundColor: 'rgba(255,255,255,0.18)' }} />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: u(8), height: u(2.4), backgroundColor: '#C0392B' }} />
+      </View>
+      {/* Caméra rouge sous le corps */}
+      <View style={{ position: 'absolute', left: u(26), bottom: u(2), width: u(12), height: u(9), borderRadius: u(4.5), backgroundColor: '#2A2D34', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: u(6), height: u(6), borderRadius: u(3), backgroundColor: vaincu ? '#4A1A1A' : '#FF2D2D', opacity: vaincu ? 1 : 0.7 + 0.3 * Math.sin(horloge * 7) }}>
+          <View style={{ position: 'absolute', left: u(1.2), top: u(1.2), width: u(1.6), height: u(1.6), borderRadius: u(0.8), backgroundColor: '#FFFFFF' }} />
+        </View>
+      </View>
+      {/* Patins */}
+      <View style={{ position: 'absolute', left: u(14), bottom: 0, width: u(2), height: u(8), backgroundColor: '#3A3F48' }} />
+      <View style={{ position: 'absolute', left: u(48), bottom: 0, width: u(2), height: u(8), backgroundColor: '#3A3F48' }} />
+      {flash && <View style={{ position: 'absolute', left: u(8), bottom: u(2), width: u(48), height: u(26), borderRadius: u(8), backgroundColor: '#FFFFFF', opacity: 0.75 }} />}
+      {/* Fumée de la chute */}
+      {vaincu && [0, 1, 2].map((i) => {
+        const k = (age * 1.4 + i * 0.33) % 1;
+        const r = 6 + k * 12;
+        return <View key={`f${i}`} style={{ position: 'absolute', left: u(20 + i * 10 - r / 2), bottom: u(26 + k * 26), width: u(r), height: u(r), borderRadius: u(r / 2), backgroundColor: '#5E6470', opacity: 0.65 * (1 - k) }} />;
+      })}
+    </View>
+  );
+}
+
+// Rideau métallique baissé devant la porte de la villa tant que le boss n'est pas vaincu.
+export function GrillePorte({ porte, s }) {
+  if (!porte || !porte.fermee) return null;
+  const { w, h } = TAILLES.porte;
+  const u = (v) => v * s;
+  const lames = 8;
+  return (
+    <View pointerEvents="none" style={[pos(porte.x - 3, porte.y, w + 6, h + 3, s), { backgroundColor: '#8C96A0', borderWidth: Math.max(1, u(1.2)), borderColor: '#4E555E', borderTopLeftRadius: u(3), borderTopRightRadius: u(3), overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }]}>
+      {Array.from({ length: lames }).map((_, i) => (
+        <View key={i} style={{ position: 'absolute', left: 0, right: 0, top: u(((i + 1) * (h + 3)) / (lames + 1)), height: Math.max(1, u(1)), backgroundColor: '#5E6872' }} />
+      ))}
+      <View style={{ width: u(12), height: u(12), borderRadius: u(2), backgroundColor: '#2A2D34', alignItems: 'center', justifyContent: 'center' }}>
+        <MaterialCommunityIcons name="lock" size={u(9)} color="#E74C3C" />
+      </View>
     </View>
   );
 }

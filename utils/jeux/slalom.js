@@ -45,10 +45,24 @@
  * toujours franchissable (rangeeFranchissable) et chaque rangée garde une
  * voie au passage tolérant (rangeeSure) ; l'écart entre deux rangées ne
  * descend jamais sous ECART_MIN secondes.
+ *
+ * Tramways Pearl Streets (13/12/2026, rendu « runner 3D ») : rames de 2 à 4
+ * voitures garées sur une voie (tram), avec ou sans rampe pour monter courir
+ * sur le toit (tramRampe), et rames qui arrivent en face (tramMobile, à
+ * partir du niveau 3). Une rame garée occupe sa voie bien au-delà de sa
+ * rangée : les rangées suivantes y mettent « occupe » (rien au sol, on y est
+ * sur le toit). Chaque groupe de voies libres entre les rames garde une voie
+ * tolérante à chaque rangée (voir zones), et la voie redevient libre un
+ * temps de réaction après la fin de la rame (on saute du toit).
+ *
+ * Au-delà du niveau 9 (4 km, vers 2 min 40), la vitesse continue de monter
+ * doucement jusqu'à VMAX_FIN : chaque minute reste plus dure que la
+ * précédente. Quartiers : le décor change tous les LONGUEUR_QUARTIER mètres
+ * (commerçant, port, parc, nuit néon), voir quartierPour.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const VERSION = 3;
+export const VERSION = 4; // 4 : échauffement de 100 m (le parcours d'une graine a changé)
 export const VOIES = 3;
 export const LARGEUR_VOIE = 2.2; // m
 export const VUE = 80; // m visibles devant le coureur
@@ -79,18 +93,31 @@ export const DUREES_BONUS = {turbo: 6, superSaut: 12, double: 12, aimant: 10, ca
 export const FACTEUR_TURBO = 1.35;
 export const PORTEE_AIMANT = 14; // m (rendu : les objets glissent vers le coureur)
 export const BONUS = ['turbo', 'superSaut', 'double', 'aimant', 'casque'];
-const DEPART = 45; // premiers mètres sans obstacle
+// Échauffement : les 100 premiers mètres (plus de 6 s) sans aucun obstacle,
+// sur aucune voie ; la difficulté part de là (premières rangées simples).
+export const DEPART = 100;
 const PROBA_ETOILE = 0.3; // part des files d'objets qui contiennent une étoile (une seule par file)
 
 const V0 = 13;
 const KV = 0.316;
-export const VMAX = 33;
+export const VMAX = 33; // vitesse au niveau 9 (4 km)
+export const VMAX_FIN = 38; // vitesse la plus haute, atteinte vers 10 km
+const D_VMAX = ((VMAX - V0) / KV) ** 2; // 4006 m
+const KV_FIN = (VMAX_FIN - VMAX) / 6000; // m/s gagnés par mètre au-delà du niveau 9
+const D_FIN = D_VMAX + (VMAX_FIN - VMAX) / KV_FIN;
+export const LONGUEUR_QUARTIER = 1000; // m
+export const QUARTIERS = ['commerce', 'port', 'parc', 'nuit'];
 export const ECART_MIN = 0.62; // s : écart le plus court entre deux rangées (temps de réaction)
 export const RATIO_MAX = 1; // vitesse relative maximale d'un véhicule en face
 
-/** Vitesse de base (m/s) selon la distance : 13 au départ, 33 au plus (à 4 km, début du niveau 9). */
+/**
+ * Vitesse de base (m/s) selon la distance : 13 au départ, 33 à 4 km (début
+ * du niveau 9), puis +1 m/s par 1,2 km jusqu'à 38 (vers 10 km).
+ */
 export function vitessePour(d) {
-  return Math.min(VMAX, V0 + KV * Math.sqrt(Math.max(0, d)));
+  const dd = Math.max(0, d);
+  if (dd <= D_VMAX) return Math.min(VMAX, V0 + KV * Math.sqrt(dd));
+  return Math.min(VMAX_FIN, VMAX + KV_FIN * (dd - D_VMAX));
 }
 
 /**
@@ -104,7 +131,19 @@ export function tempsPour(d) {
   const u = Math.sqrt(dd);
   const integrale = U => (2 / KV) * (U - (V0 / KV) * Math.log(1 + (KV * U) / V0));
   if (u <= ucap) return integrale(u);
-  return integrale(ucap) + (dd - ucap * ucap) / VMAX;
+  const t4 = integrale(ucap);
+  if (dd <= D_FIN) return t4 + Math.log(1 + (KV_FIN * (dd - D_VMAX)) / VMAX) / KV_FIN;
+  return t4 + Math.log(VMAX_FIN / VMAX) / KV_FIN + (dd - D_FIN) / VMAX_FIN;
+}
+
+/**
+ * Quartier du décor à la distance d : {i: index dans QUARTIERS, n: numéro
+ * du quartier depuis le départ}. Commerçant, port, parc, nuit néon, puis on
+ * recommence.
+ */
+export function quartierPour(d) {
+  const n = Math.floor(Math.max(0, d) / LONGUEUR_QUARTIER);
+  return {i: n % QUARTIERS.length, n};
 }
 
 /**
@@ -126,7 +165,12 @@ export const OBSTACLES = {
   mamie: {mobile: true, h: 1.55, longueur: 0.5, demi: 0.3, vx: 0.42, depart: 1.4},
   passant: {mobile: true, h: 1.8, longueur: 0.5, demi: 0.3, vx: 0.95, depart: 1.4},
   voitureTraverse: {mobile: true, toit: true, h: 1.35, longueur: 1.9, demi: 2.25, vx: 2.6, depart: 2.9},
+  // Voiture de tramway Pearl Streets : trop haute pour un saut ordinaire
+  // (2,9 m), on la contourne, on y monte par une rampe ou avec le super saut.
+  tram: {toit: true, h: 2.9, longueur: 9.0},
+  rampeTram: {toit: true, pente: true, h: 2.9, longueur: 4.6},
 };
+export const LONGUEUR_TRAM = OBSTACLES.tram.longueur;
 
 // Motifs de rangée : [difficulté minimale, poids, voies]. Les camionnettes
 // sans rampe bloquent leur voie, tout le reste se franchit.
@@ -143,6 +187,8 @@ const MOTIFS = [
   [0.05, 2, ['voitureTraverse', 'libre', 'libre']],
   [0.06, 2, ['voiture', 'voiture', 'libre']],
   [0.08, 2, ['camionnetteRampe', 'libre', 'libre']],
+  [0.1, 3, ['tramRampe', 'libre', 'libre']],
+  [0.16, 2, ['tram', 'libre', 'plot']],
   [0.08, 2, ['mamie', 'passant', 'libre']],
   [0.1, 2, ['barriere', 'barriere', 'libre']],
   [0.12, 2, ['voiture', 'plot', 'barriere']],
@@ -153,6 +199,7 @@ const MOTIFS = [
   [0.18, 2, ['convoi', 'voiture', 'barriere']],
   [0.2, 2, ['camionnette', 'camionnetteRampe', 'libre']],
   [0.2, 2, ['passant', 'mamie', 'barriere']],
+  [0.24, 2, ['tram', 'tramRampe', 'libre']],
   [0.22, 2, ['barriere', 'barrierePied', 'barriere']],
   [0.25, 2, ['voitureMobile', 'voiture', 'libre']],
   [0.25, 2, ['voitureTraverse', 'libre', 'libre']],
@@ -161,10 +208,12 @@ const MOTIFS = [
   [0.3, 2, ['ouvrier', 'ouvrier', 'barrierePied']],
   [0.32, 2, ['echafaudage', 'echafaudage', 'barriere']],
   [0.35, 2, ['camionnette', 'camionnetteRampe', 'camionnette']],
+  [0.38, 2, ['tram', 'libre', 'tram']],
   [0.4, 2, ['voitureMobile', 'voitureMobile', 'barrierePied']],
   [0.4, 2, ['mamie', 'passant', 'ouvrier']],
   [0.45, 2, ['camionnetteMobile', 'camionnette', 'camionnetteRampe']],
   [0.5, 2, ['barriere', 'echafaudage', 'barrierePied']],
+  [0.52, 2, ['tram', 'barrierePied', 'tramRampe']],
   [0.55, 2, ['voitureMobile', 'camionnetteMobile', 'echafaudage']],
 ];
 
@@ -174,18 +223,23 @@ const MOTIFS_PRESSION = [
   [0, 2, ['convoi', 'convoi', 'libre']],
   [0, 2, ['plot', 'plot', 'plot']],
   [0, 2, ['barrierePied', 'barrierePied', 'barrierePied']],
+  [0.05, 3, ['tramMobile', 'libre', 'libre']],
   [0.1, 2, ['echafaudage', 'barriere', 'echafaudage']],
   [0.15, 2, ['camionnette', 'convoi', 'camionnette']],
   [0.2, 2, ['voitureMobile', 'libre', 'voitureMobile']],
   [0.25, 2, ['mamie', 'mamie', 'barriere']],
   [0.3, 2, ['camionnette', 'barrierePied', 'camionnette']],
+  [0.32, 2, ['tramMobile', 'tramRampe', 'libre']],
   [0.35, 2, ['ouvrier', 'echafaudage', 'ouvrier']],
   [0.4, 2, ['camionnetteMobile', 'echafaudage', 'camionnette']],
   [0.5, 2, ['camionnette', 'plot', 'camionnetteMobile']],
   [0.55, 2, ['passant', 'barrierePied', 'passant']],
+  [0.6, 2, ['tramMobile', 'barriere', 'tram']],
   [0.65, 2, ['camionnetteMobile', 'barriere', 'camionnetteMobile']],
   [0.75, 2, ['ouvrier', 'camionnetteRampe', 'camionnette']],
+  [0.8, 2, ['tramMobile', 'tramMobile', 'barrierePied']],
   [0.85, 2, ['camionnette', 'echafaudage', 'camionnetteMobile']],
+  [0.9, 2, ['tram', 'tramMobile', 'tramRampe']],
 ];
 
 // Enchaînements : plusieurs rangées dessinées ensemble, à écart serré.
@@ -240,10 +294,13 @@ const SUITES = [
 
 // Voies au passage tolérant : on y passe sans viser un instant très court
 // (pas un ouvrier ni un passant, trop hauts pour un saut ordinaire).
-const SURES = ['libre', 'plot', 'barriere', 'barrierePied', 'echafaudage', 'voiture', 'convoi', 'camionnetteRampe', 'mamie', 'voitureTraverse'];
-const BLOQUANTS = ['camionnette', 'camionnetteMobile'];
+const SURES = ['libre', 'plot', 'barriere', 'barrierePied', 'echafaudage', 'voiture', 'convoi', 'camionnetteRampe', 'mamie', 'voitureTraverse', 'tramRampe'];
+// Voies infranchissables au sol (« occupe » : une rame garée y passe encore).
+export const BLOQUANTS = ['camionnette', 'camionnetteMobile', 'tram', 'tramMobile', 'occupe'];
 // Pas d'objets à ramasser dans une voie où passe un véhicule ou un piéton.
-const SANS_OBJETS = ['camionnette', 'camionnetteMobile', 'voitureMobile', 'mamie', 'passant', 'voitureTraverse', 'ouvrier'];
+const SANS_OBJETS = ['camionnette', 'camionnetteMobile', 'voitureMobile', 'mamie', 'passant', 'voitureTraverse', 'ouvrier', 'tram', 'tramMobile'];
+// Obstacles qui traversent la rue : jamais quand une rame garée est là (ils la traverseraient).
+const TRAVERSENT = ['mamie', 'passant', 'voitureTraverse'];
 
 /** Durée d'un saut (s) : 0,74 au départ, plus vif à grande vitesse. */
 export function dureeSaut(v) {
@@ -263,12 +320,12 @@ export function gravitePour(v, hauteur = HAUTEUR_SAUT) {
 
 /**
  * Difficulté de 0 à 1 selon la distance : elle ouvre les motifs de base.
- * Niveau 1 : de 0 à 0,36, déjà des combinaisons à deux voies. Niveau 2 :
- * jusqu'à 0,76, véhicules en face et camionnettes. Au maximum vers 1,3 km
+ * Niveau 1 : de 0 (après l'échauffement) à 0,33, déjà des combinaisons à deux voies. Niveau 2 :
+ * jusqu'à 0,75, véhicules en face et camionnettes. Au maximum vers 1,3 km
  * (début du niveau 3). La suite passe par pression().
  */
 export function difficulte(d) {
-  return Math.max(0, Math.min(1, (d - DEPART) / 1255));
+  return Math.max(0, Math.min(1, (d - DEPART) / 1200));
 }
 
 /**
@@ -367,6 +424,8 @@ export function creerGenerateur(graine) {
     reserve: [0, 0, 0],
     prochainBonus: 260,
     dernier: null,
+    occupe: [0, 0, 0], // fin (z) de la rame garée dans chaque voie
+    apres: [0, 0, 0], // voie gardée libre jusqu'à ce z (on descend du toit)
     cle: null, // motif tiré à la rangée d'avant (pas deux fois de suite)
     suite: [], // rangées restantes de l'enchaînement en cours
     derniereSuite: -1,
@@ -405,6 +464,38 @@ export function xMobile(o, d) {
   const x = o.x0 + o.vx * (dt > 0 ? dt : 0);
   const fin = 2 - o.x0;
   return o.vx > 0 ? Math.min(x, fin) : Math.max(x, fin);
+}
+
+/**
+ * Groupes de voies voisines non occupées par une rame garée : le coureur au
+ * sol ne passe pas d'un groupe à l'autre (la rame est entre eux).
+ */
+export function zones(motif) {
+  const liste = [];
+  let cur = [];
+  motif.forEach((m, voie) => {
+    if (m === 'occupe') {
+      if (cur.length) liste.push(cur);
+      cur = [];
+    } else cur.push(voie);
+  });
+  if (cur.length) liste.push(cur);
+  return liste;
+}
+
+/**
+ * Rend la rangée sûre à côté des rames garées : chaque groupe de voies libres
+ * garde une voie tolérante (sinon la moins gênante devient libre).
+ */
+function securiserZones(motif) {
+  const m = motif.slice();
+  zones(m).forEach(z => {
+    if (z.some(voie => SURES.includes(m[voie]))) return;
+    const libre = z.find(v => !BLOQUANTS.includes(m[v]));
+    const voie = libre != null ? libre : z[0];
+    m[voie] = 'libre';
+  });
+  return m;
 }
 
 /** Hauteur d'un saut parfait centré sur l'obstacle, à la distance o du centre. */
@@ -446,15 +537,25 @@ export function genererRangee(gen, sortie) {
     motif = motif.map(m => (m === 'libre' && hasard() < 0.45 * p ? (hasard() < 0.5 ? 'plot' : 'barriere') : m));
   }
   // Voie réservée (un véhicule en face la remonte) : rien dedans.
-  motif = motif.map((m, voie) => (gen.reserve[voie] > z ? 'libre' : m));
+  motif = motif.map((m, voie) => (gen.reserve[voie] > z || gen.apres[voie] > z ? 'libre' : m));
+  // Rame garée qui passe encore dans la voie : rien au sol (on y court sur le toit).
+  motif = motif.map((m, voie) => (gen.occupe[voie] > z ? 'occupe' : m));
+  const avecRame = motif.includes('occupe');
+  // Personne ne traverse la rue à travers une rame garée, ni juste devant une nouvelle.
+  const nouvelleRame = motif.some(m => m === 'tram' || m === 'tramRampe');
+  if (avecRame || nouvelleRame) {
+    motif = motif.map(m => (m === 'voitureTraverse' ? 'libre' : TRAVERSENT.includes(m) ? 'barriere' : m));
+  }
   // La voiture qui traverse occupe toute la rue : le reste de la rangée est libre.
   if (motif.includes('voitureTraverse')) motif = motif.map(m => (m === 'voitureTraverse' ? m : 'libre'));
-  if (!rangeeFranchissable(motif)) motif = motif.map(m => (m === 'camionnetteMobile' ? 'libre' : m));
+  if (!rangeeFranchissable(motif)) motif = motif.map(m => (m === 'camionnetteMobile' || m === 'tramMobile' ? 'libre' : m));
+  if (!rangeeFranchissable(motif)) motif = motif.map(m => (m === 'tram' || m === 'camionnette' ? 'libre' : m));
+  if (avecRame) motif = securiserZones(motif);
   // Pas de véhicule en face dans la seule voie ouverte de la rangée d'avant.
   const avant = gen.dernier || ['libre', 'libre', 'libre'];
   const ouvertes = [0, 1, 2].filter(voie => !BLOQUANTS.includes(avant[voie]));
   motif = motif.map((m, voie) => {
-    if ((m !== 'voitureMobile' && m !== 'camionnetteMobile') || ouvertes.length !== 1 || ouvertes[0] !== voie) return m;
+    if ((m !== 'voitureMobile' && m !== 'camionnetteMobile' && m !== 'tramMobile') || ouvertes.length !== 1 || ouvertes[0] !== voie) return m;
     return m === 'voitureMobile' ? 'voiture' : 'libre';
   });
   gen.dernier = motif;
@@ -463,7 +564,40 @@ export function genererRangee(gen, sortie) {
   let n = 0;
   motif.forEach((m, voie) => {
     const variante = Math.floor(hasard() * 4);
-    if (m === 'libre') return;
+    if (m === 'libre' || m === 'occupe') return;
+    if (m === 'tram' || m === 'tramRampe') {
+      // Rame garée de 2 à 4 voitures (plus longue avec la rampe et la difficulté).
+      const rampe = m === 'tramRampe';
+      const voitures = Math.min(4, 2 + Math.floor(hasard() * (rampe ? 1.5 + diff * 0.6 + p * 0.89 : 1.99)));
+      let zv = z;
+      if (rampe) {
+        sortie.push(obstacle(base + n, 'rampeTram', voie, z, 0, variante));
+        n += 1;
+        zv += OBSTACLES.rampeTram.longueur;
+        longueurMax = Math.max(longueurMax, OBSTACLES.rampeTram.longueur);
+      }
+      for (let k = 0; k < voitures; k += 1) {
+        sortie.push({...obstacle(base + n, 'tram', voie, zv + k * LONGUEUR_TRAM, 0, variante), wagon: k, wagons: voitures});
+        n += 1;
+      }
+      const fin = zv + voitures * LONGUEUR_TRAM;
+      gen.occupe[voie] = fin;
+      // Un temps de réaction pour descendre du toit avant la rangée suivante dans cette voie.
+      gen.apres[voie] = fin + vitessePour(fin) * ECART_MIN + 1;
+      return;
+    }
+    if (m === 'tramMobile') {
+      // Rame qui arrive en face : ses voitures se suivent sans écart pour le coureur.
+      const voitures = 2 + Math.floor(hasard() * 1.99);
+      for (let k = 0; k < voitures; k += 1) {
+        sortie.push({...obstacle(base + n, 'tram', voie, z + (k * LONGUEUR_TRAM) / (1 + ratio), ratio, variante), wagon: k, wagons: voitures});
+        n += 1;
+      }
+      const longueur = (voitures * LONGUEUR_TRAM) / (1 + ratio);
+      gen.reserve[voie] = Math.max(gen.reserve[voie], z + longueur + (VUE * ratio) / (1 + ratio) + 12);
+      longueurMax = Math.max(longueurMax, longueur);
+      return;
+    }
     if (m === 'camionnetteRampe') {
       sortie.push(obstacle(base + n, 'rampe', voie, z, 0, variante));
       sortie.push(obstacle(base + n + 1, 'camionnette', voie, z + OBSTACLES.rampe.longueur, 0, variante));
@@ -520,6 +654,10 @@ export function genererRangee(gen, sortie) {
     const m = motif[voie];
     if (m === 'libre') {
       for (let k = 0; k < 6 && 2.6 * k < espace - 3; k += 1) file.push({z: z + 2.6 * k, y: 0.55});
+    } else if (m === 'occupe') {
+      // Sur le toit de la rame garée, tant qu'il continue.
+      const bout = Math.min(espace - 3, gen.occupe[voie] - z - 1);
+      for (let k = 0; k < 6 && 2.6 * k < bout; k += 1) file.push({z: z + 2.6 * k, y: OBSTACLES.tram.h + 0.55});
     } else if (m === 'plot' || m === 'barriere' || m === 'barrierePied') {
       const demi = (v * dureeSaut(v)) / 2;
       [-0.6, -0.3, 0, 0.3, 0.6].forEach(f => file.push({z: z + f * demi, y: 0.6 + arcSaut(f * demi, v)}));
@@ -530,6 +668,11 @@ export function genererRangee(gen, sortie) {
       for (let o = 1.2; o < lv - 0.4; o += 1.6) {
         file.push({z: z + o, y: OBSTACLES.voiture.h + 0.55});
       }
+    } else if (m === 'tramRampe') {
+      // Montée de la rampe puis une longue file sur le toit de la première voiture et demie.
+      const lr = OBSTACLES.rampeTram.longueur;
+      for (let o = 0.6; o < lr; o += 1.5) file.push({z: z + o, y: (OBSTACLES.rampeTram.h * o) / lr + 0.55});
+      for (let o = 0.8; o < 1.5 * LONGUEUR_TRAM; o += 1.6) file.push({z: z + lr + o, y: OBSTACLES.tram.h + 0.55});
     } else if (m === 'camionnetteRampe') {
       const lr = OBSTACLES.rampe.longueur;
       for (let o = 0.6; o < lr; o += 1.5) file.push({z: z + o, y: (OBSTACLES.rampe.h * o) / lr + 0.55});
@@ -847,7 +990,7 @@ export function vitesseCourse(e) {
 /**
  * Avance la course de dt secondes. Renvoie les événements de l'image :
  * { sacs, etoiles, points, bonus, choc, casqueAbsorbe, arrete, policePart,
- * bosse, atterri, fin, change, niveau }.
+ * bosse, atterri, fin, change, niveau, quartier (clé du quartier où l'on entre) }.
  */
 export function avancer(e, dt) {
   const ev = {
@@ -864,6 +1007,7 @@ export function avancer(e, dt) {
     fin: false,
     change: false,
     niveau: 0,
+    quartier: null,
   };
   if (!e || e.fini) return ev;
   const t = Math.min(0.05, Math.max(0, Number(dt) || 0));
@@ -871,10 +1015,13 @@ export function avancer(e, dt) {
   const v = vitesseCourse(e);
   const n = Math.max(1, Math.ceil((v * t) / PAS_MAX));
   const niveauAvant = niveauPour(e.d);
+  const quartierAvant = quartierPour(e.d).n;
   for (let i = 0; i < n && !e.fini; i += 1) pas(e, t / n, v, ev);
   if (remplir(e)) ev.change = true;
   const niveau = niveauPour(e.d);
   if (niveau > niveauAvant) ev.niveau = niveau;
+  const q = quartierPour(e.d);
+  if (q.n > quartierAvant) ev.quartier = QUARTIERS[q.i];
   return ev;
 }
 
