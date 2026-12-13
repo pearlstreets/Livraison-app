@@ -192,7 +192,7 @@ export default function DetailsSheet({ visible, order, onClose }) {
 }
 
 const makeStyles = (c, dark) => StyleSheet.create({
-  backdrop: { position:'absolute', left:0, right:0, top:0, bottom:0, backgroundColor: dark ? c.overlay : 'rgba(0,0,0,0.25)' },
+  backdrop: { position:'absolute', left:0, right:0, top:0, bottom:0, backgroundColor: c.overlay },
   sheet: {
     position:'absolute',
     left:0, right:0, bottom:0,

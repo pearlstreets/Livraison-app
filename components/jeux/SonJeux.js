@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end', marginTop: -10, marginRight: -10, marginBottom: 4, width: 38, height: 38, borderRadius: 19,
     borderWidth: 1, borderColor: C.bordureForte, backgroundColor: C.blanc, alignItems: 'center', justifyContent: 'center',
   },
-  voile: {flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24},
+  voile: {flex: 1, backgroundColor: C.voile, alignItems: 'center', justifyContent: 'center', padding: 24},
   fenetre: {width: '100%', maxWidth: 340, backgroundColor: C.blanc, borderRadius: 20, padding: 18},
   entete: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6},
   titre: {color: C.texte, fontSize: 18, fontWeight: '800'},
