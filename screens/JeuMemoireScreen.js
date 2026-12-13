@@ -20,6 +20,11 @@
  * Récompenses : « +N », combo de paires d'affilée (points et secondes en
  * plus), paires bonus au cadre doré (loupe, sablier, aimant), étoiles et
  * confettis au niveau gagné, record et paliers (RecompensesJeu).
+ * Colis piégés (dès le niveau 5) : cartes rouges qui coûtent des secondes,
+ * à retenir pour ne plus y toucher. Graine de partie : dès le niveau 4, les
+ * pièges de motifs changent d'une partie à l'autre (gardée pour la reprise).
+ * Relief : cartes épaisses qui se soulèvent pendant le retournement, ombre
+ * portée sur le plateau, reflet qui balaie la face (pilote natif).
  * Batterie : aucune boucle d'images. Chrono à une mise à jour par seconde
  * dans son propre composant, barre animée par le pilote natif, tout arrêté
  * en pause, en fin de partie, écran quitté et en arrière-plan.
@@ -33,9 +38,11 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import DecorMemoire, {FaceCarte, DosCarte, rayonCarte, RESERVE_BAS, BLEU_NUIT} from '../components/jeux/DecorMemoire';
+import {Degrade} from '../components/jeux/Relief';
 import HudJeu from '../components/jeux/HudJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
@@ -45,7 +52,7 @@ import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
 import {BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {
-  JEU_MEMOIRE, parametresNiveau, creerDonne, creerAlea, estPaire, melangerCachees, pointsPaire, bonusNiveau,
+  JEU_MEMOIRE, parametresNiveau, creerDonne, creerAlea, estPaire, melangerCachees, pointsPaire, bonusNiveau, niveauComplet,
   dispositionGrille, bonusCombo, secondesCombo, etoilesNiveau, paireAimant, BONUS, SECONDES_SABLIER,
   SCORE_MAX_SERVEUR, cleSauvegarde, chargerRecords, enregistrerRecords, majRecords,
 } from '../utils/jeux/memoire';
@@ -75,6 +82,9 @@ const VIOLET_LOUPE = '#8E44AD';
 const ROSE_AIMANT = '#D81B60';
 const DUREE_RETOURNEMENT = 340;
 const TEXTE_CLAIR = '#16324A';
+const PLATEAU = 10; // marge du plateau autour des cartes
+/** Graine d'une nouvelle partie (pièges de motifs propres à la partie). */
+const nouvelleGraine = () => (Date.now() % 1000000007) + 1;
 
 export default function JeuMemoireScreen({navigation}) {
   const insets = useSafeAreaInsets();
@@ -113,6 +123,7 @@ export default function JeuMemoireScreen({navigation}) {
   const verrouRef = useRef(false);
   const minuteurErreurRef = useRef(null);
   const aleaRef = useRef(creerAlea(Date.now()));
+  const graineRef = useRef(nouvelleGraine());
   const idBulleRef = useRef(0);
   const termineRef = useRef(false); // record de la partie déjà compté
   const comboRef = useRef(0); // paires d'affilée sans erreur
@@ -185,7 +196,7 @@ export default function JeuMemoireScreen({navigation}) {
 
   /** Enregistre la partie en cours pour la reprise (niveau à rejouer, score, paires). */
   const sauver = useCallback(n => {
-    const etat = {niveau: n, score: scoreRef.current, paires: pairesTotalRef.current};
+    const etat = {niveau: n, score: scoreRef.current, paires: pairesTotalRef.current, graine: graineRef.current};
     repriseRef.current.enregistrer(etat, {niveau: n, score: scoreRef.current});
   }, []);
 
@@ -307,7 +318,7 @@ export default function JeuMemoireScreen({navigation}) {
     n => {
       arreterChrono();
       annulerErreurEnCours();
-      const p = parametresNiveau(n);
+      const p = parametresNiveau(n, graineRef.current);
       niveauRef.current = n;
       paramsRef.current = p;
       erreursRef.current = 0;
@@ -316,7 +327,7 @@ export default function JeuMemoireScreen({navigation}) {
       pointsComboRef.current = 0;
       restantRef.current = p.duree * 1000;
       majRetournees([]);
-      majCartes(creerDonne(n, Math.floor(aleaRef.current() * 1e9) + 1));
+      majCartes(creerDonne(n, Math.floor(aleaRef.current() * 1e9) + 1, graineRef.current));
       if (monteRef.current) {
         setNiveau(n);
         setPalier(null);
@@ -333,6 +344,7 @@ export default function JeuMemoireScreen({navigation}) {
     repriseRef.current.effacer();
     termineRef.current = false;
     aleaRef.current = creerAlea(Date.now());
+    graineRef.current = nouvelleGraine();
     pairesTotalRef.current = 0;
     majScore(0);
     recompensesRef.current.debut(0);
@@ -352,7 +364,7 @@ export default function JeuMemoireScreen({navigation}) {
     vibrer(false);
     bruit('niveau');
     sauver(n + 1);
-    const suivant = parametresNiveau(n + 1);
+    const suivant = parametresNiveau(n + 1, graineRef.current);
     if (monteRef.current) {
       setPalier({
         niveau: n,
@@ -363,6 +375,7 @@ export default function JeuMemoireScreen({navigation}) {
         sansErreur: bonus.sansErreur,
         etoiles: etoilesNiveau(p.paires, erreursRef.current),
         suivant: {niveau: suivant.niveau, paires: suivant.paires, duree: suivant.duree},
+        nouveauxPieges: suivant.colisPieges > p.colisPieges ? suivant.colisPieges : 0,
       });
       setBulles([]);
     }
@@ -408,6 +421,28 @@ export default function JeuMemoireScreen({navigation}) {
       if (deja.includes(id) || deja.length >= 2) return;
       const liste = [...deja, id];
       majRetournees(liste);
+      // Colis piégé : secondes perdues, combo cassé, les cartes se recachent après le délai d'erreur.
+      if (carte.colisPiege) {
+        const p = paramsRef.current;
+        comboRef.current = 0;
+        erreursRef.current += 1;
+        verrouRef.current = true;
+        vibrer(true);
+        bruit('choc');
+        arreterChrono();
+        restantRef.current = Math.max(0, restantRef.current - p.penalitePiege * 1000);
+        afficherChrono();
+        ajouterBulle(t('jeuxMemoirePiege', {n: p.penalitePiege}), ROUGE, true);
+        secousse.setValue(0.97);
+        Animated.spring(secousse, {toValue: 1, friction: 3, tension: 160, useNativeDriver: true}).start();
+        if (restantRef.current <= 0) {
+          terminer();
+          return;
+        }
+        demarrerChrono();
+        minuteurErreurRef.current = setTimeout(recacher, p.delaiErreur);
+        return;
+      }
       if (liste.length < 2) {
         vibrer(false);
         bruit('carte');
@@ -439,7 +474,7 @@ export default function JeuMemoireScreen({navigation}) {
             true,
           );
         }
-        if (nouvelles.every(c => c.trouvee)) {
+        if (niveauComplet(nouvelles)) {
           finirNiveau();
           return;
         }
@@ -471,7 +506,7 @@ export default function JeuMemoireScreen({navigation}) {
             majCartes(apres);
             bruit('booster');
             ajouterBulle(`${t('jeuxMemoireAimant')} +${points}`, ROSE_AIMANT, true);
-            if (apres.every(c => c.trouvee)) finirNiveau();
+            if (niveauComplet(apres)) finirNiveau();
           }
         }
         return;
@@ -483,7 +518,7 @@ export default function JeuMemoireScreen({navigation}) {
       bruit('choc');
       minuteurErreurRef.current = setTimeout(recacher, paramsRef.current.delaiErreur);
     },
-    [afficherChrono, ajouterBulle, arreterChrono, demarrerChrono, finirNiveau, lancerLoupe, majCartes, majRetournees, majScore, recacher, t],
+    [afficherChrono, ajouterBulle, arreterChrono, demarrerChrono, finirNiveau, lancerLoupe, majCartes, majRetournees, majScore, recacher, secousse, t, terminer],
   );
 
   const pause = useCallback(() => {
@@ -547,6 +582,8 @@ export default function JeuMemoireScreen({navigation}) {
   surReprendreRef.current = p => {
     termineRef.current = false;
     aleaRef.current = creerAlea(Date.now());
+    const graine = Math.floor(Number(p?.graine));
+    graineRef.current = Number.isFinite(graine) && graine > 0 ? graine : nouvelleGraine();
     pairesTotalRef.current = Math.max(0, Math.floor(Number(p?.paires) || 0));
     majScore(Math.max(0, Math.floor(Number(p?.score) || 0)));
     setResultat(null);
@@ -616,8 +653,7 @@ export default function JeuMemoireScreen({navigation}) {
   const quitter = useCallback(() => {
     pause();
     compterPartieEnCours();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [compterPartieEnCours, navigation, pause]);
 
   // Rejouer depuis la pause : comme Quitter, le score déjà gagné compte.
@@ -649,9 +685,12 @@ export default function JeuMemoireScreen({navigation}) {
   }, [pause]);
 
   const pairesTrouvees = cartes.filter(c => c.trouvee).length / 2;
-  const pairesTotal = cartes.length / 2;
+  const pairesTotal = cartes.filter(c => !c.colisPiege).length / 2;
   const grilleVisible = phase === 'jeu' || phase === 'palier';
-  const grille = useMemo(() => dispositionGrille(cartes.length || 4, zone.l, Math.max(0, zone.h - ECART), ECART), [cartes.length, zone]);
+  const grille = useMemo(
+    () => dispositionGrille(cartes.length || 4, Math.max(0, zone.l - 2 * PLATEAU), Math.max(0, zone.h - ECART - 2 * PLATEAU - 6), ECART),
+    [cartes.length, zone],
+  );
   const largeurGrille = grille.colonnes * grille.largeur + (grille.colonnes - 1) * ECART;
   const fenetre = phase !== 'jeu' && !reprise.proposition && !alerteCourse;
   const meilleur = records?.meilleurScore || 0;
@@ -688,7 +727,13 @@ export default function JeuMemoireScreen({navigation}) {
       {/* Cartes (masquées pendant la pause : pas de triche) */}
       <View style={[styles.zone, {marginBottom: Math.max(0, RESERVE_BAS - 12)}]} onLayout={surMesure}>
         {grilleVisible && zone.h > 0 && grille.largeur > 0 && (
-          <Animated.View style={[styles.grille, {width: largeurGrille, transform: [{scale: secousse}]}]}>
+          <Animated.View style={[styles.plateau, {transform: [{scale: secousse}]}]}>
+            <Degrade
+              pointerEvents="none"
+              colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.18)', 'rgba(22,34,63,0.10)']}
+              style={[StyleSheet.absoluteFill, styles.plateauLumiere]}
+            />
+            <View style={[styles.grille, {width: largeurGrille}]}>
             {cartes.map((c, i) => (
               <Carte
                 key={c.id}
@@ -700,6 +745,7 @@ export default function JeuMemoireScreen({navigation}) {
                 onRetourner={retourner}
               />
             ))}
+            </View>
           </Animated.View>
         )}
         {phase === 'pause' && (
@@ -733,6 +779,12 @@ export default function JeuMemoireScreen({navigation}) {
                 <Etoiles n={palier.etoiles} />
                 <Text style={styles.titre}>{t('jeuNiveauReussi', {n: palier.niveau})}</Text>
                 {palier.etoiles === 3 && <Text style={styles.record}>{t('jeuxMemoireParfait')}</Text>}
+                {palier.nouveauxPieges > 0 && (
+                  <View style={styles.alertePieges}>
+                    <Ionicons name="warning" size={16} color={ROUGE} />
+                    <Text style={styles.alertePiegesTexte}>{t('jeuxMemoireAnnoncePieges', {n: palier.nouveauxPieges})}</Text>
+                  </View>
+                )}
                 <View style={styles.lignes}>
                   <Ligne texte={t('jeuxMemoirePaires', {n: palier.paires})} valeur={`+${palier.points}`} />
                   {palier.combo > 0 && <Ligne texte={t('jeuxMemoireBonusCombo')} valeur={`+${palier.combo}`} couleur={OR} />}
@@ -807,10 +859,15 @@ export default function JeuMemoireScreen({navigation}) {
   );
 }
 
-// Carte à deux faces : dos Pearl Streets et motif, retournement en rotation Y.
+// Carte à deux faces en relief : dos Pearl Streets et motif, chacun avec sa tranche
+// (épaisseur), retournement en rotation Y avec perspective. Pendant le
+// retournement la carte se soulève (plus grande, ombre plus loin et plus
+// floue) et un reflet balaie la face ; une paire trouvée pulse et garde un
+// halo doré. Tout en pilote natif, une seule valeur animée par carte.
 const Carte = memo(function Carte({carte, visible, largeur, hauteur, marge, onRetourner}) {
   const rot = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const pop = useRef(new Animated.Value(1)).current;
+  const halo = useRef(new Animated.Value(carte.trouvee ? 1 : 0)).current;
 
   useEffect(() => {
     Animated.timing(rot, {
@@ -822,14 +879,24 @@ const Carte = memo(function Carte({carte, visible, largeur, hauteur, marge, onRe
   }, [rot, visible]);
 
   useEffect(() => {
-    if (!carte.trouvee) return;
+    if (!carte.trouvee) {
+      halo.setValue(0);
+      return;
+    }
     Animated.sequence([
       Animated.delay(DUREE_RETOURNEMENT * 0.6),
-      Animated.spring(pop, {toValue: 1.1, friction: 3, tension: 160, useNativeDriver: true}),
-      Animated.spring(pop, {toValue: 1, friction: 5, tension: 120, useNativeDriver: true}),
+      Animated.parallel([
+        Animated.sequence([
+          Animated.spring(pop, {toValue: 1.1, friction: 3, tension: 160, useNativeDriver: true}),
+          Animated.spring(pop, {toValue: 1, friction: 5, tension: 120, useNativeDriver: true}),
+        ]),
+        Animated.timing(halo, {toValue: 1, duration: 260, useNativeDriver: true}),
+      ]),
     ]).start();
-  }, [carte.trouvee, pop]);
+  }, [carte.trouvee, halo, pop]);
 
+  const epaisseur = Math.max(3, Math.round(hauteur * 0.05));
+  const soulev = rot.interpolate({inputRange: [0, 0.5, 1], outputRange: [0, 1, 0]});
   const dos = {
     opacity: rot.interpolate({inputRange: [0, 0.5, 0.501, 1], outputRange: [1, 1, 0, 0]}),
     transform: [{perspective: 900}, {rotateY: rot.interpolate({inputRange: [0, 1], outputRange: ['0deg', '180deg']})}],
@@ -838,36 +905,83 @@ const Carte = memo(function Carte({carte, visible, largeur, hauteur, marge, onRe
     opacity: rot.interpolate({inputRange: [0, 0.5, 0.501, 1], outputRange: [0, 0, 1, 1]}),
     transform: [{perspective: 900}, {rotateY: rot.interpolate({inputRange: [0, 1], outputRange: ['180deg', '360deg']})}],
   };
+  const levee = {
+    transform: [
+      {translateY: soulev.interpolate({inputRange: [0, 1], outputRange: [0, -hauteur * 0.08]})},
+      {scale: pop},
+      {scale: soulev.interpolate({inputRange: [0, 1], outputRange: [1, 1.07]})},
+    ],
+  };
+  const ombre = {
+    opacity: soulev.interpolate({inputRange: [0, 1], outputRange: [0.3, 0.12]}),
+    transform: [
+      {translateY: soulev.interpolate({inputRange: [0, 1], outputRange: [epaisseur * 0.6, epaisseur * 2.4]})},
+      {scaleX: soulev.interpolate({inputRange: [0, 1], outputRange: [0.98, 0.86]})},
+    ],
+  };
+  const reflet = {
+    opacity: rot.interpolate({inputRange: [0, 0.55, 0.8, 1], outputRange: [0, 0, 0.9, 0]}),
+    transform: [
+      {translateX: rot.interpolate({inputRange: [0.5, 1], outputRange: [-largeur, largeur], extrapolate: 'clamp'})},
+      {rotate: '20deg'},
+    ],
+  };
   const coche = Math.max(16, Math.min(largeur, hauteur) * 0.22);
   const rayon = rayonCarte(largeur, hauteur);
+  const piege = !!carte.colisPiege;
 
   return (
     <Pressable
       onPressIn={() => onRetourner(carte.id)}
       style={{width: largeur, height: hauteur, marginRight: marge, marginBottom: ECART}}
       accessibilityRole="button">
-      <Animated.View style={[StyleSheet.absoluteFill, {transform: [{scale: pop}]}]}>
-        <Animated.View style={[styles.faceCarte, styles.dosCarte, {borderRadius: rayon}, dos]}>
-          <DosCarte largeur={largeur} hauteur={hauteur} />
+      {/* Ombre portée sur le plateau */}
+      <Animated.View pointerEvents="none" style={[styles.ombreCarte, {borderRadius: rayon}, ombre]} />
+      {/* Halo doré d'une paire trouvée */}
+      <Animated.View pointerEvents="none" style={[styles.haloTrouvee, {borderRadius: rayon + 4, opacity: halo}]} />
+      <Animated.View style={[StyleSheet.absoluteFill, levee]}>
+        <Animated.View style={[styles.faceCarte, {borderRadius: rayon}, dos]}>
+          <View style={[styles.tranche, {top: epaisseur, borderRadius: rayon, backgroundColor: TRANCHE_DOS}]} />
+          <View style={[styles.dessus, {bottom: epaisseur, borderRadius: rayon}]}>
+            <DosCarte largeur={largeur} hauteur={hauteur - epaisseur} />
+          </View>
         </Animated.View>
-        <Animated.View style={[styles.faceCarte, {borderRadius: rayon, backgroundColor: carte.couleur}, face]}>
-          <FaceCarte icone={carte.icone} couleur={carte.couleur} largeur={largeur} hauteur={hauteur} />
-          {!!carte.bonus && <View pointerEvents="none" style={[styles.cadreBonus, {borderRadius: rayon}]} />}
-          {!!carte.bonus && BONUS[carte.bonus] && (
-            <View style={[styles.badgeBonus, {width: coche + 6, height: coche + 6, borderRadius: (coche + 6) / 2}]}>
-              <Ionicons name={BONUS[carte.bonus].icone} size={coche * 0.7} color={C.blanc} />
-            </View>
-          )}
-          {carte.trouvee && (
-            <View style={styles.coche}>
-              <Ionicons name="checkmark-circle" size={coche} color={VERT} />
-            </View>
-          )}
+        <Animated.View style={[styles.faceCarte, {borderRadius: rayon}, face]}>
+          <View style={[styles.tranche, {top: epaisseur, borderRadius: rayon, backgroundColor: assombrir(carte.couleur)}]} />
+          <View style={[styles.dessus, {bottom: epaisseur, borderRadius: rayon, backgroundColor: carte.couleur}]}>
+            <FaceCarte icone={carte.icone} couleur={carte.couleur} largeur={largeur} hauteur={hauteur - epaisseur} />
+            <Animated.View pointerEvents="none" style={[styles.reflet, {width: largeur * 0.35, height: hauteur * 1.6, top: -hauteur * 0.3}, reflet]} />
+            {!!carte.bonus && <View pointerEvents="none" style={[styles.cadreBonus, {borderRadius: rayon}]} />}
+            {!!carte.bonus && BONUS[carte.bonus] && (
+              <View style={[styles.badgeBonus, {width: coche + 6, height: coche + 6, borderRadius: (coche + 6) / 2}]}>
+                <Ionicons name={BONUS[carte.bonus].icone} size={coche * 0.7} color={C.blanc} />
+              </View>
+            )}
+            {carte.trouvee && !piege && (
+              <View style={styles.coche}>
+                <Ionicons name="checkmark-circle" size={coche} color={VERT} />
+              </View>
+            )}
+          </View>
         </Animated.View>
       </Animated.View>
     </Pressable>
   );
 });
+
+// Tranche d'une carte : couleur du motif assombrie (#RRGGBB).
+const TRANCHE_DOS = '#0B1530';
+const cacheSombres = new Map();
+function assombrir(hex, part = 0.38) {
+  const cle = `${hex}|${part}`;
+  if (cacheSombres.has(cle)) return cacheSombres.get(cle);
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  if (Number.isNaN(n)) return TRANCHE_DOS;
+  const m = v => Math.round(v * (1 - part));
+  const res = `rgb(${m((n >> 16) & 255)},${m((n >> 8) & 255)},${m(n & 255)})`;
+  cacheSombres.set(cle, res);
+  return res;
+}
 
 // Chrono : seul composant redessiné chaque seconde, la barre glisse par le pilote natif.
 const Chrono = memo(function Chrono({progression, enregistrer, duree, enJeu}) {
@@ -1042,12 +1156,23 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.35)', textShadowRadius: 4, textShadowOffset: {width: 0, height: 1},
   },
   bulleGrosse: {fontSize: 19},
-  faceCarte: {
-    ...StyleSheet.absoluteFillObject, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-    backfaceVisibility: 'hidden',
-    shadowColor: C.texte, shadowOpacity: 0.14, shadowRadius: 6, shadowOffset: {width: 0, height: 3}, elevation: 3,
+  faceCarte: {...StyleSheet.absoluteFillObject, borderRadius: 14, backfaceVisibility: 'hidden'},
+  tranche: {position: 'absolute', left: 0, right: 0, bottom: 0},
+  dessus: {position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden', backgroundColor: BLEU_NUIT},
+  ombreCarte: {position: 'absolute', left: 2, right: 2, top: 4, bottom: 0, backgroundColor: '#0B1530'},
+  haloTrouvee: {position: 'absolute', left: -4, right: -4, top: -4, bottom: -2, backgroundColor: 'rgba(242, 183, 5, 0.42)'},
+  reflet: {position: 'absolute', left: 0, backgroundColor: 'rgba(255, 255, 255, 0.45)'},
+  plateau: {
+    padding: PLATEAU, borderRadius: 24, backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.7)', borderBottomWidth: 6, borderBottomColor: 'rgba(22, 34, 63, 0.28)',
+    shadowColor: '#16223F', shadowOpacity: 0.22, shadowRadius: 14, shadowOffset: {width: 0, height: 8}, elevation: 6,
   },
-  dosCarte: {backgroundColor: BLEU_NUIT},
+  plateauLumiere: {borderRadius: 23},
+  alertePieges: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 10, backgroundColor: 'rgba(231, 76, 60, 0.1)',
+  },
+  alertePiegesTexte: {color: ROUGE, fontSize: 13, fontWeight: '700', flexShrink: 1},
   coche: {position: 'absolute', top: 6, right: 6},
   cadreBonus: {...StyleSheet.absoluteFillObject, borderWidth: 3, borderColor: OR},
   badgeBonus: {
