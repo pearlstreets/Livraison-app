@@ -1064,9 +1064,20 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     const uri = await ouvrirCamera(t('courierReturnPhotoHint'));
     if (!uri) return;
     if (uri === 'indisponible') { Alert.alert(t('error'), t('courierReturnPhotoFailed')); return; }
+    // Course peut-être déjà close côté serveur (réponse perdue, rejeu réseau) :
+    // on relit l'affectation avant d'afficher une erreur.
+    const relireApresRefus = async () => {
+      const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+      const etatServeur = etatRetourServeur(info);
+      setRetourBusy(false);
+      if (etatServeur === 'annulee') { quitterCourseAnnulee(annulationCourse(info)); return true; }
+      if (etatServeur === 'termine') { fin(); return true; }
+      return false;
+    };
     setRetourBusy(true);
     const etat = await envoyerPreuve(assignmentId, 'return_to_sender', uri, { garder: false });
     if (etat !== 'envoyee') {
+      if (etat === 'refusee' && await relireApresRefus()) return;
       setRetourBusy(false);
       Alert.alert(t('error'), t('courierReturnPhotoFailed'));
       return;
@@ -1077,7 +1088,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       fin();
     } catch (e) {
       // Réponse précédente perdue : le serveur a déjà clos la course.
-      if (/from '(delivered|returned)'/.test(String(e?.serverMessage || ''))) {
+      if (codeRefus(e, 'not_returning') || /from '(delivered|returned)'/.test(String(e?.serverMessage || ''))) {
+        if (await relireApresRefus()) return;
         const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
         setRetourBusy(false);
         const annulation = annulationCourse(info);
