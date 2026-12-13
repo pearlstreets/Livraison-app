@@ -42,7 +42,7 @@ export default function OffreCoursePopup({ order, onAccept, onDecline, onOpen, o
           {order ? (
             <OrderCard
               order={order}
-              onAccept={(o) => { onClose(); onAccept(o); }}
+              onAccept={(o) => { onClose(); return onAccept(o); }}
               onDecline={(o) => { onClose(); onDecline(o); }}
               onOpen={(o) => { onClose(); onOpen(o); }}
             />

@@ -15,6 +15,20 @@ async function langueApp() {
   }
 }
 
+// Un seul nouvel essai, 1 s plus tard, quand la requête n'a pas eu de
+// réponse (réseau coupé, délai dépassé). Jamais sur une réponse du serveur,
+// même un refus : elle est remontée telle quelle à l'écran.
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function avecUnReessaiReseau(appel) {
+  try {
+    return await appel();
+  } catch (e) {
+    if (!e?.isNetworkError) throw e;
+    await pause(1000);
+    return appel();
+  }
+}
+
 export const deliveryService = {
   async toggleOnline(isOnline) {
     const { data } = await api.post('/api/v1/delivery/toggle-online/', { is_online: isOnline });
@@ -36,7 +50,7 @@ export const deliveryService = {
 
   async acceptDelivery(orderId) {
     // Backend expects `order_id` (the order to assign), not the assignment id.
-    const { data } = await api.post('/api/v1/delivery/accept/', { order_id: orderId });
+    const { data } = await avecUnReessaiReseau(() => api.post('/api/v1/delivery/accept/', { order_id: orderId }));
     return data;
   },
 
@@ -59,7 +73,7 @@ export const deliveryService = {
     // Dépôt devant la porte en fin d'attente : la photo déjà reçue par le
     // serveur vaut remise (le serveur vérifie l'attente et la photo).
     if (deposePorte) body.depose_porte = true;
-    const { data } = await api.patch(`/api/v1/delivery/assignments/${assignmentId}/status/`, body);
+    const { data } = await avecUnReessaiReseau(() => api.patch(`/api/v1/delivery/assignments/${assignmentId}/status/`, body));
     return data;
   },
 
