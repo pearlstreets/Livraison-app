@@ -6,6 +6,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { estCotransport } from '../services/cotransport';
 import { useTheme } from '../contexts/ThemeContext';
+import { estCoursier, PastillesColis } from './ColisCoursier';
 
 // Bonus du livreur envoyés par le serveur (`bonus.details[].cle`).
 const BONUS_ICONES = { zone_calme: 'map-marker-radius' };
@@ -155,7 +156,9 @@ function OrderCard({ order, onAccept, onDecline, onOpen, initialAccepted=false, 
   const [accepted, setAccepted] = useState(inferAccepted || initialAccepted);
 
   const code = order?.orderNumber || pickHybrid(order, ['code','id','orderId'], /(code|order.?id)$/i) || t('order');
-  const category = pickHybrid(order, ['category','type','service'], /(category|type|service)/i);
+  // Envoi de documents et colis : pas de boutique, l'expéditeur à la place.
+  const coursier = estCoursier(order);
+  const category = coursier ? t('courierLabel') : pickHybrid(order, ['category','type','service'], /(category|type|service)/i);
   const merchant = pickHybrid(order, ['restaurant','merchantName','storeName','pickupName'], /(restaurant|merchant|store|pickup).*name/i);
   const address = pickHybrid(order, ['address','dropoffAddress','destinationAddress','dropoff.address'], /(address$|dropoff.*address|destination.*address)/i);
 
@@ -263,12 +266,15 @@ function OrderCard({ order, onAccept, onDecline, onOpen, initialAccepted=false, 
             <Image source={{ uri: shopImage }} style={styles.merchantImg} />
           ) : (
             <View style={styles.merchantIcon}>
-              <MaterialCommunityIcons name="storefront" size={14} color={BRAND} />
+              <MaterialCommunityIcons name={coursier ? 'package-variant-closed' : 'storefront'} size={14} color={BRAND} />
             </View>
           )}
           <Text style={styles.merchantText} numberOfLines={1}>{String(merchant)}</Text>
         </TouchableOpacity>
       )}
+
+      {/* Envoi coursier : taille, type, pli scellé, fragile. */}
+      {coursier && <PastillesColis order={order} compact style={styles.colisRow} />}
 
       {/* Adresse */}
       {!!address && (
@@ -380,6 +386,9 @@ const makeStyles = (c, dark) => StyleSheet.create({
   merchantIcon: { width: 22, height: 22, borderRadius: 11, backgroundColor: BRAND + '1A', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   merchantImg: { width: 30, height: 30, borderRadius: 8, marginRight: 8, backgroundColor: dark ? c.border : '#f0f0f0' },
   merchantText: { fontSize: 17, fontWeight: '800', color: c.text, flexShrink: 1, letterSpacing: -0.2 },
+
+  // Envoi coursier
+  colisRow: { marginBottom: 8 },
 
   // Address
   addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginBottom: 10, paddingLeft: 2 },

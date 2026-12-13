@@ -19,6 +19,7 @@ import { ticketService } from '../services/ticketService';
 import { etasConnues, surEtas } from '../services/positionLivreur';
 import { prendrePhoto, preparerCamera, envoyerPreuve, renvoyerPreuvesEnAttente, cameraIntegreePrete, prechargerCamera, verifierTicketQr, PREFIXE_TICKET_QR } from '../services/preuvePhoto';
 import AppareilPhotoIntegre from '../components/AppareilPhotoIntegre';
+import { estCoursier, preuveParPhoto, PastillesColis } from '../components/ColisCoursier';
 import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
 
@@ -137,7 +138,10 @@ const WAIT_SECONDS = 7 * 60; // 7 minutes
 
 const CALL_DEADLINE = 4 * 60; // 4 minutes — must call before this
 
-function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy }) {
+// `coursier` : envoi de documents et colis (destinataire sans compte) ;
+// `remisePhoto` : l'expéditeur a choisi « laisser à la porte », la photo
+// remplace le code et se prend dès l'arrivée.
+function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy, coursier = false, remisePhoto = false }) {
   const { t } = useLanguage();
   const { ss } = useSS();
   // Attente comptée depuis l'arrivée chez le client (`debut`, en ms) : le
@@ -215,7 +219,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
         </Text>
       </View>
 
-      {hasCalled ? (
+      {remisePhoto ? null : hasCalled ? (
         <View style={[ss.tipsCard, { padding: 10, marginBottom: 8 }]}>
           <Ionicons name="checkmark-circle" size={16} color={BRAND} style={{ marginRight: 8 }} />
           <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('calledClient')}</Text>
@@ -223,19 +227,32 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       ) : (
         <View style={[ss.tipsCard, { padding: 10, marginBottom: 8 }]}>
           <Ionicons name="information-circle" size={16} color={BRAND} style={{ marginRight: 8 }} />
-          <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('giveOrderCode')}</Text>
+          <Text style={[ss.tipsText, { fontSize: 12 }]}>{t(coursier ? 'courierCodeHint' : 'giveOrderCode')}</Text>
+        </View>
+      )}
+
+      {/* Envoi « laisser à la porte » : photo du dépôt dès l'arrivée, sans code. */}
+      {remisePhoto && depotPorte && (
+        <View style={[ss.preuveCard, { marginTop: 0, marginBottom: 8 }]}>
+          <Text style={ss.preuveHint}>{t('courierLeaveAtDoorHint')}</Text>
+          <Pressable style={[ss.preuveBtn, depotBusy && { opacity: 0.5 }]} onPress={onDepotPorte} disabled={depotBusy}>
+            <Ionicons name="camera" size={18} color="#fff" style={{ marginRight: 8 }} />
+            <Text style={ss.preuveBtnTxt}>{t('courierLeaveAtDoorBtn')}</Text>
+          </Pressable>
         </View>
       )}
 
       <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={handleCall}>
         <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient') || 'Appeler le client'}</Text>
+        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{coursier ? t('courierCallRecipient') : (t('callTheClient') || 'Appeler le client')}</Text>
       </Pressable>
 
-      <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessage}>
-        <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-      </Pressable>
+      {!!onMessage && (
+        <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessage}>
+          <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+          <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+        </Pressable>
+      )}
 
       {!!onMessagePro && (
         <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessagePro}>
@@ -247,7 +264,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       {/* Fin de l'attente, client absent : « J'ai déposé la commande », sac
           posé devant la porte, la photo valide la livraison sans code
           (jamais pour une commande avec alcool, cf. validate_depot_porte). */}
-      {remaining === 0 && depotPorte && (
+      {remaining === 0 && depotPorte && !remisePhoto && (
         <View style={ss.preuveCard}>
           <Text style={ss.preuveHint}>{t('bagDoorHint')}</Text>
           <Pressable style={[ss.preuveBtn, depotBusy && { opacity: 0.5 }]} onPress={onDepotPorte} disabled={depotBusy}>
@@ -500,6 +517,14 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   const REAL_CODE = String(order.delivery_code || '');
   // Options de remise posées par le commerçant (backend handling_options.py).
   const isFragile = !!(order.is_fragile || order.isFragile);
+  // Envoi de documents et colis (sans boutique) : retrait chez l'expéditeur,
+  // sans ticket ; remise au destinataire avec le code, ou photo à la place du
+  // code si l'expéditeur a choisi « laisser à la porte ».
+  const coursier = estCoursier(order);
+  const remisePhoto = preuveParPhoto(order);
+  const contactRetrait = coursier && order.pickupContact ? order.pickupContact : null;
+  const destinataire = coursier && order.recipient ? order.recipient : null;
+  const telExpediteur = String(contactRetrait?.phone || '').replace(/[^0-9+]/g, '');
   const hasAlcohol = !!(order.has_alcohol || order.hasAlcohol);
   const absentPolicy = String(order.absent_policy || order.absentPolicy || 'return');
   // Remise sans code possible seulement si le commerçant l'a prévue ET qu'il
@@ -517,6 +542,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       Alert.alert(t('callTheClient'), t('clientPhoneUnavailable'));
     }
   }, [clientPhone, t]);
+  const appelerExpediteur = useCallback(() => {
+    if (telExpediteur) Linking.openURL(`tel:${telExpediteur}`).catch(() => {});
+  }, [telExpediteur]);
 
   // Arrivée chez le client notée une seule fois (minuteur d'attente).
   useEffect(() => {
@@ -888,7 +916,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // remise sans code (dépôt en lieu sûr, revalidé par le serveur).
   const depotDevantPorte = useCallback(async () => {
     if (depotBusy) return;
-    const uri = await ouvrirCamera(t('bagDoorHint'));
+    const uri = await ouvrirCamera(t(remisePhoto ? 'courierLeaveAtDoorHint' : 'bagDoorHint'));
     if (!uri) return;
     // Aucune photo possible : le chemin par code reste.
     if (uri === 'indisponible') { Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused')); return; }
@@ -914,7 +942,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
       else Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused'));
     }
-  }, [depotBusy, ouvrirCamera, assignmentId, t]);
+  }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t]);
 
   // Fin de course : retour à l'accueil, la course passe dans l'historique.
   const terminer = useCallback(() => {
@@ -954,7 +982,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       <ScrollView contentContainerStyle={{ paddingBottom: 20 }} style={{ flex: 1 }} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* Options de remise posées par le commerçant : visibles à chaque étape,
             pour que le livreur sache AVANT le retrait comment manipuler le colis. */}
-        {step !== 'done' && (isFragile || hasAlcohol || absentPolicy !== 'return') && (
+        {/* Envoi coursier : taille, type, pli scellé, fragile, à la porte. */}
+        {step !== 'done' && coursier && (
+          <PastillesColis order={order} compact style={{ paddingHorizontal: 16, marginTop: 10 }} />
+        )}
+        {step !== 'done' && !coursier && (isFragile || hasAlcohol || absentPolicy !== 'return') && (
           <View style={[ss.handlingRow, { paddingHorizontal: 16, marginTop: 10 }]}>
             {isFragile && (
               <View style={ss.handlingChip}>
@@ -987,12 +1019,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 <Image source={{ uri: order.shopImage }} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: dark ? colors.border : '#f0f0f0' }} />
               ) : (
                 <View style={ss.smallIconWrap}>
-                  <MaterialCommunityIcons name="storefront-outline" size={24} color={BRAND} />
+                  <MaterialCommunityIcons name={coursier ? 'package-variant-closed' : 'storefront-outline'} size={24} color={BRAND} />
                 </View>
               )}
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={ss.stepTitleCompact}>{restaurant}</Text>
-                <Text style={ss.stepSubCompact}>{t('pickupOrder')}</Text>
+                <Text style={ss.stepSubCompact}>{t(coursier ? 'courierPickupAtSender' : 'pickupOrder')}</Text>
               </View>
             </View>
 
@@ -1033,6 +1065,34 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               </View>
             </View>
 
+            {/* Envoi coursier : contact de l'expéditeur, accès, colis complet. */}
+            {coursier && (
+              <View style={ss.enrouteDetailCard}>
+                <Text style={ss.preuveHint}>{t('courierPickupHint')}</Text>
+                {!!contactRetrait?.name && (
+                  <View style={ss.enrouteDetailRow}>
+                    <Ionicons name="person-outline" size={14} color={gris('#888')} />
+                    <Text style={ss.enrouteDetailLabel}>{t('courierSender')}</Text>
+                    <Text style={ss.enrouteDetailValue}>{String(contactRetrait.name)}</Text>
+                  </View>
+                )}
+                {!!order.pickupDetails && (
+                  <View style={ss.enrouteDetailRow}>
+                    <Ionicons name="key-outline" size={14} color={gris('#888')} />
+                    <Text style={ss.enrouteDetailLabel}>{t('courierAccess')}</Text>
+                    <Text style={ss.enrouteDetailValue}>{String(order.pickupDetails)}</Text>
+                  </View>
+                )}
+                <PastillesColis order={order} style={{ marginTop: 6 }} />
+              </View>
+            )}
+            {coursier && !!telExpediteur && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={appelerExpediteur}>
+                <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierCallSender')}</Text>
+              </Pressable>
+            )}
+
             {/* Info badges inline */}
             <View style={ss.badgesRow}>
               <View style={ss.infoBadge}>
@@ -1064,8 +1124,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               <Text style={ss.mapBtnTxt}>{t('itinerary')}</Text>
             </Pressable>
 
-            {/* Preuve de retrait : photo du ticket ou du reçu (QR compris). */}
-            {ticketScanne ? (
+            {/* Preuve de retrait : photo du ticket ou du reçu (QR compris).
+                Envoi coursier : aucun ticket, rien à photographier. */}
+            {coursier ? null : ticketScanne ? (
               <View style={[ss.preuveCard, ss.preuveCardOk]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Ionicons name="checkmark-circle" size={22} color={BRAND} style={{ marginRight: 8 }} />
@@ -1171,6 +1232,20 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                   <Text style={ss.enrouteDetailValue}>{order.itemsCount}</Text>
                 </View>
               )}
+              {!!destinataire?.name && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="person-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierRecipient')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(destinataire.name)}</Text>
+                </View>
+              )}
+              {coursier && !!order.deliveryNotes && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="key-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierAccess')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(order.deliveryNotes)}</Text>
+                </View>
+              )}
               {!!order.category && (
                 <View style={ss.enrouteDetailRow}>
                   <Ionicons name="pricetag-outline" size={14} color={gris('#888')} />
@@ -1187,13 +1262,16 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
             <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={callClient}>
               <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient')}</Text>
+              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(coursier ? 'courierCallRecipient' : 'callTheClient')}</Text>
             </Pressable>
 
-            <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
-              <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-            </Pressable>
+            {/* Destinataire d'un envoi : sans compte, donc sans messagerie. */}
+            {!coursier && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
+                <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+              </Pressable>
+            )}
 
             {proChatDispo && (
               <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => openChat('pro')}>
@@ -1215,11 +1293,13 @@ export default function DeliveryFlowScreen({ navigation, route }) {
            
             showCallPopup={showCallPopup}
             setShowCallPopup={setShowCallPopup}
-            onMessage={openChat}
+            onMessage={coursier ? undefined : openChat}
             onMessagePro={proChatDispo ? () => openChat('pro') : undefined}
             onOpenMap={openMap}
             onCall={callClient}
-            depotPorte={!hasAlcohol}
+            coursier={coursier}
+            remisePhoto={remisePhoto}
+            depotPorte={coursier ? remisePhoto : !hasAlcohol}
             onDepotPorte={depotDevantPorte}
             depotBusy={depotBusy}
           />
@@ -1268,13 +1348,15 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
             <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={callClient}>
               <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient') || 'Appeler le client'}</Text>
+              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{coursier ? t('courierCallRecipient') : (t('callTheClient') || 'Appeler le client')}</Text>
             </Pressable>
 
-            <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
-              <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-            </Pressable>
+            {!coursier && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
+                <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+              </Pressable>
+            )}
 
             {proChatDispo && (
               <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => openChat('pro')}>
@@ -1322,7 +1404,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <View style={[ss.summaryCard, { padding: 12, marginBottom: 12 }]}>
               <Text style={[ss.summaryHeader, { fontSize: 14, marginBottom: 6 }]}>{t('summary')}</Text>
               <View style={ss.summaryRow}>
-                <Text style={ss.summaryLabel}>{t('restaurant')}</Text>
+                <Text style={ss.summaryLabel}>{t(coursier ? 'courierSender' : 'restaurant')}</Text>
                 <Text style={ss.summaryValue}>{restaurant}</Text>
               </View>
               <View style={ss.summaryRow}>
@@ -1382,10 +1464,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       {/* Fixed bottom slide button + cancel */}
       {(step === 'pickup' || step === 'enroute' || step === 'arrived') && (
         <View style={ss.bottomBar}>
-          {step === 'pickup' && !ticketPhoto && !ticketScanne && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
-          {step === 'pickup' && <SlideButton label={t('orderPickedUp')} disabled={!ticketPhoto && !ticketScanne && !preuveManquante} onComplete={() => { if (ticketPhoto || ticketScanne || preuveManquante) slideRateLimiter(nextStep); }} />}
+          {/* Envoi coursier : retrait sans ticket ; « laisser à la porte » : la photo clôt la course. */}
+          {step === 'pickup' && !coursier && !ticketPhoto && !ticketScanne && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
+          {step === 'pickup' && <SlideButton label={t(coursier ? 'courierPickedUp' : 'orderPickedUp')} disabled={!coursier && !ticketPhoto && !ticketScanne && !preuveManquante} onComplete={() => { if (coursier || ticketPhoto || ticketScanne || preuveManquante) slideRateLimiter(nextStep); }} />}
           {step === 'enroute' && <SlideButton label={t('iArrived')} onComplete={() => slideRateLimiter(nextStep)} color="#2196F3" />}
-          {step === 'arrived' && <SlideButton label={t('orderGiven')} onComplete={() => slideRateLimiter(nextStep)} color="#f5a623" />}
+          {step === 'arrived' && !remisePhoto && <SlideButton label={t('orderGiven')} onComplete={() => slideRateLimiter(nextStep)} color="#f5a623" />}
           <Pressable style={ss.cancelBtn} onPress={() => setShowCancelPopup(true)}>
             <Text style={ss.cancelBtnTxt}>{t('cancelOrder')}</Text>
           </Pressable>
