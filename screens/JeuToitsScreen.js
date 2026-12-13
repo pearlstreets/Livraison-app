@@ -42,19 +42,21 @@ import HudJeu from '../components/jeux/HudJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
 import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useBalayage from '../utils/jeux/gestes';
-import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
+import {CouchePopups, BanniereRecompense, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {
   palette, pos, Decor, Dynamique, Eaux, PlongeesFond, PlongeesEau, Algues, Poissons, Tornades, Fond, Lointain, Nuages, Ciel, Livreur, Booster, ColisBrillant, Geneur, Boite,
   Silhouettes, AvantPlan, Drapeau, ColisDore, Vents, Projectile, DroneBoss, GrillePorte, OmbreSol, solSous,
   ETOILES, GOUTTES, OR, TRANCHE, PARALLAXE, styles as stylesDecor,
 } from '../components/jeux/DecorToits';
 import {
-  JEU_TOITS, HAUTEUR, LARGEUR, SOL_ECRAN, VIES, POINTS, PALIER_PIECES, DUREES, DUREE_SORTIE,
+  JEU_TOITS, HAUTEUR, LARGEUR, SOL_ECRAN, VIES, PALIER_PIECES, DUREES, DUREE_SORTIE,
   creerMonde, pas, avancee, visibles, genererFond, genererElementsMonde, mondeParId, decorNiveau,
   reportPropre, partieNeuve, nettoyerSauvegarde, cleSauvegarde, chargerPartie, enregistrerPartie, ventSouffle,
   cadrageVue, cibleCamera as cibleVue, hautDe,
@@ -909,97 +911,69 @@ export default function JeuToitsScreen({navigation}) {
         <BanniereRecompense ref={banniereRef} />
       </View>
 
-      {/* Fenêtres : accueil, pause, colis livré, fin de partie */}
-      {etat.phase !== 'jeu' && !reprise.proposition && !alerteCourse && (
+      {etat.phase === 'accueil' && !reprise.proposition && !alerteCourse && (
+        <AccueilJeu
+          jeu="toits"
+          titre={t('jeuxToitsTitre')}
+          consigne={t('jeuxConsigneToits')}
+          geste="gesture-swipe"
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={demarrer}
+          onMenu={quitter}
+        />
+      )}
+      {/* Pause : rien tant que la sauvegarde n'est pas lue (pas de pause qui clignote avant la reprise). */}
+      {etat.phase === 'pause' && !reprise.proposition && !reprise.enVerification && !alerteCourse && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {etat.phase === 'accueil' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <ReglagesSon />
-                <MaterialCommunityIcons name="home-roof" size={44} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxToitsTitre')}</Text>
-                <Text style={styles.texte}>{t('jeuxToitsRegleCourte')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuxToitsResume')}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuJouer')} onPress={demarrer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'pause' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <ReglagesSon />
-                <Ionicons name="pause-circle" size={44} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuEnPause')}</Text>
-                <Text style={styles.texte}>{t('jeuScore', {n: m.score})}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuSauvegarde')}</Text>
-                <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
-                <Bouton secondaire texte={t('jeuxToitsRejouer')} onPress={confirmerNouvellePartie} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'livre' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <MaterialCommunityIcons name="package-variant-closed" size={46} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxToitsLivre')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuNiveauReussi', {n: m.niveau})}</Text>
-                {suivant.niveauDansMonde === 1 && suivant.nouveaute && (
-                  <Text style={styles.texteDiscret}>{t(`jeuxToitsNouveaute${majuscule(suivant.nouveaute)}`)}</Text>
-                )}
-                {suivant.niveauDansMonde === 4 && <Text style={styles.texteDiscret}>{t('jeuxToitsChateauSuivant')}</Text>}
-                {suivant.monde !== m.monde && (
-                  <Text style={styles.texteDiscret}>
-                    {t('jeuxToitsMondeSuivant', {nom: t(CLE_MONDE[suivant.monde] || CLE_MONDE.ville)})}
-                  </Text>
-                )}
-                {m.etoilesNiveau != null && (
-                  <>
-                    <View style={styles.etoiles}>
-                      {[0, 1, 2].map(i => (
-                        <MaterialCommunityIcons key={i} name={i < m.etoilesNiveau ? 'star' : 'star-outline'} size={34} color={i < m.etoilesNiveau ? OR : C.bordureForte} />
-                      ))}
-                    </View>
-                    {[
-                      {cle: 'livre', ok: true, texte: t('jeuxToitsEtoileLivre')},
-                      {cle: 'speciaux', ok: speciauxPris >= 3, texte: t('jeuxToitsEtoileSpeciaux', {n: speciauxPris})},
-                      {cle: 'sansFaute', ok: !m.viesPerduesNiveau, texte: t('jeuxToitsEtoileSansFaute')},
-                    ].map(l => (
-                      <View key={l.cle} style={styles.ligneEtoile}>
-                        <MaterialCommunityIcons name={l.ok ? 'check-circle' : 'circle-outline'} size={16} color={l.ok ? C.marque : C.texteDiscret} />
-                        <Text style={styles.texteEtoile}>{l.texte}</Text>
-                      </View>
-                    ))}
-                  </>
-                )}
-                <View style={styles.lignes}>
-                  <Text style={styles.texte}>{t('jeuxToitsColisNiveau', {n: m.colisNiveau})}</Text>
-                  <Text style={styles.texte}>{t('jeuxToitsBonusLivraison', {n: POINTS.livraison})}</Text>
-                  <Text style={styles.texte}>{t('jeuxToitsBonusTemps', {n: m.bonusTemps})}</Text>
-                  <Text style={styles.scoreFort}>{t('jeuScore', {n: m.score})}</Text>
-                </View>
-                <RecapRecompenses record={recap.record} points={Math.max(0, m.score - (etat.scoreDebutNiveau || 0))} />
-                <Bouton texte={t('jeuNiveauSuivant')} onPress={niveauSuivant} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'perdu' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <Ionicons name="heart-dislike" size={44} color={C.danger} />
-                <Text style={styles.titre}>{t('jeuxToitsFin')}</Text>
-                <Text style={styles.texte}>{t('jeuxToitsFinTexte', {n: m.niveau})}</Text>
-                <Text style={styles.scoreFort}>{t('jeuScore', {n: etat.score})}</Text>
-                {nouveauRecord && <Text style={styles.nouveauRecord}>{t('jeuxToitsNouveauRecord')}</Text>}
-                <RecapRecompenses {...recap} />
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuxToitsRejouer')} onPress={demarrer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
+            <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
+            <ReglagesSon />
+            <Ionicons name="pause-circle" size={44} color={C.marque} />
+            <Text style={styles.titre}>{t('jeuEnPause')}</Text>
+            <Text style={styles.texte}>{t('jeuScore', {n: m.score})}</Text>
+            <Text style={styles.texteDiscret}>{t('jeuSauvegarde')}</Text>
+            <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
+            <Bouton secondaire texte={t('jeuxToitsRejouer')} onPress={confirmerNouvellePartie} />
+            <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
           </View>
         </View>
+      )}
+      {etat.phase === 'livre' && !reprise.proposition && !alerteCourse && (
+        <FinPartie
+          titre={t('jeuNiveauReussi', {n: m.niveau})}
+          cause={
+            suivant.monde !== m.monde
+              ? t('jeuxToitsMondeSuivant', {nom: t(CLE_MONDE[suivant.monde] || CLE_MONDE.ville)})
+              : suivant.niveauDansMonde === 4
+                ? t('jeuxToitsChateauSuivant')
+                : suivant.niveauDansMonde === 1 && suivant.nouveaute
+                  ? t(`jeuxToitsNouveaute${majuscule(suivant.nouveaute)}`)
+                  : null
+          }
+          score={m.score}
+          etoiles={m.etoilesNiveau}
+          record={recap.record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onNiveauSuivant={niveauSuivant}
+          onMenu={quitter}
+        />
+      )}
+      {etat.phase === 'perdu' && !reprise.proposition && !alerteCourse && (
+        <FinPartie
+          cause={t('jeuPlusDeVies')}
+          score={etat.score}
+          etoiles={recap.etoiles}
+          record={nouveauRecord || recap.record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={demarrer}
+          onMenu={quitter}
+        />
       )}
 
       <FenetreReprise
@@ -1328,15 +1302,6 @@ const ElementsMonde = memo(function ElementsMonde({liste, x1, x2, s, pal, mer, h
   );
 });
 
-function Records({etat, t}) {
-  return (
-    <View style={styles.records}>
-      <Text style={styles.texteDiscret}>{t('jeuMeilleurScore', {n: etat.meilleurScore})}</Text>
-      <Text style={styles.texteDiscret}>{t('jeuMeilleurNiveau', {n: etat.meilleurNiveau})}</Text>
-    </View>
-  );
-}
-
 function Bouton({texte, onPress, secondaire}) {
   return (
     <Pressable
@@ -1406,14 +1371,7 @@ const styles = StyleSheet.create({
   titre: {color: C.texte, fontSize: 21, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
   texteDiscret: {color: C.texteDiscret, fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 18},
-  lignes: {marginTop: 4, alignItems: 'center'},
-  etoiles: {flexDirection: 'row', gap: 6, marginTop: 10},
-  ligneEtoile: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4},
-  texteEtoile: {color: C.texteDoux, fontSize: 13},
   vieBossFond: {width: 96},
-  scoreFort: {color: C.texte, fontSize: 18, fontWeight: '800', marginTop: 10, textAlign: 'center'},
-  nouveauRecord: {color: OR_FONCE, fontSize: 17, fontWeight: '800', marginTop: 10, textAlign: 'center'},
-  records: {marginTop: 6, marginBottom: 4},
   bouton: {alignSelf: 'stretch', marginTop: 14, backgroundColor: C.marque, borderRadius: 14, paddingVertical: 14, alignItems: 'center'},
   boutonSecondaire: {backgroundColor: 'transparent', borderWidth: 1, borderColor: C.bordureForte, marginTop: 10},
   boutonTexte: {color: C.blanc, fontSize: 16, fontWeight: '700'},

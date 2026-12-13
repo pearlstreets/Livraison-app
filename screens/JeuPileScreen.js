@@ -46,10 +46,12 @@ import HudJeu, {CompteurObjets} from '../components/jeux/HudJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import BandeauClassement from '../components/jeux/BandeauClassement';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
-import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
+import {CouchePopups, BanniereRecompense, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {formaterNombre} from '../components/jeux/BandeauClassement';
 import {
   LARGEUR, VIES_PAR_NIVEAU, reglagesNiveau, demiPeriodeMs, avancerP, normaliserP, xDeP, cleSauvegarde,
@@ -75,7 +77,7 @@ const ECHANTILLONS_TRAJET = 16; // points par aller de la courbe du colis à él
 export default function JeuPileScreen({navigation}) {
   const insets = useSafeAreaInsets();
   const {t} = useLanguage();
-  const {idUser, connecte} = useCompteJeu();
+  const {idUser} = useCompteJeu();
   const cle = useMemo(() => cleSauvegarde(idUser), [idUser]);
 
   const [etat, setEtat] = useState(null); // null : chargement
@@ -583,75 +585,65 @@ export default function JeuPileScreen({navigation}) {
         <BanniereRecompense ref={banniereRef} />
       </Pressable>
 
-      {/* Fenêtres : accueil, pause, niveau réussi, niveau raté */}
-      {etat.phase !== 'jeu' && !reprise.proposition && (
+      {etat.phase === 'accueil' && !reprise.proposition && (
+        <AccueilJeu
+          jeu="pile"
+          titre={t('jeuPile.titre')}
+          consigne={t('jeuxConsignePile')}
+          geste="gesture-tap"
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={demarrer}
+          onMenu={quitter}
+        />
+      )}
+      {/* Pause : rien tant que la sauvegarde n'est pas lue (pas de pause qui clignote avant la reprise). */}
+      {etat.phase === 'pause' && !reprise.proposition && !reprise.enVerification && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {etat.phase === 'accueil' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <ReglagesSon />
-                <Ionicons name="gift" size={42} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuPile.titre')}</Text>
-                <Text style={styles.texte}>{t('jeuPile.regleCourte')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuPile.resume')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuPile.regleVariantes')}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeux.jouer')} onPress={demarrer} />
-                <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'pause' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <ReglagesSon />
-                <Ionicons name="pause-circle" size={44} color={C.marque} />
-                <Text style={styles.titre}>{t('jeux.enPause')}</Text>
-                <Text style={styles.texte}>{t('jeux.sauvegarde')}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeux.reprendre')} onPress={() => appliquer({...etat, phase: 'jeu'})} />
-                <Bouton secondaire texte={t('jeux.rejouer')} onPress={confirmerNouvellePartie} />
-                <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'niveauFini' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <Ionicons name="trophy" size={44} color={C.or} />
-                <Text style={styles.titre}>{t('jeux.niveauReussi', {n: etat.niveau})}</Text>
-                <Text style={styles.texte}>{t('jeux.score', {n: etat.score})}</Text>
-                <RecapRecompenses
-                  {...recompenses.recap(etat.score)}
-                  etoiles={etat.vies}
-                  points={etat.score - (etat.scoreDebutNiveau || 0)}
-                  connecte={connecte}
-                />
-                <Text style={styles.texteDiscret}>{t('jeux.niveauSuivantInfo')}</Text>
-                <Bouton texte={t('jeux.niveauSuivant')} onPress={() => appliquer(niveauSuivant(etat))} />
-                <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'perdu' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <Ionicons name="heart-dislike" size={44} color={C.danger} />
-                <Text style={styles.titre}>{t('jeux.plusDeVies')}</Text>
-                <Text style={styles.texte}>{t('jeux.plusDeViesTexte', {n: etat.niveau})}</Text>
-                <RecapRecompenses {...recompenses.recap(etat.score)} connecte={connecte} />
-                <Records etat={etat} t={t} />
-                <Bouton
-                  texte={t('jeux.recommencerNiveau', {n: etat.niveau})}
-                  onPress={() => {
-                    serieRef.current = 0;
-                    appliquer(recommencerNiveau(etat));
-                  }}
-                />
-                <Bouton secondaire texte={t('jeux.nouvellePartie')} onPress={confirmerNouvellePartie} />
-                <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
-              </>
-            )}
+            <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
+            <ReglagesSon />
+            <Ionicons name="pause-circle" size={44} color={C.marque} />
+            <Text style={styles.titre}>{t('jeux.enPause')}</Text>
+            <Text style={styles.texte}>{t('jeux.sauvegarde')}</Text>
+            <Records etat={etat} t={t} />
+            <Bouton texte={t('jeux.reprendre')} onPress={() => appliquer({...etat, phase: 'jeu'})} />
+            <Bouton secondaire texte={t('jeux.rejouer')} onPress={confirmerNouvellePartie} />
+            <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
           </View>
         </View>
+      )}
+      {etat.phase === 'niveauFini' && !reprise.proposition && (
+        <FinPartie
+          titre={t('jeux.niveauReussi', {n: etat.niveau})}
+          score={etat.score}
+          etoiles={etat.vies}
+          record={recompenses.recap(etat.score).record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onNiveauSuivant={() => appliquer(niveauSuivant(etat))}
+          onMenu={quitter}
+        />
+      )}
+      {etat.phase === 'perdu' && !reprise.proposition && (
+        <FinPartie
+          cause={t('jeux.plusDeVies')}
+          score={etat.score}
+          etoiles={recompenses.recap(etat.score).etoiles}
+          record={recompenses.recap(etat.score).record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={() => {
+            serieRef.current = 0;
+            appliquer(recommencerNiveau(etat));
+          }}
+          texteRejouer={t('jeux.recommencerNiveau', {n: etat.niveau})}
+          autreAction={{texte: t('jeux.nouvellePartie'), onPress: confirmerNouvellePartie}}
+          onMenu={quitter}
+        />
       )}
 
       <FenetreReprise proposition={reprise.proposition} onReprendre={reprise.reprendre} onRecommencer={reprise.recommencer} />
