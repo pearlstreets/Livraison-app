@@ -1786,7 +1786,7 @@ function makeSS(c, dark) {
   progressSegmentInactive: { backgroundColor: d(c.borderStrong, '#e0e0e0') },
   bottomBar: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 30, backgroundColor: c.bg, flexShrink: 0 },
   // Call popup
-  callPopup: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
+  callPopup: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', zIndex: 100 },
   callPopupCard: { backgroundColor: '#e74c3c', borderRadius: 20, padding: 28, alignItems: 'center', marginHorizontal: 32, width: W - 64 },
   callPopupTitle: { color: '#fff', fontSize: 20, fontWeight: '900', marginTop: 12 },
   callPopupSub: { color: 'rgba(255,255,255,0.8)', fontSize: 13, textAlign: 'center', marginTop: 6, marginBottom: 20 },
@@ -1796,7 +1796,7 @@ function makeSS(c, dark) {
   // Cancel button & popup
   cancelBtn: { alignItems: 'center', paddingVertical: 10, marginTop: 4 },
   cancelBtnTxt: { color: '#e74c3c', fontSize: 13, fontWeight: '700' },
-  cancelOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', zIndex: 200 },
+  cancelOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', zIndex: 200 },
   cancelCard: { backgroundColor: d(c.card, '#fff'), borderRadius: 20, padding: 28, alignItems: 'center', marginHorizontal: 24, width: W - 48 },
   cancelTitle: { fontSize: 20, fontWeight: '900', color: d(c.text, '#111'), marginTop: 12 },
   cancelSub: { fontSize: 13, color: d(c.textMuted, '#666'), textAlign: 'center', marginTop: 8, lineHeight: 19 },
@@ -1883,7 +1883,7 @@ function makeSS(c, dark) {
   enrouteAddrBold: { fontSize: 14, fontWeight: '800', color: d(c.text, '#111'), flexShrink: 1 },
 
   // Bottom sheet itinéraire — style Apple
-  sheetOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end', zIndex: 100 },
+  sheetOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay, justifyContent: 'flex-end', zIndex: 100 },
   sheetContainer: { backgroundColor: d(c.bg, '#f2f2f7'), borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: 10, paddingBottom: 40, paddingTop: 8 },
   sheetHandle: { width: 36, height: 5, borderRadius: 3, backgroundColor: d(c.chevron, '#c7c7cc'), alignSelf: 'center', marginBottom: 14 },
   sheetTitle: { fontSize: 13, fontWeight: '600', color: d(c.textMuted, '#8e8e93'), textAlign: 'center', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2, paddingHorizontal: 10 },
@@ -1953,7 +1953,7 @@ function makeSS(c, dark) {
   handlingRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   handlingChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', borderRadius: 14, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: d(c.card, '#fff'), borderWidth: 1, borderColor: d(c.border, '#f0f0f0') },
   handlingChipText: { fontSize: 12, fontWeight: '700', color: d(c.text, '#111'), marginLeft: 5, flexShrink: 1 },
-  absentBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  absentBackdrop: { flex: 1, backgroundColor: c.overlay, justifyContent: 'flex-end' },
   absentCard: { backgroundColor: d(c.card, '#fff'), borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32 },
   absentTitle: { fontSize: 18, fontWeight: '800', color: d(c.text, '#111'), marginBottom: 6 },
   absentHint: { fontSize: 13, color: d(c.textMuted, '#666'), lineHeight: 18, marginBottom: 14 },

@@ -801,7 +801,7 @@ export default function LoginScreen() {
   );
 
   // Voile des fenetres sur tout l'ecran, barres systeme comprises.
-  const voile = { flex:1, backgroundColor:'rgba(0,0,0,0.5)', justifyContent:'flex-end' };
+  const voile = { flex:1, backgroundColor: colors.overlay, justifyContent:'flex-end' };
   const basFeuille = Math.max(40, insets.bottom + 16);
   // Deplie : feuille a la largeur d'un telephone, centree (plie : inchange).
   const largeurFeuille = ecranDeplie() ? { width: largeurMoitie(), alignSelf:'center' } : null;

@@ -14,6 +14,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../contexts/AuthContext';
 import {chargerRecord} from '../jeuxRecords';
+import {VOILE_CLAIR} from '../../contexts/ThemeContext';
 
 export const COULEURS_JEUX = {
   fond: '#FFFFFF',
@@ -28,7 +29,7 @@ export const COULEURS_JEUX = {
   danger: '#ff623d',
   succes: '#00B894',
   or: '#F2B705',
-  voile: 'rgba(48, 51, 79, 0.55)',
+  voile: VOILE_CLAIR,
   blanc: '#FFFFFF',
 };
 
