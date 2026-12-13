@@ -12,12 +12,21 @@
  * x5 au plus) ; un panier normal ou un raté remet la série à zéro. Parfait :
  * +2 s. Ballon « en feu » dès 3 parfaits d'affilée.
  *
+ * Variété (13/12/2026, repris d'AppUser « Colis express », PR #11778) : graine
+ * de partie (partie.graine) qui change, dès le niveau 4, la façon dont le
+ * panier bouge (va-et-vient doux, saccadé avec arrêts aux bords, ou en vagues
+ * irrégulières), son départ et sa distance (±0,2 m) ; dès le niveau 8 le
+ * cercle rétrécit (0,24 m à 0,18 m de rayon). Objectif, temps et points
+ * inchangés (plafond du serveur).
+ *
  * Aucun appel à React ici : tout est testable (utils/__tests__/jeuBasket.test.mjs).
  */
 
 export const G = 9.81;
 export const RAYON_BALLE = 0.105;
-export const RAYON_CERCLE = 0.24;
+export const RAYON_CERCLE = 0.24; // niveaux 1 à 7
+export const RAYON_MINI = 0.18; // cercle le plus étroit (niveaux élevés)
+export const FORMES_PANIER = ['sinus', 'saccade', 'vagues'];
 export const TUBE_CERCLE = 0.012;
 export const HAUTEUR_CERCLE = 3.05;
 export const RETRAIT_PLANCHE = 0.38; // face avant de la planche, derrière le centre du cercle
@@ -79,12 +88,22 @@ function hachage(n) {
  * Objectif de paniers en 30 s : 5, puis +1 tous les deux niveaux (12 au plus).
  * `aide` : part du tir ramenée vers le tir idéal (gestes approximatifs), de moins en moins.
  */
-export function reglagesNiveau(n) {
+export function reglagesNiveau(n, graine) {
   const niv = Math.max(1, Math.floor(Number(n) || 1));
   let distance;
   if (niv <= 3) distance = 3.5 + (niv - 1);
   else if (niv <= 6) distance = 4.5;
   else distance = Math.min(6.5, 5 + 0.25 * (niv - 7));
+
+  // Variante de la partie (graine) : forme du mouvement, départ et distance.
+  let forme = 'sinus';
+  let dephasage = 0;
+  if (graine != null && niv >= 4) {
+    const h = generateur((Number(graine) >>> 0) ^ Math.imul(niv, 0x9e3779b1));
+    forme = FORMES_PANIER[Math.floor(h() * FORMES_PANIER.length)];
+    dephasage = h();
+    distance = Math.min(6.5, Math.max(4.3, distance + (h() - 0.5) * 0.4));
+  }
 
   let amplitude = 0;
   let periode = 0;
@@ -114,13 +133,46 @@ export function reglagesNiveau(n) {
     objectif: Math.min(12, 5 + Math.floor((niv - 1) / 2)),
     duree: DUREE_NIVEAU,
     aide: Math.max(0.25, 0.6 - 0.04 * (niv - 1)),
+    rayon: niv < 8 ? RAYON_CERCLE : Math.max(RAYON_MINI, RAYON_CERCLE - 0.005 * (niv - 7)),
+    forme, // 'sinus' | 'saccade' | 'vagues'
+    dephasage, // 0 à 1
   };
+}
+
+/** Générateur reproductible (mulberry32) : h() dans [0, 1). */
+export function generateur(graine) {
+  let s = Number(graine) >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let x = s;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Graine neuve d'une partie. */
+export function graineNeuve() {
+  return Math.floor(Math.random() * 4294967295) >>> 0 || 1;
+}
+
+/**
+ * Décalage -1 à 1 du panier pour une phase 0 à 1 du va-et-vient :
+ * sinus (doux), saccade (arrêts aux bords, traversée rapide), vagues
+ * (deux élans inégaux par aller-retour).
+ */
+export function formePanier(forme, phase) {
+  const a = 2 * Math.PI * phase;
+  if (forme === 'saccade') return Math.max(-1, Math.min(1, 1.6 * Math.sin(a)));
+  if (forme === 'vagues') return (Math.sin(a) + 0.35 * Math.sin(2 * a)) / 1.25;
+  return Math.sin(a);
 }
 
 /** Position latérale du panier pour une phase de mouvement (0 à 1). */
 export function xPanier(reglages, phase) {
   if (!reglages.amplitude) return 0;
-  return reglages.amplitude * Math.sin(2 * Math.PI * phase);
+  const p = (Number(phase) || 0) + (Number(reglages.dephasage) || 0);
+  return reglages.amplitude * formePanier(reglages.forme, p - Math.floor(p));
 }
 
 /** Vitesse de lancer qui fait passer le centre du ballon au centre du cercle (sans vent). */
@@ -205,6 +257,7 @@ export function pasPhysique(balle, dt, ctx) {
   const r = ctx.reglages;
   const D = r.distance;
   const hx = ctx.hx || 0;
+  const rc = r.rayon || RAYON_CERCLE;
   const zb = D + RETRAIT_PLANCHE;
   const ventA = r.vent || 0;
   const total = Math.min(Math.max(0, dt), 0.05);
@@ -227,8 +280,8 @@ export function pasPhysique(balle, dt, ctx) {
     const dh = Math.hypot(dxr, dzr);
     const ux = dh > 1e-6 ? dxr / dh : 0;
     const uz = dh > 1e-6 ? dzr / dh : 1;
-    const px = hx + RAYON_CERCLE * ux;
-    const pz = D + RAYON_CERCLE * uz;
+    const px = hx + rc * ux;
+    const pz = D + rc * uz;
     let nx = balle.x - px;
     let ny = balle.y - HAUTEUR_CERCLE;
     let nz = balle.z - pz;
@@ -267,7 +320,7 @@ export function pasPhysique(balle, dt, ctx) {
 
     // Panier : le centre traverse le plan du cercle en descendant, dans le cercle.
     if (!balle.issue && avantY > HAUTEUR_CERCLE && balle.y <= HAUTEUR_CERCLE
-      && Math.hypot(balle.x - hx, balle.z - D) < RAYON_CERCLE) {
+      && Math.hypot(balle.x - hx, balle.z - D) < rc) {
       const parfait = !balle.cercle && !balle.planche;
       balle.issue = parfait ? 'parfait' : 'panier';
       balle.tIssue = balle.t;
@@ -314,10 +367,10 @@ export function pasPhysique(balle, dt, ctx) {
  * 'derriere' (derrière la planche), 'milieu' (entre la planche et l'avant du
  * cercle et du filet), 'devant'.
  */
-export function couche(balle, hx, distance) {
+export function couche(balle, hx, distance, rayon = RAYON_CERCLE) {
   if (balle.z > distance + RETRAIT_PLANCHE) return 'derriere';
-  if (balle.z > distance - RAYON_CERCLE && balle.y < HAUTEUR_CERCLE + 2 * RAYON_BALLE
-    && Math.abs(balle.x - hx) < RAYON_CERCLE + 0.3) return 'milieu';
+  if (balle.z > distance - rayon && balle.y < HAUTEUR_CERCLE + 2 * RAYON_BALLE
+    && Math.abs(balle.x - hx) < rayon + 0.3) return 'milieu';
   return 'devant';
 }
 
@@ -347,10 +400,11 @@ export function enFeu(serie) {
   return serie >= SERIE_FEU;
 }
 
-export function creerPartie(niveau = 1) {
+export function creerPartie(niveau = 1, graine = graineNeuve()) {
   return {
     niveau: Math.max(1, Math.floor(niveau) || 1), score: 0, paniersNiveau: 0, paniers: 0,
     parfaits: 0, tirs: 0, serie: 0, meilleureSerie: 0,
+    graine: Number(graine) >>> 0 || 1, // variante de la partie (mouvement du panier)
   };
 }
 
@@ -385,7 +439,7 @@ export function enregistrerTir(partie, issue) {
 }
 
 export function niveauReussi(partie) {
-  return partie.paniersNiveau >= reglagesNiveau(partie.niveau).objectif;
+  return partie.paniersNiveau >= reglagesNiveau(partie.niveau, partie.graine).objectif;
 }
 
 export function passerNiveau(partie) {
@@ -399,6 +453,7 @@ export function etatSauvegarde(partie, tempsRestant) {
   return {
     niveau: partie.niveau, score: partie.score, paniersNiveau: partie.paniersNiveau, paniers: partie.paniers,
     parfaits: partie.parfaits, tirs: partie.tirs, serie: partie.serie, meilleureSerie: partie.meilleureSerie,
+    graine: partie.graine,
     temps: Math.max(0, Math.round(Number(tempsRestant) || 0)),
   };
 }
@@ -410,7 +465,7 @@ function entier(v, min = 0) {
 
 /** Partie reprise depuis la sauvegarde : { partie, tempsRestant } (ms). */
 export function partieReprise(etat) {
-  const p = creerPartie(entier(etat?.niveau, 1));
+  const p = creerPartie(entier(etat?.niveau, 1), Number(etat?.graine) >>> 0 || undefined);
   p.score = entier(etat?.score);
   p.paniersNiveau = entier(etat?.paniersNiveau);
   p.paniers = entier(etat?.paniers);

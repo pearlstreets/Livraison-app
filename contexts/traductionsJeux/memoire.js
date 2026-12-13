@@ -24,6 +24,8 @@ export default {
     jeuxMemoireSablier: 'Sablier : +{n} s',
     jeuxMemoireAimant: 'Aimant : paire offerte !',
     jeuxMemoirePalier: 'Palier {n} points !',
+    jeuxMemoirePiege: "Colis piégé : -{n} s",
+    jeuxMemoireAnnoncePieges: "Niveau suivant : {n} colis piégé(s). Retenez où ils sont et n'y touchez plus.",
   },
   en: {
     jeuxMemoireRegleCourte: 'Turn over two cards to find the pairs.',
@@ -49,6 +51,8 @@ export default {
     jeuxMemoireSablier: 'Hourglass: +{n} s',
     jeuxMemoireAimant: 'Magnet: free pair!',
     jeuxMemoirePalier: '{n} points milestone!',
+    jeuxMemoirePiege: "Trapped parcel: -{n} s",
+    jeuxMemoireAnnoncePieges: "Next level: {n} trapped parcel(s). Remember where they are and don't touch them again.",
   },
   es: {
     jeuxMemoireRegleCourte: 'Dé la vuelta a dos cartas para encontrar las parejas.',
@@ -74,6 +78,8 @@ export default {
     jeuxMemoireSablier: 'Reloj de arena: +{n} s',
     jeuxMemoireAimant: 'Imán: ¡pareja regalada!',
     jeuxMemoirePalier: '¡Hito de {n} puntos!',
+    jeuxMemoirePiege: "Paquete trampa: -{n} s",
+    jeuxMemoireAnnoncePieges: "Siguiente nivel: {n} paquete(s) trampa. Recuerde dónde están y no los vuelva a tocar.",
   },
   zh: {
     jeuxMemoireRegleCourte: '翻开两张卡片，找出配对。',
@@ -99,6 +105,8 @@ export default {
     jeuxMemoireSablier: '沙漏：+{n} 秒',
     jeuxMemoireAimant: '磁铁：送您一对！',
     jeuxMemoirePalier: '达成{n}分！',
+    jeuxMemoirePiege: "陷阱包裹：-{n} 秒",
+    jeuxMemoireAnnoncePieges: "下一关：{n} 个陷阱包裹。记住它们的位置，别再碰它们。",
   },
   ar: {
     jeuxMemoireRegleCourte: 'اقلب بطاقتين للعثور على الأزواج.',
@@ -124,6 +132,8 @@ export default {
     jeuxMemoireSablier: 'الساعة الرملية: +{n} ث',
     jeuxMemoireAimant: 'المغناطيس: زوج مجاني!',
     jeuxMemoirePalier: 'إنجاز {n} نقطة!',
+    jeuxMemoirePiege: "طرد مفخخ: -{n} ث",
+    jeuxMemoireAnnoncePieges: "المستوى التالي: {n} طرد مفخخ. تذكر مكانها ولا تلمسها مجددًا.",
   },
   de: {
     jeuxMemoireRegleCourte: 'Decken Sie zwei Karten auf, um die Paare zu finden.',
@@ -149,6 +159,8 @@ export default {
     jeuxMemoireSablier: 'Sanduhr: +{n} s',
     jeuxMemoireAimant: 'Magnet: Paar geschenkt!',
     jeuxMemoirePalier: 'Meilenstein {n} Punkte!',
+    jeuxMemoirePiege: "Falle: -{n} s",
+    jeuxMemoireAnnoncePieges: "Nächstes Level: {n} Paketfalle(n). Merken Sie sich, wo sie liegen, und tippen Sie sie nicht mehr an.",
   },
   nl: {
     jeuxMemoireRegleCourte: 'Draai twee kaarten om en zoek de paren.',
@@ -174,6 +186,8 @@ export default {
     jeuxMemoireSablier: 'Zandloper: +{n} s',
     jeuxMemoireAimant: 'Magneet: gratis paar!',
     jeuxMemoirePalier: 'Mijlpaal {n} punten!',
+    jeuxMemoirePiege: "Valpakket: -{n} s",
+    jeuxMemoireAnnoncePieges: "Volgend level: {n} valpakket(ten). Onthoud waar ze liggen en raak ze niet meer aan.",
   },
   it: {
     jeuxMemoireRegleCourte: 'Giri due carte per trovare le coppie.',
@@ -199,6 +213,8 @@ export default {
     jeuxMemoireSablier: 'Clessidra: +{n} s',
     jeuxMemoireAimant: 'Calamita: coppia in regalo!',
     jeuxMemoirePalier: 'Traguardo {n} punti!',
+    jeuxMemoirePiege: "Pacco trappola: -{n} s",
+    jeuxMemoireAnnoncePieges: "Prossimo livello: {n} pacco/i trappola. Ricordate dove sono e non toccateli più.",
   },
   pt: {
     jeuxMemoireRegleCourte: 'Vire duas cartas para encontrar os pares.',
@@ -224,6 +240,8 @@ export default {
     jeuxMemoireSablier: 'Ampulheta: +{n} s',
     jeuxMemoireAimant: 'Íman: par oferecido!',
     jeuxMemoirePalier: 'Marco de {n} pontos!',
+    jeuxMemoirePiege: "Pacote armadilha: -{n} s",
+    jeuxMemoireAnnoncePieges: "Próximo nível: {n} pacote(s) armadilha. Lembre-se de onde estão e não volte a tocá-los.",
   },
   ja: {
     jeuxMemoireRegleCourte: 'カードを2枚めくってペアを見つけます。',
@@ -249,6 +267,8 @@ export default {
     jeuxMemoireSablier: '砂時計：+{n} 秒',
     jeuxMemoireAimant: '磁石：ペアをプレゼント！',
     jeuxMemoirePalier: '{n}ポイント達成！',
+    jeuxMemoirePiege: "トラップ荷物：-{n} 秒",
+    jeuxMemoireAnnoncePieges: "次のレベル：トラップ荷物 {n} 個。場所を覚えて、二度と触らないでください。",
   },
   th: {
     jeuxMemoireRegleCourte: 'เปิดไพ่สองใบเพื่อหาคู่',
@@ -274,6 +294,8 @@ export default {
     jeuxMemoireSablier: 'นาฬิกาทราย: +{n} วิ',
     jeuxMemoireAimant: 'แม่เหล็ก: ได้คู่ฟรี!',
     jeuxMemoirePalier: 'ถึง {n} คะแนนแล้ว!',
+    jeuxMemoirePiege: "พัสดุกับดัก: -{n} วิ",
+    jeuxMemoireAnnoncePieges: "ด่านถัดไป: พัสดุกับดัก {n} ชิ้น จำตำแหน่งไว้และอย่าแตะอีก",
   },
   sv: {
     jeuxMemoireRegleCourte: 'Vänd två kort för att hitta paren.',
@@ -299,6 +321,8 @@ export default {
     jeuxMemoireSablier: 'Timglas: +{n} s',
     jeuxMemoireAimant: 'Magnet: gratis par!',
     jeuxMemoirePalier: 'Milstolpe {n} poäng!',
+    jeuxMemoirePiege: "Fällpaket: -{n} s",
+    jeuxMemoireAnnoncePieges: "Nästa nivå: {n} fällpaket. Kom ihåg var de ligger och rör dem inte igen.",
   },
   ru: {
     jeuxMemoireRegleCourte: 'Переворачивайте по две карты, чтобы найти пары.',
@@ -324,5 +348,7 @@ export default {
     jeuxMemoireSablier: 'Песочные часы: +{n} с',
     jeuxMemoireAimant: 'Магнит: пара в подарок!',
     jeuxMemoirePalier: 'Рубеж {n} очков!',
+    jeuxMemoirePiege: "Посылка-ловушка: -{n} с",
+    jeuxMemoireAnnoncePieges: "Следующий уровень: посылок-ловушек: {n}. Запомните, где они, и больше их не трогайте.",
   },
 };

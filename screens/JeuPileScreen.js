@@ -15,6 +15,12 @@
  * (components/jeux/SonJeux.js), bandeau rang et TOP 1, reprise de la partie
  * avec choix Reprendre ou Recommencer (moins de 24 h), indice du geste.
  *
+ * Relief (13/12/2026) : colis en perspective ombrée (components/jeux/Relief.js),
+ * ombre portée de la pile sur le trottoir, poussière de carton à la découpe,
+ * onde et étoiles à la pose parfaite. Colis à élan (lent aux bords, rapide au
+ * centre) : leur trajet natif suit la même courbe que le moteur (xDeP), le
+ * colis tombe donc exactement où il est vu. Colis doré : une vie rendue.
+ *
  * App livreur : repris d'AppUser (src/screens/Jeux/PileScreen.js), même jeu.
  * En plus : pause automatique à l'annonce d'une course et vraie fiche de la
  * course dans le jeu (hooks/usePauseJeu.js, components/AlerteCourseJeu.js).
@@ -31,9 +37,11 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
-import {DecorPile, ColisCadeau, Etincelles, H_COLIS} from '../components/jeux/DecorPile';
+import {DecorPile, ColisCadeau, Etincelles, H_COLIS, PROFONDEUR, papier, PAPIER_DORE} from '../components/jeux/DecorPile';
+import {OmbreSol, Gerbe, Onde} from '../components/jeux/Relief';
 import HudJeu, {CompteurObjets} from '../components/jeux/HudJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import BandeauClassement from '../components/jeux/BandeauClassement';
@@ -44,7 +52,7 @@ import useRecompenses from '../utils/jeux/useRecompenses';
 import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {formaterNombre} from '../components/jeux/BandeauClassement';
 import {
-  LARGEUR, VIES_PAR_NIVEAU, reglagesNiveau, demiPeriodeMs, avancerP, normaliserP, xDeP, xMinColis, courseColis, cleSauvegarde,
+  LARGEUR, VIES_PAR_NIVEAU, reglagesNiveau, demiPeriodeMs, avancerP, normaliserP, xDeP, cleSauvegarde,
   chargerPartie, enregistrerPartie, partieNeuve, poser, niveauSuivant, recommencerNiveau, nouvellePartie,
 } from '../utils/jeux/pile';
 
@@ -62,6 +70,7 @@ const SOL = 14; // trottoir sous la base de la pile
 const ECART = 26; // espace entre le colis qui glisse et le dessus de la pile
 const ZONE_HAUTE = 64; // place gardée au-dessus du colis qui glisse (consigne, retour)
 const VIOLET = '#8E44AD';
+const ECHANTILLONS_TRAJET = 16; // points par aller de la courbe du colis à élan
 
 export default function JeuPileScreen({navigation}) {
   const insets = useSafeAreaInsets();
@@ -76,6 +85,7 @@ export default function JeuPileScreen({navigation}) {
   const [retour, setRetour] = useState(null); // { ok, texte, n }
   const [chute, setChute] = useState(null); // morceaux qui tombent { morceaux, bas, idx, n }
   const [etincelles, setEtincelles] = useState(null); // pose parfaite { x, bas, n }
+  const [poussiere, setPoussiere] = useState(null); // découpe { x, y, couleurs, n }
   const [classementOuvert, setClassementOuvert] = useState(false);
   const minuteurRetour = useRef(null);
 
@@ -234,7 +244,7 @@ export default function JeuPileScreen({navigation}) {
 
   // Colis posé à la phase p (celle affichée à l'écran au moment du toucher).
   const poserA = useCallback((e, p) => {
-    const x = xDeP(p, e.colis.l);
+    const x = xDeP(p, e.colis.l, e.colis.f);
     const avant = Math.min(e.hauteur, visiblesRef.current);
     const res = poser(e, x);
     const n = res.etat;
@@ -247,7 +257,19 @@ export default function JeuPileScreen({navigation}) {
     else if (res.etat.phase === 'perdu') bruit('perdu');
     if (res.tombe.length) {
       const bas = SOL + avant * H_COLIS;
-      setChute({morceaux: res.tombe, bas, idx: e.hauteur, n: Date.now()});
+      setChute({morceaux: res.tombe, bas, idx: e.hauteur + (e.palette || 0), dore: e.colis.d === true, n: Date.now()});
+      // Poussière de carton au bord coupé.
+      const ech = pisteRef.current.l / LARGEUR;
+      const morceau = res.tombe[0];
+      const bloc = res.issue === 'rate' ? null : res.etat.pile[res.etat.pile.length - 1];
+      const bordCoupe = !bloc ? morceau.x + morceau.l / 2 : morceau.x < bloc.x ? morceau.x + morceau.l : morceau.x;
+      const pp = e.colis.d ? PAPIER_DORE : papier(e.hauteur + (e.palette || 0));
+      setPoussiere({
+        x: bordCoupe * ech,
+        y: pisteRef.current.h - bas - H_COLIS / 2,
+        couleurs: [pp.fond, pp.clair, '#E6DFD3'],
+        n: Date.now(),
+      });
       chuteAnim.setValue(0);
       Animated.timing(chuteAnim, {toValue: 1, duration: 650, easing: Easing.in(Easing.quad), useNativeDriver: true}).start();
     }
@@ -258,6 +280,17 @@ export default function JeuPileScreen({navigation}) {
     if (res.issue === 'parfait' && res.etat.pile.length) {
       const b = res.etat.pile[res.etat.pile.length - 1];
       setEtincelles({x: (b.x + b.l / 2) * (pisteRef.current.l / LARGEUR), bas: SOL + Math.min(n.hauteur, visiblesRef.current) * H_COLIS - H_COLIS, n: Date.now()});
+    }
+    if (res.vie) {
+      bruit('vie');
+      const b = n.pile[n.pile.length - 1];
+      popupsRef.current?.ajouter({
+        x: (b.x + b.l / 2) * (pisteRef.current.l / LARGEUR),
+        y: pisteRef.current.h - (SOL + Math.min(n.hauteur, visiblesRef.current) * H_COLIS) - 40,
+        texte: t('jeuPile.vieGagnee'),
+        couleur: C.danger,
+        icone: 'heart',
+      });
     }
     if (res.issue === 'rate') {
       serieRef.current = 0;
@@ -368,8 +401,7 @@ export default function JeuPileScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // « Voir la course » depuis la fiche de la course : la partie reste en pause.
@@ -417,10 +449,10 @@ export default function JeuPileScreen({navigation}) {
   const basDessus = SOL + niveauDessus * H_COLIS;
   const basColis = basDessus + H_COLIS + ECART;
   const lColis = etat.colis ? etat.colis.l : 0;
-  const translateX = progression.interpolate({
-    inputRange: [0, 1, 2],
-    outputRange: [xMinColis(lColis) * echelle, (xMinColis(lColis) + courseColis(lColis)) * echelle, xMinColis(lColis) * echelle],
-  });
+  const translateX = trajetNatif(progression, lColis, etat.colis?.f, echelle);
+  const palette = etat.palette || 0;
+  // Ombre portée de la pile tant que sa base touche le trottoir.
+  const baseAuSol = etat.pile.length && basDessus - (etat.pile.length - 1) * H_COLIS <= SOL + 0.5 ? etat.pile[0] : null;
   const descenteChute = (chute?.bas || 0) + H_COLIS;
 
   return (
@@ -451,6 +483,14 @@ export default function JeuPileScreen({navigation}) {
         {piste.l > 0 && (
           <>
             <Animated.View style={[StyleSheet.absoluteFill, {transform: [{translateY: decalage}, {translateY: secousse}]}]} pointerEvents="none">
+              {baseAuSol && (
+                <OmbreSol
+                  largeur={baseAuSol.l * echelle + PROFONDEUR + 26}
+                  hauteur={16}
+                  opacite={0.38}
+                  style={{position: 'absolute', left: baseAuSol.x * echelle - 8, bottom: SOL - 7}}
+                />
+              )}
               {etat.pile.map((b, i) => {
                 const bas = basDessus - (etat.pile.length - 1 - i) * H_COLIS;
                 if (bas < -H_COLIS) return null;
@@ -458,11 +498,12 @@ export default function JeuPileScreen({navigation}) {
                 return (
                   <ColisCadeau
                     key={idx}
-                    idx={idx}
+                    idx={idx + palette}
                     x={b.x * echelle}
                     l={b.l * echelle}
                     bas={bas}
                     noeud={i === etat.pile.length - 1}
+                    dore={b.d === true}
                   />
                 );
               })}
@@ -476,7 +517,7 @@ export default function JeuPileScreen({navigation}) {
                   style={{
                     position: 'absolute',
                     left: m.x * echelle,
-                    width: Math.max(2, m.l * echelle),
+                    width: Math.max(2, m.l * echelle) + PROFONDEUR,
                     bottom: chute.bas,
                     height: H_COLIS,
                     opacity: chuteAnim.interpolate({inputRange: [0, 0.7, 1], outputRange: [1, 0.85, 0]}),
@@ -486,15 +527,21 @@ export default function JeuPileScreen({navigation}) {
                       {rotate: chuteAnim.interpolate({inputRange: [0, 1], outputRange: ['0deg', m.x + m.l / 2 < LARGEUR / 2 ? '-32deg' : '32deg']})},
                     ],
                   }}>
-                  <ColisCadeau idx={chute.idx} x={0} l={m.l * echelle} bas={0} />
+                  <ColisCadeau idx={chute.idx} x={0} l={m.l * echelle} bas={0} dore={chute.dore} />
                 </Animated.View>
               ))}
 
             {etincelles && <Etincelles key={etincelles.n} n={etincelles.n} x={etincelles.x} bas={etincelles.bas} />}
+            {etincelles && (
+              <Onde key={`o${etincelles.n}`} n={etincelles.n} x={etincelles.x} y={piste.h - etincelles.bas - H_COLIS / 2} couleur={C.or} taille={140} aplati={0.35} />
+            )}
+            {poussiere && (
+              <Gerbe key={poussiere.n} n={poussiere.n} x={poussiere.x} y={poussiere.y} couleurs={poussiere.couleurs} nombre={10} portee={42} taille={6} duree={620} />
+            )}
 
             {etat.colis && enJeu && (
               <Animated.View pointerEvents="none" style={[styles.mobile, {bottom: basColis, transform: [{translateX}]}]}>
-                <ColisCadeau idx={etat.hauteur} x={0} l={lColis * echelle} bas={0} noeud corde />
+                <ColisCadeau idx={etat.hauteur + palette} x={0} l={lColis * echelle} bas={0} noeud corde dore={etat.colis.d === true} />
               </Animated.View>
             )}
 
@@ -524,6 +571,7 @@ export default function JeuPileScreen({navigation}) {
                 <Text style={styles.titre}>{t('jeuPile.titre')}</Text>
                 <Text style={styles.texte}>{t('jeuPile.regleCourte')}</Text>
                 <Text style={styles.texteDiscret}>{t('jeuPile.resume')}</Text>
+                <Text style={styles.texteDiscret}>{t('jeuPile.regleVariantes')}</Text>
                 <Records etat={etat} t={t} />
                 <Bouton texte={t('jeux.jouer')} onPress={demarrer} />
                 <Bouton secondaire texte={t('jeux.quitter')} onPress={quitter} />
@@ -597,6 +645,23 @@ export default function JeuPileScreen({navigation}) {
       )}
     </View>
   );
+}
+
+/**
+ * Translation native du colis qui glisse, phase 0 à 2 de l'aller-retour :
+ * droite pour un colis normal, courbe échantillonnée (même loi que xDeP du
+ * moteur) pour un colis à élan.
+ */
+function trajetNatif(progression, l, forme, echelle) {
+  const entree = [];
+  const sortie = [];
+  const pas = forme === 'elan' ? ECHANTILLONS_TRAJET : 1;
+  for (let i = 0; i <= 2 * pas; i += 1) {
+    const p = i / pas;
+    entree.push(p);
+    sortie.push(xDeP(p, l, forme) * echelle);
+  }
+  return progression.interpolate({inputRange: entree, outputRange: sortie});
 }
 
 function Records({etat, t}) {

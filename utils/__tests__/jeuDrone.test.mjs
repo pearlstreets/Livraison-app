@@ -24,8 +24,9 @@ export async function resolve(specifier, context, next) {
 
 const {
   HAUTEUR, SOL, DRONE_DX, DRONE_DY, LARGEUR_OBSTACLE, MARGE, POINTS_COLIS, POINTS_CLIENT, IMPULSION,
-  DUREE_AIMANT, DUREE_DOUBLE, BONUS_RANG_MIN, BONUS_ECART, BONUS, PALIER, MOTIFS,
-  reglages, ecartAtteignable, bornesCentre, creerMonde, avancer, impulsion, nouvelObstacle, centreObstacle, bonusActifs, multiplicateur,
+  DUREE_AIMANT, DUREE_DOUBLE, BONUS_RANG_MIN, BONUS_ECART, BONUS, PALIER, MOTIFS, GRAVITE,
+  MOTIFS_ANNONCES, COULOIR_PAS, COULOIR_MARGE, TEMPS_PORTE_MIN, TEMPS_PORTE_MAX, DUREE_PORTE,
+  reglages, ouverturePorte, nettoyerMonde, ecartAtteignable, bornesCentre, creerMonde, avancer, impulsion, nouvelObstacle, centreObstacle, bonusActifs, multiplicateur,
 } = await import('../jeux/drone.js');
 
 const GRAINES = [1, 7, 42, 999, 31337, 123456];
@@ -47,8 +48,14 @@ test('difficulté croissante et bornée, plus dure dès le début', () => {
     avant = r;
   }
   assert.ok(reglages(130).probaMouvement < reglages(230).probaMouvement, 'plafond relevé après le niveau 12');
+  // Après 240 passages : obstacles mobiles plus fréquents et plus vifs,
+  // rafales plus fortes, vitesse et passages inchangés (déjà au plus dur).
+  assert.ok(reglages(600).probaMouvement > reglages(240).probaMouvement);
+  assert.ok(reglages(600).omega > reglages(240).omega);
+  assert.ok(reglages(600).vent > reglages(240).vent);
+  assert.equal(reglages(600).vitesse, reglages(240).vitesse);
   const fin = reglages(10000);
-  assert.deepEqual(fin, reglages(240));
+  assert.ok(fin.probaMouvement <= 0.64 + 1e-9 && fin.vent <= GRAVITE * 0.14 + 1e-9, 'mobiles et vent bornés');
   assert.ok(fin.vitesse <= 590 && fin.ecart >= 175 && fin.espacement >= 380, 'plafonds');
   assert.ok(fin.ecart >= 4 * DRONE_DY, 'passage toujours plus de 4 fois la hauteur du drone');
 });
@@ -60,9 +67,11 @@ function durete(niveau) {
   return r.vitesse / 370 + 225 / r.ecart + 460 / r.espacement + r.probaMouvement + r.amplitude / 46;
 }
 
-test('chaque niveau plus dur que le précédent, niveau 9 déjà proche du plus dur', () => {
-  for (let n = 1; n < 25; n += 1) assert.ok(durete(n + 1) > durete(n), `niveau ${n + 1}`);
-  assert.equal(durete(26), durete(25));
+test('chaque niveau plus dur que le précédent, niveau 9 déjà proche du plus dur, jamais de plateau', () => {
+  for (let n = 1; n < 120; n += 1) assert.ok(durete(n + 1) > durete(n), `niveau ${n + 1}`);
+  // Au-delà du niveau 25 : la montée continue, de plus en plus lente, bornée.
+  assert.ok(durete(60) - durete(25) > 0.02);
+  assert.ok(durete(10000) - durete(25) < 0.1);
   // Niveau 9 (80 passages) : ancien réglage 418 de vitesse et 250 de passage.
   const r9 = reglages(80);
   assert.ok(r9.vitesse >= 550 && r9.ecart <= 185);
@@ -108,7 +117,7 @@ function suite(g, passes, nb) {
   for (let i = 0; i < nb; i += 1) {
     const r = reglages(m.passes + m.obstacles.length);
     const prec = m.obstacles[m.obstacles.length - 1];
-    const avant = { centre: m.dernierCentre, amp: m.dernierAmp };
+    const avant = { centre: m.dernierCentre, amp: m.dernierAmp, vent: m.dernierVent || 0 };
     const o = nouvelObstacle(m);
     // Distance réelle au précédent (les motifs serre et large la changent).
     const espace = prec ? o.x - prec.x : r.espacement;
@@ -133,22 +142,42 @@ test('motifs : vague et large mobiles, serre rapproché, escalier et serre fixes
   Object.keys(MOTIFS).forEach((k) => assert.ok(vus[k] > 20, `${k} : ${vus[k]}`));
 });
 
-test('montée et descente entre deux passages toujours atteignables (ecartAtteignable)', () => {
+test('montée et descente entre deux passages toujours atteignables (ecartAtteignable), couloir et vent compris', () => {
+  let couloirs = 0;
+  let rafales = 0;
   GRAINES.forEach((g) => {
     [0, 10, 20, 30, 50, 80, 120, 180, 240, 5000].forEach((passes) => {
       suite(g, passes, 150).forEach(({ o, r, avant, espace }, i) => {
         if (i === 0) return;
-        assert.ok(espace >= 0.85 * r.espacement - 0.01);
-        const { montee, descente } = ecartAtteignable(espace, r.vitesse, r.ecart);
-        const reserve = o.amp + avant.amp;
         // Départ : hauteur précédente ramenée dans les bornes du nouveau passage.
-        const b = bornesCentre(r.ecart, o.amp);
-        const d = o.centre - Math.max(b.min, Math.min(b.max, avant.centre));
-        if (d < 0) assert.ok(-d <= Math.max(20, montee - reserve) + 0.5, `montée ${g} ${passes}`);
-        else assert.ok(d <= Math.max(20, descente - reserve) + 0.5, `descente ${g} ${passes}`);
+        const b = bornesCentre(o.ecart, o.amp);
+        const depart = Math.max(b.min, Math.min(b.max, avant.centre));
+        // Tronçon de couloir collé au précédent : petit glissement seulement.
+        if (o.couloir && espace === LARGEUR_OBSTACLE) {
+          couloirs += 1;
+          assert.equal(o.amp, 0);
+          assert.equal(o.bascule, 0);
+          assert.ok(Math.abs(o.centre - depart) <= COULOIR_PAS + 0.01, `couloir ${g} ${passes}`);
+          return;
+        }
+        assert.ok(espace >= 0.85 * r.espacement - 0.01);
+        // Vent le plus gênant entre ce passage et le précédent.
+        const ventBas = Math.max(0, o.vent, avant.vent);
+        const ventHaut = Math.max(0, -o.vent, -avant.vent);
+        if (o.vent) rafales += 1;
+        const { montee, descente } = ecartAtteignable(espace, r.vitesse, r.ecart, ventBas, ventHaut);
+        const reserve = o.amp + avant.amp;
+        // Hauteur finale et hauteur affichée avant le changement : atteignables.
+        [o.centre + (o.bascule || 0), o.centre].forEach((c) => {
+          const d = c - depart;
+          if (d < 0) assert.ok(-d <= Math.max(20, montee - reserve) + 0.5, `montée ${g} ${passes}`);
+          else assert.ok(d <= Math.max(20, descente - reserve) + 0.5, `descente ${g} ${passes}`);
+        });
       });
     });
   });
+  assert.ok(couloirs > 200, `${couloirs} couloirs`);
+  assert.ok(rafales > 200, `${rafales} rafales`);
 });
 
 // Joueur simulé à cadence humaine (au plus un toucher toutes les 0,25 s), sans bonus.
@@ -157,7 +186,7 @@ function joueurSimule(graine, passes0, nb) {
   m.passes = passes0;
   impulsion(m);
   let dernierToucher = m.t;
-  let mobiles = 0;
+  const vus = { mobiles: 0, portes: 0, couloirs: 0, rafales: 0 };
   const deja = new Set();
   for (let i = 0; i < 60 * 900 && m.passes < passes0 + nb; i += 1) {
     const d = m.drone;
@@ -169,8 +198,13 @@ function joueurSimule(graine, passes0, nb) {
     if (o) {
       if (!deja.has(o.id)) {
         deja.add(o.id);
-        if (o.amp) mobiles += 1;
+        if (o.amp) vus.mobiles += 1;
+        if (o.porte) vus.portes += 1;
+        if (o.couloir) vus.couloirs += 1;
+        if (o.vent) vus.rafales += 1;
       }
+      // Entrée du drone dans un passage à portes : volets grands ouverts.
+      if (o.porte && o.x <= d.x + DRONE_DX) assert.equal(ouverturePorte(o, m.t), 1);
       const suivant = m.obstacles[m.obstacles.indexOf(o) + 1];
       if (suivant && o.x <= d.x + DRONE_DX) {
         const marge = Math.max(0, o.ecart / 2 - DRONE_DY - 60);
@@ -182,21 +216,28 @@ function joueurSimule(graine, passes0, nb) {
       dernierToucher = m.t;
     }
     const ev = avancer(m, 1 / 60);
-    if (ev.some((e) => e.type === 'crash' || e.type === 'bouclierPerdu')) return { ok: false, passes: m.passes, mobiles };
+    if (ev.some((e) => e.type === 'crash' || e.type === 'bouclierPerdu')) return { ok: false, passes: m.passes, ...vus };
   }
-  return { ok: m.passes >= passes0 + nb, passes: m.passes, mobiles };
+  return { ok: m.passes >= passes0 + nb, passes: m.passes, ...vus };
 }
 
-test('toujours faisable : un joueur simulé à cadence humaine passe à tous les niveaux', () => {
+test('toujours faisable : un joueur simulé à cadence humaine passe à tous les niveaux, portes, couloirs et rafales compris', () => {
   let mobiles = 0;
+  let portes = 0;
+  let couloirs = 0;
+  let rafales = 0;
   [1, 7, 42, 999, 31337, 123456, 2026, 15841].forEach((g) => {
     [0, 10, 20, 30, 40, 60, 80, 120, 180, 240, 3000].forEach((passes) => {
       const r = joueurSimule(g, passes, 80);
       assert.ok(r.ok, `graine ${g}, niveau ${passes} : chute au passage ${r.passes}`);
       mobiles += r.mobiles;
+      portes += r.portes;
+      couloirs += r.couloirs;
+      rafales += r.rafales;
     });
   });
   assert.ok(mobiles > 500, `${mobiles} obstacles mobiles`);
+  assert.ok(portes > 200 && couloirs > 200 && rafales > 200, `${portes} portes, ${couloirs} couloirs, ${rafales} rafales`);
 });
 
 test('passages toujours dans l’écran et sous les bornes, à tous les niveaux', () => {
@@ -335,6 +376,85 @@ test('ancienne sauvegarde sans motif : un motif est tiré, la partie continue', 
   const o = nouvelObstacle(copie);
   assert.ok(Object.prototype.hasOwnProperty.call(MOTIFS, copie.motif));
   assert.ok(Number.isFinite(o.centre) && Number.isFinite(o.phi));
+});
+
+test('vent : rafale annoncée, pousse le drone, écarts réduits en proportion, puis retombe', () => {
+  const sans = ecartAtteignable(400, 500, 200);
+  const bas = ecartAtteignable(400, 500, 200, 400, 0);
+  const haut = ecartAtteignable(400, 500, 200, 0, 400);
+  assert.ok(bas.montee < sans.montee && bas.descente === sans.descente);
+  assert.ok(haut.descente < sans.descente && haut.montee === sans.montee);
+  // Rafale vers le bas sur le prochain passage : le drone tombe plus vite.
+  const m = creerMonde(800, 5);
+  impulsion(m);
+  const t = creerMonde(800, 5);
+  impulsion(t);
+  m.obstacles.forEach((o) => { o.vent = 400; });
+  const ev = [];
+  for (let i = 0; i < 30; i += 1) ev.push(...avancer(m, 1 / 60));
+  for (let i = 0; i < 30; i += 1) avancer(t, 1 / 60);
+  assert.ok(m.drone.y > t.drone.y + 5);
+  assert.equal(ev.filter((e) => e.type === 'vent' && e.sens === 1).length, 1);
+  m.obstacles.forEach((o) => { o.vent = 0; });
+  const fin = [];
+  for (let i = 0; i < 60; i += 1) fin.push(...avancer(m, 1 / 60));
+  assert.equal(fin.filter((e) => e.type === 'ventFin').length, 1);
+  assert.equal(m.ventCible, 0);
+});
+
+test('motifs annoncés une seule fois, couloir collé et sans extras, portes fermées puis ouvertes', () => {
+  let annonces = 0;
+  GRAINES.forEach((g) => {
+    let prec = null;
+    suite(g, 60, 400).forEach(({ o, motif, espace }) => {
+      if (o.annonce) {
+        annonces += 1;
+        assert.ok(MOTIFS_ANNONCES.includes(o.annonce));
+      }
+      if (motif === 'couloir') {
+        assert.ok(!(o.client || o.colis || o.bonus));
+        if (prec && prec.couloir && espace === LARGEUR_OBSTACLE) {
+          assert.equal(o.teinte, prec.teinte);
+          assert.equal(o.haut, prec.haut);
+        }
+      }
+      if (o.porte) {
+        assert.equal(o.amp, 0);
+        assert.equal(o.bascule, 0);
+        assert.equal(ouverturePorte(o, 0), 0);
+        assert.ok(o.dPorte > 0);
+        assert.ok(TEMPS_PORTE_MIN - DUREE_PORTE >= 0.3);
+        assert.ok(TEMPS_PORTE_MAX > TEMPS_PORTE_MIN && reglages(0).vitesse > 0);
+      }
+      if (motif === 'colis') assert.ok(o.colis);
+      prec = o;
+    });
+  });
+  assert.ok(annonces > 50, `${annonces} annonces`);
+  const o = { porte: true, porteT: 2 };
+  assert.equal(ouverturePorte(o, 2), 0);
+  assert.equal(ouverturePorte(o, 2 + DUREE_PORTE), 1);
+  assert.equal(ouverturePorte({}, 0), 1);
+  // Annonce émise une seule fois quand le passage devient le prochain.
+  const m = creerMonde(800, 9);
+  impulsion(m);
+  m.obstacles[0].annonce = 'couloir';
+  const ev = [];
+  for (let i = 0; i < 5; i += 1) ev.push(...avancer(m, 1 / 60));
+  assert.equal(ev.filter((e) => e.type === 'motif' && e.motif === 'couloir').length, 1);
+  assert.ok(COULOIR_MARGE > 0);
+});
+
+test('ancienne sauvegarde sans champs de vent ni portes : la partie continue', () => {
+  const m = creerMonde(800, 21);
+  impulsion(m);
+  ['vent', 'ventCible', 'dernierVent', 'ventSens'].forEach((k) => delete m[k]);
+  m.obstacles.forEach((o) => { delete o.vent; delete o.porte; delete o.couloir; });
+  const propre = nettoyerMonde(JSON.parse(JSON.stringify(m)));
+  assert.equal(propre.vent, 0);
+  assert.equal(propre.ventSens, 0);
+  for (let i = 0; i < 60; i += 1) avancer(propre, 1 / 60);
+  assert.ok(Number.isFinite(propre.drone.y));
 });
 
 test('ancienne sauvegarde sans champs de bonus : la partie continue', () => {

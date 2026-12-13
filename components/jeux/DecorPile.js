@@ -4,43 +4,26 @@
  * - DecorPile : rue commerçante par beau temps (ciel dégradé, soleil, nuages, guirlande de
  *   fanions, ligne d'immeubles, boutiques aux auvents rayés, trottoir avec bordure) et le logo
  *   Pearl Streets petit et discret dans un coin. Sans toucher (pointerEvents none).
- * - ColisCadeau : paquet cadeau (papier de couleur, couvercle, ruban, motif), avec un nœud
- *   quand il est au sommet de la pile ou suspendu au crochet.
+ * - ColisCadeau : paquet cadeau en relief (Relief.js : face avant, dessus et côté ombrés,
+ *   ruban, motif), avec un nœud quand il est au sommet de la pile ou suspendu au crochet ;
+ *   papier doré pour le colis doré. Le dessus et le côté dépassent de PROFONDEUR px en haut
+ *   à droite de la face avant (perspective cavalière, lumière en haut à gauche).
  * - Etincelles : gerbe d'étoiles pour une pose parfaite.
  *
  * App livreur : pas de module de dégradé natif (et une mise à jour OTA ne peut
  * pas en ajouter), les dégradés d'AppUser (react-native-linear-gradient) sont
- * dessinés en fines bandes de couleur (Degrade ci-dessous), même rendu.
+ * dessinés en fines bandes de couleur (Degrade de Relief.js), même rendu.
  */
 import React, {memo, useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {LogoDiscret} from './FondJeu';
+import {Boite3D, hauteurDessus, Degrade} from './Relief';
 
 export const H_COLIS = 30;
-
-/** Couleur '#RRGGBB' vers [r, g, b]. */
-function rvb(hex) {
-  const h = String(hex).replace('#', '');
-  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0);
-}
-
-/** Dégradé vertical (haut vers bas) en bandes, à la place d'un dégradé natif. */
-const Degrade = memo(function Degrade({colors, style, bandes = 24}) {
-  const c = colors.map(rvb);
-  const n = Math.max(2, bandes);
-  return (
-    <View pointerEvents="none" style={[style, {overflow: 'hidden'}]}>
-      {Array.from({length: n}).map((_, i) => {
-        const t = (i / (n - 1)) * (c.length - 1);
-        const k = Math.min(c.length - 2, Math.floor(t));
-        const f = t - k;
-        const [r, g, b] = [0, 1, 2].map(j => Math.round(c[k][j] + (c[k + 1][j] - c[k][j]) * f));
-        return <View key={i} style={{flex: 1, backgroundColor: `rgb(${r}, ${g}, ${b})`}} />;
-      })}
-    </View>
-  );
-});
+export const PROFONDEUR = 10; // retrait du dessus et du côté (px)
+const PY = hauteurDessus(PROFONDEUR);
+export const PAPIER_DORE = {fond: '#F2B705', clair: '#FFE38A', ombre: '#B98500', ruban: '#FFFFFF'};
 
 /** Papiers cadeaux : couleur, reflet du couvercle, ombre du bas, ruban. */
 export const PAPIERS = [
@@ -57,37 +40,25 @@ export function papier(idx) {
   return PAPIERS[(((Math.floor(idx) || 0) % n) + n) % n];
 }
 
-/** Paquet cadeau : x (bord gauche), l (largeur), bas (px depuis le bas), idx (couleur stable). */
-export const ColisCadeau = memo(function ColisCadeau({idx = 0, x, l, bas, noeud = false, corde = false}) {
-  const p = papier(idx);
+/** Paquet cadeau : x (bord gauche de la face avant), l (largeur), bas (px depuis le bas), idx (couleur stable). */
+export const ColisCadeau = memo(function ColisCadeau({idx = 0, x, l, bas, noeud = false, corde = false, dore = false}) {
+  const p = dore ? PAPIER_DORE : papier(idx);
   const largeur = Math.max(2, l);
-  const motif = Math.abs(Math.floor(idx) || 0) % 3; // 0 uni, 1 pois, 2 rayures
+  const motif = dore ? 0 : Math.abs(Math.floor(idx) || 0) % 3; // 0 uni, 1 pois, 2 rayures
   return (
-    <View style={[st.colis, {left: x, bottom: bas, width: largeur}]}>
-      {corde && <View style={[st.corde, {left: largeur / 2 - 1}]} />}
-      <View style={[st.boite, {backgroundColor: p.fond, borderBottomColor: p.ombre}]}>
-        {largeur > 40 && motif === 1 && (
-          <>
-            <View style={[st.pois, {left: '12%', top: 14}]} />
-            <View style={[st.pois, {left: '24%', top: 20, width: 4, height: 4}]} />
-            <View style={[st.pois, {right: '12%', top: 15}]} />
-            <View style={[st.pois, {right: '26%', top: 21, width: 4, height: 4}]} />
-          </>
-        )}
-        {largeur > 40 && motif === 2 && (
-          <>
-            <View style={[st.rayure, {left: '22%'}]} />
-            <View style={[st.rayure, {right: '22%'}]} />
-          </>
-        )}
-        <View style={[st.couvercle, {backgroundColor: p.clair, borderBottomColor: p.ombre}]} />
-        {largeur > 14 && <View style={[st.ruban, {backgroundColor: p.ruban}]} />}
-      </View>
+    <View style={[st.colis, {left: x, bottom: bas, width: largeur + PROFONDEUR}]}>
+      {corde && <View style={[st.corde, {left: largeur / 2 + PROFONDEUR / 2 - 1}]} />}
+      <Boite3D l={largeur} h={H_COLIS} p={PROFONDEUR} papier={p} motif={motif} dore={dore} />
       {noeud && largeur > 26 && (
-        <View style={[st.noeud, {left: largeur / 2}]}>
+        <View style={[st.noeud, {left: largeur / 2 + PROFONDEUR / 2}]}>
           <View style={[st.boucle, {left: -15, borderColor: p.ruban, transform: [{rotate: '-24deg'}]}]} />
           <View style={[st.boucle, {left: 1, borderColor: p.ruban, transform: [{rotate: '24deg'}]}]} />
           <View style={[st.cran, {backgroundColor: p.ruban, borderColor: p.ombre}]} />
+        </View>
+      )}
+      {dore && largeur > 30 && (
+        <View style={[st.etoileDore, {left: largeur / 2 - 7}]}>
+          <Ionicons name="heart" size={14} color="#FFFFFF" />
         </View>
       )}
     </View>
@@ -211,6 +182,12 @@ export const DecorPile = memo(function DecorPile({sol = 14}) {
         ))}
       </View>
 
+      {/* Brume légère : les immeubles reculent derrière les boutiques */}
+      <Degrade
+        colors={['rgba(255,255,255,0)', 'rgba(255,248,236,0.55)']}
+        style={[st.brume, {bottom: sol}]}
+      />
+
       {/* Boutiques */}
       <View style={[st.rangeeBoutiques, {bottom: sol}]}>
         {BOUTIQUES.map((b, i) => (
@@ -218,7 +195,8 @@ export const DecorPile = memo(function DecorPile({sol = 14}) {
         ))}
       </View>
 
-      {/* Trottoir */}
+      {/* Ombre des auvents au pied des boutiques, puis trottoir */}
+      <Degrade colors={['rgba(48,51,79,0)', 'rgba(48,51,79,0.16)']} style={[st.ombreRue, {bottom: sol}]} />
       <Degrade colors={['#E6DFD3', '#C9C0B1']} bandes={6} style={[st.trottoir, {height: sol}]} />
 
       {/* Logo Pearl Streets : petit et discret, dans un coin */}
@@ -228,14 +206,10 @@ export const DecorPile = memo(function DecorPile({sol = 14}) {
 });
 
 const st = StyleSheet.create({
-  colis: {position: 'absolute', height: H_COLIS},
-  boite: {flex: 1, borderRadius: 4, borderBottomWidth: 3, overflow: 'hidden', alignItems: 'center'},
-  couvercle: {position: 'absolute', top: 0, left: 0, right: 0, height: 9, borderBottomWidth: 1},
-  ruban: {position: 'absolute', top: 0, bottom: 0, width: 9, opacity: 0.95},
-  pois: {position: 'absolute', width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)'},
-  rayure: {position: 'absolute', top: 10, bottom: 0, width: 3, backgroundColor: 'rgba(255,255,255,0.28)'},
-  corde: {position: 'absolute', bottom: H_COLIS + 2, width: 2, height: 700, backgroundColor: 'rgba(91, 96, 128, 0.55)'},
-  noeud: {position: 'absolute', bottom: H_COLIS - 4, width: 0, height: 0},
+  colis: {position: 'absolute', height: H_COLIS + PY},
+  corde: {position: 'absolute', bottom: H_COLIS + PY, width: 2, height: 700, backgroundColor: 'rgba(91, 96, 128, 0.55)'},
+  noeud: {position: 'absolute', bottom: H_COLIS + PY / 2 - 4, width: 0, height: 0},
+  etoileDore: {position: 'absolute', bottom: 7, width: 14, height: 14, alignItems: 'center', justifyContent: 'center', opacity: 0.9},
   boucle: {position: 'absolute', bottom: -1, width: 15, height: 10, borderRadius: 6, borderWidth: 3},
   cran: {position: 'absolute', left: -4, bottom: -3, width: 8, height: 8, borderRadius: 4, borderWidth: 1},
   soleil: {
@@ -266,4 +240,6 @@ const st = StyleSheet.create({
   produits: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-evenly', paddingBottom: 3},
   produit: {width: 10, borderRadius: 2},
   trottoir: {position: 'absolute', left: 0, right: 0, bottom: 0, borderTopWidth: 2, borderTopColor: '#F2EDE4'},
+  brume: {position: 'absolute', left: 0, right: 0, height: '48%'},
+  ombreRue: {position: 'absolute', left: 0, right: 0, height: 22},
 });

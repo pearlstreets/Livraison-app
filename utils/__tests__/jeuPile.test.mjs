@@ -200,3 +200,73 @@ test('sauvegarde abîmée : réparée, partie en cours remise en pause', () => {
   assert.ok(e.colis.v <= VITESSE_MAX);
   assert.equal(e.meilleurScore, 250);
 });
+
+// Refonte du 13/12/2026 (AppUser PR #11778) : graine de partie, colis à élan, colis doré.
+const P = await import('../jeux/pile.js');
+const GRAINES = [1, 7, 42, 999, 31337];
+
+test('graine de partie : même graine, même suite ; graines différentes, parties différentes', () => {
+  const jouer = (g) => {
+    let e = { ...P.nouvellePartie(P.partieNeuve()), graine: g };
+    e = P.niveauSuivant({ ...e, niveau: 4 }); // niveau 5, tiré depuis la graine
+    const suite = [Math.round(e.pile[0].x)];
+    for (let i = 0; i < 8 && e.phase === 'jeu'; i++) {
+      suite.push(Math.round(e.colis.v), e.colis.p.toFixed(3), e.colis.f || '-');
+      e = P.poser(e, P.dessus(e.pile).x).etat;
+    }
+    return suite.join('|');
+  };
+  assert.equal(jouer(123), jouer(123));
+  const differentes = new Set([1, 2, 3, 4, 5].map(jouer));
+  assert.ok(differentes.size > 3, `${differentes.size} parties différentes`);
+  // La graine avance à chaque colis et survit à la sauvegarde.
+  const e = P.nouvellePartie(P.partieNeuve());
+  const apres = P.poser(e, P.dessus(e.pile).x).etat;
+  assert.notEqual(apres.graine, e.graine);
+  assert.equal(P.nettoyerSauvegarde(JSON.parse(JSON.stringify({ ...apres, phase: 'pause' }))).graine, apres.graine);
+});
+
+test('colis à élan : lent aux bords, rapide au centre, toujours visable', () => {
+  assert.equal(P.reglagesNiveau(2).elan, 0);
+  assert.ok(P.reglagesNiveau(3).elan > 0);
+  assert.ok(P.reglagesNiveau(10).elan > P.reglagesNiveau(3).elan);
+  const l = 120;
+  const pas = 0.01;
+  const bord = P.xDeP(pas, l, 'elan') - P.xDeP(0, l, 'elan');
+  const centre = P.xDeP(0.5 + pas / 2, l, 'elan') - P.xDeP(0.5 - pas / 2, l, 'elan');
+  assert.ok(centre > 2.5 * bord);
+  // Mêmes extrémités que le trajet linéaire, trajet toujours dans le même sens.
+  assert.ok(Math.abs(P.xDeP(0, l, 'elan') - P.xDeP(0, l)) < 0.005);
+  assert.ok(Math.abs(P.xDeP(1, l, 'elan') - P.xDeP(1, l)) < 0.005);
+  for (let p = 0; p < 1; p += 0.05) assert.ok(P.xDeP(p + 0.05, l, 'elan') > P.xDeP(p, l, 'elan'));
+  for (const g of GRAINES) {
+    const h = graine(g);
+    for (let n = 3; n <= 40; n++) {
+      const c = P.nouveauColis(P.pileDeBase(n, h), h, n, 3);
+      if (c.f !== 'elan') continue;
+      assert.ok(c.v * (1 + P.ELAN) <= P.VITESSE_POINTE_MAX + 1e-9, `graine ${g} niveau ${n}`);
+      // Pose parfaite jugée sur la vitesse de pointe : 16 ms de marge au centre.
+      assert.ok(P.toleranceParfait(n, c.v, 'elan') >= (c.v * (1 + P.ELAN) * P.TEMPS_PARFAIT_MS) / 1000 - 1e-9);
+    }
+  }
+});
+
+test('colis doré : seulement s\'il manque une vie, posé parfait il en rend une', () => {
+  const toujours = () => 0;
+  assert.equal(P.nouveauColis(P.pileDeBase(3), toujours, 3, 0, P.VIES_PAR_NIVEAU).d, undefined);
+  const c = P.nouveauColis(P.pileDeBase(3), toujours, 3, 0, 1);
+  assert.equal(c.d, true);
+  const e = { ...P.nouvellePartie(P.partieNeuve()), niveau: 3, vies: 1, colis: c };
+  const haut = P.dessus(e.pile);
+  const res = P.poser(e, haut.x);
+  assert.equal(res.issue, 'parfait');
+  assert.equal(res.vie, true);
+  assert.equal(res.etat.vies, 2);
+  assert.equal(res.points, P.pointsPose(3, true)); // points inchangés (plafond du serveur)
+  assert.equal(res.etat.pile[res.etat.pile.length - 1].d, true);
+  // Doré mal posé : aucune vie.
+  const coupe = P.poser(e, haut.x + 30);
+  assert.equal(coupe.issue, 'coupe');
+  assert.equal(coupe.vie, false);
+  assert.equal(coupe.etat.vies, 1);
+});
