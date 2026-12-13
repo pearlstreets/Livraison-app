@@ -1,58 +1,91 @@
 /**
- * Fenêtre « Recommencer », « Reprendre la partie » ou « Retour » (niveau et score affichés).
+ * Fenêtre « Reprendre la partie », « Recommencer » ou « Retour » (niveau et score affichés).
  *
  *   <FenetreReprise proposition={proposition} onReprendre={reprendre} onRecommencer={recommencer} />
  *
  * `onRetour` (facultatif) : par défaut, retour à l'écran précédent.
  *
- * `proposition` : {niveau, score} (null : fenêtre fermée). Voir utils/jeux/sauvegardePartie.js.
- * Se pose sur tout l'écran du jeu (voile, carte blanche, bouton vert texte blanc).
+ * `proposition` : {niveau, score} (null : fenêtre fermée ; niveau null : score seul).
+ * Voir utils/jeux/sauvegardePartie.js.
+ * Se pose sur tout l'écran du jeu, même style que l'accueil et la fin de partie
+ * (AccueilJeu, FinPartie) : gros bouton noir texte blanc, boutons blancs bordés.
+ * Rien sous la barre système (marges mesurées).
  */
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import Animated, {FadeIn, ZoomIn} from 'react-native-reanimated';
 import {Ionicons} from '@expo/vector-icons';
-import {useLanguage} from '../../contexts/LanguageContext';
 import {useNavigation} from '@react-navigation/native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useLanguage} from '../../contexts/LanguageContext';
 import {COULEURS_JEUX as C} from '../../utils/jeux/commun';
+import {stylesFenetre} from './FinPartie';
 
 export default function FenetreReprise({proposition, onReprendre, onRecommencer, onRetour}) {
   const {t} = useLanguage();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   // Retour : quitte le jeu (la partie reste proposée à la prochaine visite).
   const retour = () => {
     if (onRetour) onRetour();
     else if (navigation.canGoBack()) navigation.goBack();
   };
   if (!proposition) return null;
+  const score = proposition.score ?? 0;
   return (
-    <View style={styles.voile}>
-      <View style={styles.carte}>
-        <Ionicons name="play-circle" size={46} color={C.marque} />
+    <Animated.View
+      entering={FadeIn.duration(160)}
+      style={[styles.voile, {paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16}]}>
+      <Animated.View entering={ZoomIn.springify().damping(16).stiffness(190)} style={styles.carte}>
+        <View style={styles.icone}>
+          <Ionicons name="play" size={30} color={C.marque} />
+        </View>
         <Text style={styles.titre}>{t('jeuxRepriseTitre')}</Text>
         <Text style={styles.texte}>
-          {t('jeuxRepriseTexteNiveau', {n: proposition.niveau, s: proposition.score})}
+          {proposition.niveau != null
+            ? t('jeuxRepriseTexteNiveau', {n: proposition.niveau, s: score})
+            : t('jeuxRepriseTexte', {s: score})}
         </Text>
-        <Pressable onPress={onRecommencer} style={({pressed}) => [styles.bouton, styles.secondaire, styles.premier, pressed && {opacity: 0.8}]}>
-          <Text style={[styles.boutonTexte, {color: C.texte}]}>{t('jeuxRepriseRecommencer')}</Text>
+        <Pressable
+          onPress={onReprendre}
+          style={({pressed}) => [styles.principal, pressed && styles.appuye]}
+          accessibilityRole="button"
+          testID="reprise-reprendre">
+          <Ionicons name="play" size={22} color={C.blanc} />
+          <Text style={styles.principalTexte} numberOfLines={1}>
+            {t('jeuxRepriseReprendre')}
+          </Text>
         </Pressable>
-        <Pressable onPress={onReprendre} style={({pressed}) => [styles.bouton, pressed && {opacity: 0.8}]}>
-          <Text style={styles.boutonTexte}>{t('jeuxRepriseReprendre')}</Text>
+        <Pressable
+          onPress={onRecommencer}
+          style={({pressed}) => [styles.secondaire, pressed && styles.appuye]}
+          accessibilityRole="button"
+          testID="reprise-recommencer">
+          <Ionicons name="refresh" size={18} color={C.texte} />
+          <Text style={styles.secondaireTexte} numberOfLines={1}>
+            {t('jeuxRepriseRecommencer')}
+          </Text>
         </Pressable>
-        <Pressable onPress={retour} style={({pressed}) => [styles.bouton, styles.secondaire, pressed && {opacity: 0.8}]}>
-          <Text style={[styles.boutonTexte, {color: C.texte}]}>{t('jeuQuitter')}</Text>
+        <Pressable
+          onPress={retour}
+          style={({pressed}) => [styles.secondaire, pressed && styles.appuye]}
+          accessibilityRole="button"
+          testID="reprise-retour">
+          <Ionicons name="arrow-back" size={18} color={C.texte} />
+          <Text style={styles.secondaireTexte} numberOfLines={1}>
+            {t('jeuxRetour')}
+          </Text>
         </Pressable>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  voile: {...StyleSheet.absoluteFillObject, backgroundColor: C.voile, alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 50},
-  carte: {width: '100%', maxWidth: 380, backgroundColor: C.fond, borderRadius: 20, padding: 22, alignItems: 'center'},
-  titre: {color: C.texte, fontSize: 21, fontWeight: '800', marginTop: 10, textAlign: 'center'},
-  texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
-  bouton: {alignSelf: 'stretch', marginTop: 14, backgroundColor: C.marque, borderRadius: 14, paddingVertical: 14, alignItems: 'center'},
-  secondaire: {backgroundColor: 'transparent', borderWidth: 1, borderColor: C.bordureForte, marginTop: 10},
-  premier: {marginTop: 14},
-  boutonTexte: {color: C.blanc, fontSize: 16, fontWeight: '700'},
+  ...stylesFenetre,
+  voile: {...stylesFenetre.voile, zIndex: 50},
+  icone: {width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: C.marqueClair},
+  titre: {color: C.texte, fontSize: 22, fontWeight: '900', marginTop: 14, textAlign: 'center'},
+  texte: {color: C.texteDoux, fontSize: 15, fontWeight: '600', marginTop: 6, textAlign: 'center', lineHeight: 21},
+  principal: {...stylesFenetre.principal, marginTop: 18},
 });

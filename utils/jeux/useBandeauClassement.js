@@ -11,7 +11,8 @@
  *   chaque changement de record local (envoi de score) et à la fin d'une partie.
  *   Cache AsyncStorage `USER_JEU_BANDEAU_<JEU>_<idUser|local>` pour l'affichage hors ligne.
  *   Invité : aucun appel, « Pas encore classé » et record local.
- * - Rend {rang, record, top1: {nom, score} | null, classe, annonce: null | 'record' | 'top1', horsLigne, recharger}.
+ * - Rend {rang, record, top1: {nom, score} | null, classe, annonce: null | 'record' | 'top1', horsLigne, recharger,
+ *   devant: score de la place juste au-dessus | null}.
  *   `horsLigne` (livreur) : vrai 3 s quand le classement n'a pas pu être lu faute de réseau ;
  *   BandeauClassement affiche alors « Aucune connexion internet, score gardé » en rouge.
  *   `rang` et `record` suivent la partie en direct : record = max(record, score), rang 1 si le score
@@ -21,6 +22,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {deliveryService} from '../../services/deliveryService';
 import {entierJeu, useCompteJeu} from './commun';
+import {scoreJusteDevant} from './finPartie';
 
 const DUREE_ANNONCE = 3000;
 const DELAI_RELECTURE = 2500;
@@ -35,10 +37,13 @@ export function resumerClassement(data) {
   const liste = Array.isArray(data?.classement) ? data.classement.filter(l => l && typeof l === 'object') : [];
   const premier = liste.find(l => Number(l.rang) === 1) || liste[0] || null;
   const moi = data?.moi && typeof data.moi === 'object' ? data.moi : liste.find(l => l.moi) || null;
+  const rang = moi && entierJeu(moi.rang) > 0 ? entierJeu(moi.rang) : null;
   return {
-    rang: moi && entierJeu(moi.rang) > 0 ? entierJeu(moi.rang) : null,
+    rang,
     record: moi ? entierJeu(moi.score) : 0,
     top1: premier ? {nom: String(premier.nom || ''), score: entierJeu(premier.score)} : null,
+    // Score de la place juste au-dessus : « encore N points pour monter » (fenêtres d'accueil et de fin).
+    devant: scoreJusteDevant(liste, rang),
   };
 }
 
@@ -155,5 +160,8 @@ export default function useBandeauClassement(jeu, {score = 0, meilleurLocal = nu
   const classe = rang != null || record > 0;
   const top1 = base.top1 && !devantTous ? base.top1 : devantTous ? {nom: null, score: partie} : base.top1;
 
-  return {rang, record, top1, classe, annonce, horsLigne, recharger};
+  // Score à battre pour gagner une place (null si premier, inconnu ou déjà dépassé).
+  const devant = !devantTous && rang != null && rang > 1 && base.devant != null && base.devant >= record ? base.devant : null;
+
+  return {rang, record, top1, classe, annonce, horsLigne, recharger, devant};
 }
