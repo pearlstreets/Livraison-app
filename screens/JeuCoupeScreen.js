@@ -71,12 +71,13 @@ import BandeauClassement, {
   formaterNombre,
 } from '../components/jeux/BandeauClassement';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
 import {
   BanniereRecompense,
-  RecapRecompenses,
   OR_FONCE,
 } from '../components/jeux/RecompensesJeu';
 import {
@@ -181,7 +182,7 @@ function instantane(o, genre) {
 export default function JeuCoupeScreen({navigation}) {
   const insets = useSafeAreaInsets();
   const {t} = useLanguage();
-  const {idUser, connecte} = useCompteJeu();
+  const {idUser} = useCompteJeu();
   const cle = cleSauvegarde(idUser);
 
   const [phase, setPhase] = useState('accueil'); // accueil, jeu, pause, reprise, fin
@@ -1091,34 +1092,25 @@ export default function JeuCoupeScreen({navigation}) {
         <BandeauClassement bandeau={bandeau} style={styles.bandeau} />
       </View>
 
-      {/* Fenêtres : accueil, pause, fin */}
-      {(phase === 'accueil' || phase === 'pause' || phase === 'fin') &&
+      {/* Fenêtres : accueil (AccueilJeu, après lecture de la sauvegarde), pause, fin (FinPartie) */}
+      {phase === 'accueil' && !reprise.proposition && reprise.verifiee !== false && (
+        <AccueilJeu
+          jeu="coupe"
+          titre={t('jeuxCoupeTitre')}
+          consigne={t('jeuxConsigneCoupe')}
+          geste="gesture-swipe"
+          meilleurScore={records.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          jouerDesactive={!taille.h}
+          onMenu={quitter}
+        />
+      )}
+      {phase === 'pause' &&
         !reprise.proposition && (
           <View style={styles.voile}>
             <View style={styles.carte}>
-              {phase === 'accueil' && (
-                <>
-                  <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                  <ReglagesSon />
-                  <Text style={styles.grosEmoji}>🍉</Text>
-                  <Text style={styles.titre}>{t('jeuxCoupeTitre')}</Text>
-                  <Text style={styles.texte}>{t('jeuxCoupeRegleCourte')}</Text>
-                  <Text style={styles.texteDiscret}>{t('jeuxCoupeResume')}</Text>
-                  <Text style={styles.texteDiscret}>
-                    {t('jeuMeilleurScore', {n: records.meilleurScore})}
-                  </Text>
-                  <Bouton
-                    texte={t('jeuJouer')}
-                    onPress={jouer}
-                    desactive={!taille.h}
-                  />
-                  <Bouton
-                    secondaire
-                    texte={t('jeuQuitter')}
-                    onPress={quitter}
-                  />
-                </>
-              )}
               {phase === 'pause' && (
                 <>
                   <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
@@ -1149,58 +1141,22 @@ export default function JeuCoupeScreen({navigation}) {
                   />
                 </>
               )}
-              {phase === 'fin' && (
-                <>
-                  <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                  {recapFin?.record ? (
-                    <Ionicons name="trophy" size={46} color={OR} />
-                  ) : resultat?.raison === 'casse' ? (
-                    <MaterialCommunityIcons
-                      name="glass-fragile"
-                      size={46}
-                      color={ROUGE}
-                    />
-                  ) : (
-                    <Ionicons name="heart-dislike" size={44} color={C.danger} />
-                  )}
-                  <Text style={styles.titre}>
-                    {resultat?.raison === 'casse'
-                      ? t('jeuxCoupeFinCasse')
-                      : t('jeuxCoupeFinVies')}
-                  </Text>
-                  {recapFin && (
-                    <RecapRecompenses {...recapFin} connecte={connecte} />
-                  )}
-                  <Text style={styles.scoreFin}>
-                    {resultat?.score ?? score}
-                  </Text>
-                  <View style={styles.stats}>
-                    <Stat
-                      icone="fruit-watermelon"
-                      n={resultat?.tranches ?? 0}
-                      couleur={ROUGE}
-                    />
-                    <Stat
-                      icone="flash"
-                      n={`x${resultat?.combo ?? 0}`}
-                      couleur={OR}
-                    />
-                    <Stat icone="layers-triple" n={resultat?.vague ?? 0} />
-                  </View>
-                  <Text style={styles.texteDiscret}>
-                    {t('jeuMeilleurScore', {n: records.meilleurScore})}
-                  </Text>
-                  <Bouton texte={t('jeuxCoupeRejouer')} onPress={jouer} />
-                  <Bouton
-                    secondaire
-                    texte={t('jeuQuitter')}
-                    onPress={quitter}
-                  />
-                </>
-              )}
             </View>
           </View>
         )}
+      {phase === 'fin' && !reprise.proposition && (
+        <FinPartie
+          cause={resultat?.raison === 'casse' ? t('jeuxCoupeFinCasse') : t('jeuxCoupeFinVies')}
+          score={resultat?.score ?? score}
+          etoiles={recapFin ? recapFin.etoiles : null}
+          record={!!recapFin?.record}
+          meilleurScore={records.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
+      )}
 
       <FenetreReprise
         proposition={alerteCourse ? null : reprise.proposition}
@@ -1884,19 +1840,6 @@ function Bulle({id, x, y, texte, icone, couleur, onFin, enHaut}) {
   );
 }
 
-function Stat({icone, n, couleur}) {
-  return (
-    <View style={styles.stat}>
-      <MaterialCommunityIcons
-        name={icone}
-        size={20}
-        color={couleur || C.marque}
-      />
-      <Text style={styles.statTexte}>{n}</Text>
-    </View>
-  );
-}
-
 function Bouton({texte, onPress, secondaire, desactive}) {
   return (
     <Pressable
@@ -2070,7 +2013,6 @@ const styles = StyleSheet.create({
     padding: 22,
     alignItems: 'center',
   },
-  grosEmoji: {fontSize: 44, lineHeight: 52},
   titre: {
     color: C.texte,
     fontSize: 21,
@@ -2109,10 +2051,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scoreFin: {color: C.texte, fontSize: 48, fontWeight: '900', marginTop: 4},
-  stats: {flexDirection: 'row', gap: 18, marginTop: 4, marginBottom: 2},
-  stat: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  statTexte: {color: C.texte, fontSize: 16, fontWeight: '700'},
   bouton: {
     alignSelf: 'stretch',
     marginTop: 14,

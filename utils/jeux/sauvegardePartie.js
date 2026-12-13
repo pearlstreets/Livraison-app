@@ -9,9 +9,13 @@
  *   REPRISE_MAX_MS  durée de validité (24 h)
  *
  * Hook pour l'écran :
- *   const {proposition, enregistrer, effacer, reprendre, recommencer, verifier} = useReprise(jeu, {surReprendre, surRecommencer});
+ *   const {proposition, enregistrer, effacer, reprendre, recommencer, verifier, verifiee, enVerification} = useReprise(jeu, {surReprendre, surRecommencer});
  *   - verifier() : à appeler une fois la partie chargée ; ouvre `proposition` ({etat, niveau, score, ts}) si une
  *     sauvegarde de moins de 24 h existe.
+ *   - enVerification : vrai pendant verifier() ; verifiee : vrai une fois la première
+ *     vérification finie. L'écran n'affiche pas la fenêtre de pause tant que la
+ *     sauvegarde n'est pas lue : pas de « Partie en pause » qui clignote avant
+ *     « Reprendre la partie ? ».
  *   - reprendre() : ferme la proposition, appelle surReprendre(etat).
  *   - recommencer() : efface la sauvegarde, ferme la proposition, appelle surRecommencer().
  *   - enregistrer(etat, {niveau, score}) / effacer() : pour l'écran.
@@ -78,6 +82,8 @@ export async function lireReprise(jeu, idUser, maintenant = Date.now()) {
 export default function useReprise(jeu, {surReprendre, surRecommencer} = {}) {
   const {idUser} = useCompteJeu();
   const [proposition, setProposition] = useState(null);
+  const [verifiee, setVerifiee] = useState(false);
+  const [enVerification, setEnVerification] = useState(false);
   const cb = useRef({});
   cb.current = {surReprendre, surRecommencer};
   const courante = useRef(null);
@@ -86,9 +92,13 @@ export default function useReprise(jeu, {surReprendre, surRecommencer} = {}) {
   const effacer = useCallback(() => effacerReprise(jeu, idUser), [jeu, idUser]);
 
   const verifier = useCallback(async () => {
+    // Posé dans le même tour que le chargement de la partie : aucune image avec la pause.
+    setEnVerification(true);
     const {reprise: p, expiree} = await examinerReprise(jeu, idUser);
     courante.current = p;
     setProposition(p);
+    setVerifiee(true);
+    setEnVerification(false);
     return {proposition: p, expiree};
   }, [jeu, idUser]);
 
@@ -106,5 +116,5 @@ export default function useReprise(jeu, {surReprendre, surRecommencer} = {}) {
     cb.current.surRecommencer?.();
   }, [jeu, idUser]);
 
-  return {proposition, verifier, enregistrer, effacer, reprendre, recommencer};
+  return {proposition, verifier, verifiee, enVerification, enregistrer, effacer, reprendre, recommencer};
 }
