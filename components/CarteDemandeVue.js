@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Dimensions, Platform } from 'react-native';
 import MapView, { Heatmap, Circle, PROVIDER_DEFAULT } from 'react-native-maps';
 import { mapsAvailable } from '../lib/maps';
@@ -100,10 +100,7 @@ export default function CarteDemandeVue({ navigation, onHome, onList, onStatusPr
     }
   }, []);
 
-  useEffect(() => {
-    fetchHeatmap();
-  }, [fetchHeatmap]);
-
+  // Lecture à chaque affichage (montage compris) : un seul appel.
   useFocusEffect(
     useCallback(() => {
       fetchHeatmap();
