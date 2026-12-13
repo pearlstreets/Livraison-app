@@ -485,8 +485,7 @@ export default function SlalomScreen({navigation}) {
     const score = scoreCourse(e);
     const record = score > (base.meilleurScore || 0);
     bruit('sifflet');
-    bruit('perdu');
-    if (record) bruit('record');
+    bruit('perdu'); // son du nouveau record : joué par FinPartie, avec le badge
     setFin({score, d: Math.floor(e.d), sacs: e.sacs, etoiles: e.etoiles, record});
     redessiner(e);
     appliquer(avecCourse(base, e, 'fin'));

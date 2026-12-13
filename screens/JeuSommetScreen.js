@@ -403,8 +403,7 @@ export default function JeuSommetScreen({navigation}) {
     arreterBoucle();
     if (!course || !base) return;
     vibrer(true);
-    const record = course.score > (base.meilleurScore || 0);
-    if (record) bruit('record');
+    const record = course.score > (base.meilleurScore || 0); // son du record : joué par FinPartie
     annonceBonusRef.current = null;
     popupsRef.current?.vider();
     banniereRef.current?.effacer();
