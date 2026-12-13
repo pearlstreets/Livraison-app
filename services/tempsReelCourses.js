@@ -80,12 +80,17 @@ function surFermeture(code, avaitConnecte) {
       .then((jeton) => {
         if (gen !== generation || !voulu) return;
         if (jeton) planifier(0);
+        else { jetonRenouvele = false; planifier(); }
       })
       .catch((e) => {
         if (gen !== generation || !voulu) return;
-        // Réseau coupé : nouvel essai plus tard. Session refusée : l'API
-        // déconnectera le livreur au prochain appel.
-        if (!e?.response) planifier();
+        // Session refusée (400/401) : l'API déconnectera le livreur au
+        // prochain appel. Réseau coupé ou serveur indisponible (5xx) : le
+        // renouvellement n'a pas eu lieu, il sera retenté au prochain essai.
+        const statut = e?.response?.status;
+        if (statut === 400 || statut === 401) return;
+        jetonRenouvele = false;
+        planifier();
       });
     return;
   }
