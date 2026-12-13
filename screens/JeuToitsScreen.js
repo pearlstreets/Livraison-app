@@ -293,8 +293,7 @@ export default function JeuToitsScreen({navigation}) {
     if (!e) return;
     const record = mo.score > (e.meilleurScore || 0);
     setNouveauRecord(record);
-    bruit('perdu');
-    if (record) setTimeout(() => monteRef.current && bruit('record'), 600);
+    bruit('perdu'); // son du nouveau record : joué par FinPartie, avec le badge
     appliquer({
       ...e,
       phase: 'perdu',
