@@ -68,7 +68,7 @@ export default function DeliveryDetailScreen({ navigation, route }) {
         <View style={s.statusCard}>
           <Ionicons name="checkmark-circle" size={28} color={BRAND} />
           <View style={{ flex: 1 }}>
-            <Text style={s.statusText}>{t('delivered')}</Text>
+            <Text style={s.statusText}>{order.courierOutcome ? t(order.courierOutcome === 'returned' ? 'courierReturnedTitle' : 'courierHistoryCancelledPaid') : t('delivered')}</Text>
             <Text style={s.statusSub}>{t('dateAtTime', { date: formatDayMonth(order.completedAt || order.cancelledAt) || order.date, time: formatTime(order.completedAt || order.cancelledAt) || order.time })}</Text>
           </View>
         </View>
