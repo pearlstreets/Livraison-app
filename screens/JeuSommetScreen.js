@@ -29,6 +29,7 @@ import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 're
 import {View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, PanResponder, Dimensions} from 'react-native';
 import {Ionicons, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import Reanimated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {useLanguage} from '../contexts/LanguageContext';
 import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
@@ -47,12 +48,12 @@ import FenetreReprise from '../components/jeux/FenetreReprise';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import {
   Etage,
-  Plateforme,
-  Colis,
-  ObjetBonus,
-  Pot,
-  Pigeon,
-  Livreur,
+  PlateformeVivante,
+  ColisVivant,
+  BonusVivant,
+  PotVivant,
+  PigeonVivant,
+  LivreurVivant,
   Filet,
   BONUS_VUE,
   OR_SOMMET,
@@ -63,7 +64,6 @@ import {
 import {
   MONDE_L,
   ETAGE,
-  JOUEUR_L,
   JOUEUR_H,
   POINTS_COLIS,
   BONUS,
@@ -83,6 +83,9 @@ import {
   doigtAvance,
   heureCiel,
   nouvelleGraine,
+  vueDeCourse,
+  empreinteScene,
+  empreinteEcran,
 } from '../utils/jeux/sommet';
 
 const JEU = 'sommet';
@@ -113,6 +116,64 @@ const BandeauFige = memo(
     a.bandeau.top1?.nom === b.bandeau.top1?.nom,
 );
 
+/**
+ * Objets du monde (plateformes, colis, bonus, livreur et ses copies au bord,
+ * pots, pigeons) : redessinés seulement quand empreinteScene change (la
+ * boucle appelle brancheRef.current), ou pour une nouvelle course `e` ;
+ * leurs déplacements passent par la valeur partagée `vue`.
+ */
+const SceneObjets = memo(function SceneObjets({e, brancheRef, vue, s, p}) {
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    brancheRef.current = () => setVersion(n => (n + 1) % 1000000);
+    return () => {
+      brancheRef.current = null;
+    };
+  }, [brancheRef]);
+  const casque = !!e && (e.casque > 0 || e.invuln > 0);
+  const aimant = !!e && e.aimant > 0;
+  return (
+    <>
+      {e &&
+        e.plateformes.map(pl => (
+          <PlateformeVivante
+            key={pl.id}
+            vue={vue}
+            id={pl.id}
+            type={pl.type}
+            x={pl.x}
+            y={pl.y}
+            l={pl.l}
+            lMax={pl.lMax}
+            mobile={pl.mobile}
+            rot={pl.rot}
+            dechire={pl.dechire}
+            s={s}
+            p={p}
+          />
+        ))}
+      {/* @rendu colisListe @rendu bonusListe */}
+      {e && e.colisListe.map(c => <ColisVivant key={c.id} vue={vue} id={c.id} x={c.x} y={c.y} s={s} p={p} />)}
+      {e && e.bonusListe.map(b => <BonusVivant key={b.id} vue={vue} id={b.id} type={b.type} x={b.x} y={b.y + Math.sin(e.t * 4 + b.id) * 3} s={s} />)}
+      <LivreurVivant vue={vue} dx={0} s={s} casque={casque} aimant={aimant} />
+      {/* Copies du livreur au passage d'un bord (visibles seulement près du bord) */}
+      <LivreurVivant vue={vue} dx={MONDE_L} s={s} casque={casque} aimant={aimant} />
+      <LivreurVivant vue={vue} dx={-MONDE_L} s={s} casque={casque} aimant={aimant} />
+      {/* Pots et pigeons par-dessus le reste (@rendu pots @rendu pigeons) */}
+      {e &&
+        e.pots
+          .filter(pot => pot.alerte <= 0 && !pot.casse)
+          .map(pot => <PotVivant key={pot.id} vue={vue} id={pot.id} x={pot.x} y={pot.y} s={s} p={p} />)}
+      {e && e.pigeons.map(g => <PigeonVivant key={g.id} vue={vue} id={g.id} x={g.x} y={g.y} regard={g.regard} mort={g.mort} s={s} p={p} />)}
+    </>
+  );
+});
+
+/** Calque du monde décalé par la caméra (translateY sur le fil d'interface). */
+function CalqueMonde({vue, s, hauteur, largeur, children}) {
+  const camera = useAnimatedStyle(() => ({transform: [{translateY: hauteur + vue.value.cam * s}]}));
+  return <Reanimated.View style={[styles.calque, {width: largeur}, camera]}>{children}</Reanimated.View>;
+}
 
 // Vibration légère (Android seulement), le jeu marche sans.
 function vibrer(fort) {
@@ -183,7 +244,7 @@ const HAUTEUR_MIN = 520; // hauteur de monde toujours visible (tablettes : faça
 const IMAGE_MIN = 15; // ms : au plus 60 images calculées par seconde, même sur un écran 120 Hz
 const PERIODE_SAUVEGARDE = 4000; // ms
 const PALIER_OBJETS = 50; // le compteur de colis avance par paliers (partie sans fin)
-const JOUEUR_DEPART = {x: MONDE_L / 2, y: 0, vx: 0, vy: 0, rot: 0, regard: 1};
+const VUE_DEPART = vueDeCourse(null);
 
 export default function JeuSommetScreen({navigation}) {
   const insets = useSafeAreaInsets();
@@ -194,7 +255,14 @@ export default function JeuSommetScreen({navigation}) {
   const [etat, setEtat] = useState(null); // sauvegarde ; phase : accueil | jeu | pause | fin
   const etatRef = useRef(null);
   const courseRef = useRef(null);
+  // Rendu React de l'écran : seulement quand empreinteEcran change (barre du
+  // haut, annonces, étages visibles), jamais à chaque image ; la scène a son
+  // propre rendu (SceneObjets) et ses déplacements passent par `vue`.
   const [, setImage] = useState(0);
+  const vue = useSharedValue(VUE_DEPART);
+  const empreinteEcranRef = useRef('');
+  const empreinteSceneRef = useRef('');
+  const brancheSceneRef = useRef(null);
   const [taille, setTaille] = useState({l: 0, h: 0});
   const [fin, setFin] = useState(null); // {score, etage, colis, cause, record}
   const [classementOuvert, setClassementOuvert] = useState(false);
@@ -306,6 +374,27 @@ export default function JeuSommetScreen({navigation}) {
     if (monteRef.current) setImage(n => (n + 1) % 1000000);
   }, []);
 
+  /**
+   * Une image : positions publiées dans `vue` (fil d'interface), scène et
+   * écran redessinés par React seulement si leur empreinte a changé.
+   */
+  const publier = useCallback(
+    course => {
+      vue.value = vueDeCourse(course);
+      const ks = empreinteScene(course);
+      if (ks !== empreinteSceneRef.current) {
+        empreinteSceneRef.current = ks;
+        brancheSceneRef.current?.();
+      }
+      const ke = empreinteEcran(course, visibleRef.current, annonceBonusRef.current);
+      if (ke !== empreinteEcranRef.current) {
+        empreinteEcranRef.current = ke;
+        redessiner();
+      }
+    },
+    [redessiner, vue],
+  );
+
   const terminer = useCallback(() => {
     const course = courseRef.current;
     const base = etatRef.current;
@@ -321,8 +410,9 @@ export default function JeuSommetScreen({navigation}) {
     appliquer(avecLaCourse(base, course, 'fin'));
     // Partie perdue : plus de reprise.
     repriseRef.current?.effacer();
+    publier(course);
     redessiner();
-  }, [appliquer, arreterBoucle, avecLaCourse, redessiner]);
+  }, [appliquer, arreterBoucle, avecLaCourse, publier, redessiner]);
 
   const image = useCallback(
     ts => {
@@ -367,10 +457,10 @@ export default function JeuSommetScreen({navigation}) {
         enregistrerPartie(cle, avecLaCourse(etatRef.current, course, 'jeu'));
         garderReprise(etatRef.current, course);
       }
-      redessiner();
+      publier(course);
       rafRef.current = requestAnimationFrame(imageRef.current);
     },
-    [avecLaCourse, cle, garderReprise, redessiner, terminer],
+    [avecLaCourse, cle, garderReprise, publier, terminer],
   );
   const imageRef = useRef(image);
   imageRef.current = image;
@@ -426,9 +516,10 @@ export default function JeuSommetScreen({navigation}) {
     if (!courseRef.current) courseRef.current = reprendreCourse(base.course, visibleRef.current);
     dirRef.current = 0;
     doigtRef.current = null;
+    publier(courseRef.current);
     appliquer({...base, phase: 'jeu'}, false);
     lancerBoucle();
-  }, [appliquer, lancerBoucle]);
+  }, [appliquer, lancerBoucle, publier]);
 
   const jouer = useCallback(() => {
     const base = etatRef.current;
@@ -444,11 +535,14 @@ export default function JeuSommetScreen({navigation}) {
     banniereRef.current?.effacer();
     recompensesRef.current.debut(0);
     repriseRef.current?.effacer();
+    publier(course);
     appliquer(avecLaCourse(base, course, 'jeu'));
     lancerBoucle();
-  }, [appliquer, arreterBoucle, avecLaCourse, lancerBoucle]);
+  }, [appliquer, arreterBoucle, avecLaCourse, lancerBoucle, publier]);
   jouerRef.current = jouer;
 
+  const publierRef = useRef(publier);
+  publierRef.current = publier;
   const reprise = useReprise(JEU, {
     surReprendre: sauvee => {
       if (!sauvee?.course) {
@@ -464,6 +558,7 @@ export default function JeuSommetScreen({navigation}) {
       recompensesRef.current.debut(course.score);
       dirRef.current = 0;
       doigtRef.current = null;
+      publierRef.current(course);
       appliquer({...sauvee, phase: 'jeu'}, false);
       lancerBoucle();
     },
@@ -508,6 +603,7 @@ export default function JeuSommetScreen({navigation}) {
     reprendreAncienRecord('sommet', idUser).then(() => chargerPartie(cle)).then(sauvegarde => {
       if (!vivant) return;
       courseRef.current = null;
+      publierRef.current(null);
       appliquer(sauvegarde, false);
       // Partie laissée en pause : Reprendre ou Recommencer (moins de 24 h), sinon départ à zéro.
       if (sauvegarde.phase === 'pause') {
@@ -572,12 +668,8 @@ export default function JeuSommetScreen({navigation}) {
   const dernierRang = Math.floor((cam + visibleH) / ETAGE) + 1;
   const rangs = [];
   for (let r = premierRang; r <= dernierRang; r += 1) rangs.push(r);
-  const joueur = avecCourse ? e.joueur : JOUEUR_DEPART;
-  const casqueActif = avecCourse && (e.casque > 0 || e.invuln > 0);
-  const aimantActif = avecCourse && e.aimant > 0;
   const ab = annonceBonusRef.current;
   const annonceBonus = avecCourse && ab && e.t < ab.fin ? ab : null;
-  const decalageY = {transform: [{translateY: taille.h + cam * s}]};
   const fenetre = !enJeu && !reprise.proposition && !alerteCourse;
   const nColis = avecCourse ? e.colis : 0;
   const objets = {
@@ -626,67 +718,17 @@ export default function JeuSommetScreen({navigation}) {
           <View
             pointerEvents="none"
             style={[styles.monde, {left: decalage, width: largeurMonde, height: taille.h, backgroundColor: p.mur}]}>
-            <View style={[styles.calque, {width: largeurMonde}, decalageY]}>
+            <CalqueMonde vue={vue} s={s} hauteur={taille.h} largeur={largeurMonde}>
               {rangs.map(r => (
                 <Etage key={r} rang={r} s={s} p={p} />
               ))}
               {/* Trottoir et rue */}
               <View style={[styles.bande, {top: 0, height: 24 * s, backgroundColor: p.trottoir}]} />
               <View style={[styles.bande, {top: 24 * s, height: 400 * s, backgroundColor: p.route}]} />
-            </View>
-            <View style={[styles.calque, {width: largeurMonde}, decalageY]}>
-              {avecCourse &&
-                e.plateformes.map(pl => (
-                  <Plateforme
-                    key={pl.id}
-                    type={pl.type}
-                    x={pl.x}
-                    y={pl.y}
-                    l={pl.l}
-                    lMax={pl.lMax}
-                    mobile={pl.mobile}
-                    rot={pl.rot}
-                    dechire={pl.dechire}
-                    s={s}
-                    p={p}
-                  />
-                ))}
-              {/* @rendu colisListe @rendu bonusListe */}
-              {avecCourse && e.colisListe.map(c => <Colis key={c.id} x={c.x} y={c.y} s={s} p={p} />)}
-              {avecCourse &&
-                e.bonusListe.map(b => (
-                  <ObjetBonus key={b.id} type={b.type} x={b.x} y={b.y + Math.sin(e.t * 4 + b.id) * 3} s={s} />
-                ))}
-              <Livreur x={joueur.x} y={joueur.y} rot={joueur.rot} vx={joueur.vx} s={s} casque={casqueActif} aimant={aimantActif} />
-              {/* Copie du livreur au passage d'un bord */}
-              {joueur.x < JOUEUR_L && (
-                <Livreur
-                  x={joueur.x + MONDE_L}
-                  y={joueur.y}
-                  rot={joueur.rot}
-                  vx={joueur.vx}
-                  s={s}
-                  casque={casqueActif}
-                  aimant={aimantActif}
-                />
-              )}
-              {joueur.x > MONDE_L - JOUEUR_L && (
-                <Livreur
-                  x={joueur.x - MONDE_L}
-                  y={joueur.y}
-                  rot={joueur.rot}
-                  vx={joueur.vx}
-                  s={s}
-                  casque={casqueActif}
-                  aimant={aimantActif}
-                />
-              )}
-              {/* Pots et pigeons par-dessus le reste (@rendu pots @rendu pigeons) */}
-              {avecCourse &&
-                e.pots.filter(pot => pot.alerte <= 0 && !pot.casse).map(pot => <Pot key={pot.id} x={pot.x} y={pot.y} s={s} p={p} />)}
-              {avecCourse &&
-                e.pigeons.map(g => <Pigeon key={g.id} x={g.x} y={g.y} regard={g.regard} mort={g.mort} s={s} p={p} />)}
-            </View>
+            </CalqueMonde>
+            <CalqueMonde vue={vue} s={s} hauteur={taille.h} largeur={largeurMonde}>
+              <SceneObjets e={avecCourse ? e : null} brancheRef={brancheSceneRef} vue={vue} s={s} p={p} />
+            </CalqueMonde>
             {avecCourse && e.filet > 0 && <Filet s={s} />}
           </View>
         )}
