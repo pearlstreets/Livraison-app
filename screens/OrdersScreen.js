@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { ScrollView, View, Text, StyleSheet, Platform, Switch, TouchableOpacity, Pressable, Dimensions, Alert, AppState, DeviceEventEmitter } from 'react-native';
+import { ScrollView, FlatList, View, Text, StyleSheet, Platform, Switch, TouchableOpacity, Pressable, Dimensions, Alert, AppState, DeviceEventEmitter } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import OrderCard from '../components/OrderCard';
 import CarteDemandeVue from '../components/CarteDemandeVue';
 import OffreCoursePopup from '../components/OffreCoursePopup';
@@ -20,7 +20,8 @@ import { ouvrirVerification } from '../services/identiteService';
 import BandeauDocumentsSeuil from '../components/BandeauDocumentsSeuil';
 import { chargerDocumentsSeuil, donneesConnues, ecouter, estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
 import { chargerEtapes, cleCourse, enregistrerEtape, garderSeulement, lireEtape, oublierEtape } from '../services/etapesCourses';
-import { annoncerCourses, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
+import { annoncerCourses, derniereReleve, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
+import { ecouterTempsReel, idCourse, tempsReelConnecte } from '../services/tempsReelCourses';
 import { peutSimuler } from '../utils/simulation';
 import { cotransportAFaire, cotransportBloque } from '../services/cotransport';
 import NouvellesConditionsScreen from './NouvellesConditionsScreen';
@@ -231,6 +232,17 @@ function makeMockOrder() {
 /* ---------- Écran ---------- */
 export const orderKey = (o) => o?._uid || o?.id || o?.code;
 
+// Refus 403 « driver_offline » : le serveur voit le livreur hors ligne.
+function estHorsLigneServeur(e) {
+  if (e?.status !== 403) return false;
+  const d = e.serverData || {};
+  return [e.code, d.code, d.error, d.detail].some((v) => v === 'driver_offline');
+}
+
+// Relève des courses : 15 s, 30 s quand le temps réel est connecté.
+const RELEVE_MS = 15000;
+const RELEVE_TEMPS_REEL_MS = 30000;
+
 // Livraison pas encore ouverte : message d'ouverture pour tous.
 const SIMULATION_POUR_TOUS = true;
 
@@ -257,12 +269,23 @@ export default function OrdersScreen({ navigation, route }) {
     chargerDocumentsSeuil();
   }, []));
 
-  // --- Poll commandes disponibles toutes les 15s quand En ligne ---
-  const pollRef = useRef(null);
+  // --- Relève des courses disponibles quand En ligne, écran et app au premier plan ---
+  const isFocused = useIsFocused();
+  const [appAuPremierPlan, setAppAuPremierPlan] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const abo = AppState.addEventListener('change', (etat) => setAppAuPremierPlan(etat !== 'background'));
+    return () => abo.remove();
+  }, []);
+  // Offre réservée à ce livreur annoncée par le temps réel ({ id, expiresAt }) :
+  // mise en tête de liste, échéance du serveur si la relève ne la donne pas.
+  const offreServeurRef = useRef(null);
 
-  // Courses dont l'acceptation est partie et courses en cours : jamais
-  // remontrées dans les disponibles par un rafraîchissement.
+  // Courses dont l'acceptation est partie : leur carte reste affichée,
+  // bouton Accepter désactivé avec un indicateur (`acceptations`, état lu par
+  // les cartes), jusqu'à la réponse. Courses en cours : jamais remontrées dans
+  // les disponibles par un rafraîchissement.
   const acceptEnCours = useRef(new Set());
+  const [acceptations, setAcceptations] = useState(() => new Set());
   const activeRef = useRef([]);
 
   const fetchAvailableOrders = useCallback(async () => {
@@ -271,13 +294,24 @@ export default function OrdersScreen({ navigation, route }) {
     try {
       const res = await deliveryService.getAvailableOrders();
       const data = Array.isArray(res?.data) ? res.data : [];
-      const exclues = new Set([...acceptEnCours.current, ...activeRef.current.map(o => orderKey(o))]);
+      const exclues = new Set(activeRef.current.map(o => orderKey(o)));
       // Liste des disponibles : coordonnées client masquées tant que la course
       // n'est pas acceptée (zone + distance suffisent pour décider).
-      const disponibles = data
+      let disponibles = data
         .filter(Boolean)
         .map(a => adaptAssignment(a, { revealCustomer: false }))
         .filter(o => !exclues.has(orderKey(o)));
+      const offreServeur = offreServeurRef.current;
+      if (offreServeur) {
+        const fin = Date.parse(offreServeur.expiresAt || '');
+        const i = disponibles.findIndex(o => idCourse(o) === offreServeur.id);
+        if (Number.isFinite(fin) && fin <= Date.now()) offreServeurRef.current = null;
+        else if (i >= 0) {
+          const o = disponibles[i];
+          const enTete = o.offerExpiresAt || !offreServeur.expiresAt ? o : { ...o, offerExpiresAt: offreServeur.expiresAt };
+          disponibles = [enTete, ...disponibles.slice(0, i), ...disponibles.slice(i + 1)];
+        }
+      }
       // Même liste qu'avant (cas courant) : l'état est gardé tel quel, sans
       // redessiner l'accueil ni sa carte toutes les 15 s, même pendant un
       // mini-jeu ouvert dans un autre onglet (saccades).
@@ -330,6 +364,7 @@ export default function OrdersScreen({ navigation, route }) {
     const courses = (Array.isArray(liste) ? liste : []).filter(Boolean).map(a => adaptAssignment(a));
     garderSeulement(courses.map(cleCourse));
     setActive(prev => [...courses, ...prev.filter(o => o._isMock)]);
+    return courses;
   }, []);
 
   useEffect(() => {
@@ -391,27 +426,29 @@ export default function OrdersScreen({ navigation, route }) {
     return unsubscribe;
   }, [navigation]);
 
-  // Poll toutes les 15s quand En ligne
+  // Relève toutes les 15 s (30 s temps réel connecté) quand En ligne, accueil
+  // affiché et app au premier plan ; ailleurs, la veille de l'app (App.js)
+  // garde le son des nouvelles courses. Retour sur l'accueil ou dans l'app
+  // (par exemple après un refus depuis un mini-jeu) : relève aussitôt.
   useEffect(() => {
     if (!online) {
-      if (pollRef.current) clearInterval(pollRef.current);
-      pollRef.current = null;
       setAvailable([]);
-      return;
+      return undefined;
     }
-    // Premier fetch immédiat
-    fetchAvailableOrders();
-    pollRef.current = setInterval(fetchAvailableOrders, 15000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-      pollRef.current = null;
+    if (!isFocused || !appAuPremierPlan) return undefined;
+    let annule = false;
+    let minuteur = null;
+    const tour = async () => {
+      await fetchAvailableOrders();
+      if (annule) return;
+      minuteur = setTimeout(tour, tempsReelConnecte() ? RELEVE_TEMPS_REEL_MS : RELEVE_MS);
     };
-  }, [online, fetchAvailableOrders]);
-  // Retour sur l'accueil (par exemple après un refus depuis un mini-jeu) :
-  // la liste est relue aussitôt, sans attendre la relève suivante.
-  useFocusEffect(useCallback(() => {
-    if (online) fetchAvailableOrders();
-  }, [online, fetchAvailableOrders]));
+    tour();
+    return () => {
+      annule = true;
+      if (minuteur) clearTimeout(minuteur);
+    };
+  }, [online, isFocused, appAuPremierPlan, fetchAvailableOrders]);
 
   const onAccept = useCallback(async (order) => {
     const key = orderKey(order);
@@ -425,30 +462,53 @@ export default function OrdersScreen({ navigation, route }) {
       return;
     }
     // Une seule demande par course, même sur un double appui.
-    if (acceptEnCours.current.has(key)) return;
+    if (acceptEnCours.current.has(key)) return false;
     acceptEnCours.current.add(key);
-    // Retrait optimiste de la liste disponible
-    setAvailable(prev => prev.filter(o => orderKey(o) !== key));
+    setAcceptations(new Set(acceptEnCours.current));
+    // Retirée des disponibles une fois acceptée, ou si elle n'est plus pour lui.
+    const retirer = () => setAvailable(prev => prev.filter(o => orderKey(o) !== key));
     try {
       const res = await deliveryService.acceptDelivery(order.order_id);
+      retirer();
       const assignment = res?.data ? adaptAssignment(res.data) : { ...order, status: 'accepted' };
       setActive(prev => [assignment, ...prev.filter(o => orderKey(o) !== orderKey(assignment))]);
       enregistrerEtape(cleCourse(assignment), { step: 0, statut: 'accepted' });
       navigation.navigate('DeliveryFlow', { order: assignment });
+      return true;
     } catch (e) {
+      // Réponse perdue ou course déjà attribuée : elle est peut-être à ce
+      // livreur (premier envoi reçu par le serveur), ses courses en cours sont
+      // relues ; trouvée, on l'ouvre comme une acceptation réussie.
+      if (e?.isNetworkError || e?.status === 409) {
+        const courses = await restaurerCourses();
+        const aLui = Array.isArray(courses) && courses.find(o => idCourse(o) === idCourse(order));
+        if (aLui) {
+          retirer();
+          enregistrerEtape(cleCourse(aLui), { step: 0, statut: 'accepted' });
+          navigation.navigate('DeliveryFlow', { order: aLui });
+          return true;
+        }
+      }
+      // Livreur hors ligne pour le serveur : message, le profil relu remet
+      // l'état En ligne à jour. La course reste proposée.
+      if (estHorsLigneServeur(e)) {
+        setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
+        Alert.alert(t('error'), t('acceptDriverOffline'));
+        if (typeof refreshProfile === 'function') refreshProfile().catch(() => {});
+        return false;
+      }
       // Course prise par un autre livreur, retirée ou refusée pour ce
       // livreur : elle ne revient pas. Autre échec : remise dans la liste.
       const plusPourLui = [403, 404, 409, 423].includes(e?.status);
-      if (!plusPourLui) {
-        setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
-      }
+      if (plusPourLui) retirer();
+      else setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
       // Vérification d'identité en attente ou compte bloqué : plus de nouvelle course.
       if (e?.status === 423) {
         Alert.alert(t('idvTitre'), e.serverMessage || t('idvAcceptRefuse'), [
           { text: t('cancel'), style: 'cancel' },
           { text: t('idvOuvrir'), onPress: () => ouvrirVerification(e.identite || null) },
         ]);
-        return;
+        return false;
       }
       // Documents demandés par le serveur : pas d'erreur générique.
       if (estDocumentsRequis(e)) signalerDocumentsRequis(e, t);
@@ -458,13 +518,12 @@ export default function OrdersScreen({ navigation, route }) {
       // Refus lié au statut (plafond, trajets, CGU) : le profil relu affiche
       // tout de suite l'écran qui explique quoi faire.
       if (e?.status === 403 && typeof refreshProfile === 'function') refreshProfile().catch(() => {});
-      // Réponse perdue ou course déjà attribuée : elle est peut-être à ce
-      // livreur, on relit ses courses en cours sur le serveur.
-      if (e?.isNetworkError || e?.status === 409) restaurerCourses();
+      return false;
     } finally {
       acceptEnCours.current.delete(key);
+      setAcceptations(new Set(acceptEnCours.current));
     }
-  }, [navigation, t, restaurerCourses]);
+  }, [navigation, t, restaurerCourses, refreshProfile]);
 
   const onResumeActive = useCallback((order) => {
     navigation.navigate('DeliveryFlow', { order, initialStep: etapeCourse(order) });
@@ -529,6 +588,49 @@ export default function OrdersScreen({ navigation, route }) {
   }, [displayedAvailable, offre, cleOffre]);
   const estOffre = (o) => !!offre && (cleOffre != null ? orderKey(o) === cleOffre : o === offre);
 
+  // Temps réel (services/tempsReelCourses.js), clé comparée : `order_id`
+  // envoyé à l'acceptation (idCourse). Course retirée du pool ou prise par un
+  // autre : retirée tout de suite, sa fenêtre et sa fiche se ferment. Nouvelle
+  // course ou offre réservée : liste relue, l'offre en tête avec l'échéance
+  // du serveur. Reconnexion : liste relue si elle date.
+  const detailsOrderRef = useRef(null);
+  detailsOrderRef.current = detailsOrder;
+  useEffect(() => {
+    if (!online) return undefined;
+    let attente = null;
+    const relire = () => {
+      if (attente) clearTimeout(attente);
+      attente = setTimeout(() => { attente = null; fetchAvailableOrders(); }, 300);
+    };
+    const desabonner = ecouterTempsReel((m) => {
+      const type = m?.type;
+      const id = m?.order_id == null ? '' : String(m.order_id);
+      if (type === 'order_cancelled' || type === 'order_taken') {
+        if (!id) return;
+        if (offreServeurRef.current?.id === id) offreServeurRef.current = null;
+        setAvailable(prev => (prev.some(o => idCourse(o) === id) ? prev.filter(o => idCourse(o) !== id) : prev));
+        if (detailsOrderRef.current && idCourse(detailsOrderRef.current) === id) setDetailsVisible(false);
+      } else if (type === 'offer') {
+        if (id) {
+          offreServeurRef.current = { id, expiresAt: typeof m.expires_at === 'string' ? m.expires_at : null };
+          // L'offre s'ouvre en fenêtre même si la course a déjà été montrée ;
+          // une fenêtre sans compte à rebours lui laisse la place.
+          offresVues.current.delete(id);
+          setOffre(o => (o && !o.offerExpiresAt ? null : o));
+        }
+        relire();
+      } else if (type === 'new_order') {
+        relire();
+      } else if (type === 'connected' && Date.now() - derniereReleve() > 5000) {
+        relire();
+      }
+    });
+    return () => {
+      if (attente) clearTimeout(attente);
+      desabonner();
+    };
+  }, [online, fetchAvailableOrders]);
+
   if (!accountActive) {
     return (
       <View style={[styles.deactivatedContainer, { paddingTop: insets.top + 16 }]}>
@@ -564,14 +666,19 @@ export default function OrdersScreen({ navigation, route }) {
           </Pressable>
         )}
         {online && displayedAvailable.length > 0 && (
-          <ScrollView style={{ maxHeight: Dimensions.get('window').height * 0.45 }} showsVerticalScrollIndicator={false}>
-            {/* La course de la fenêtre « Nouvelle course » n'est pas répétée derrière elle. */}
-            {displayedAvailable.map((order, i) => estOffre(order) ? null : (
-              <View key={keyOf(order, i)} style={styles.cardWrap}>
-                <OrderCard order={order} onAccept={onAccept} onDecline={onDecline} onOpen={onOpen} />
+          <FlatList
+            style={{ maxHeight: Dimensions.get('window').height * 0.45 }}
+            showsVerticalScrollIndicator={false}
+            data={displayedAvailable}
+            extraData={[cleOffre, acceptations]}
+            keyExtractor={keyOf}
+            // La course de la fenêtre « Nouvelle course » n'est pas répétée derrière elle.
+            renderItem={({ item }) => (estOffre(item) ? null : (
+              <View style={styles.cardWrap}>
+                <OrderCard order={item} onAccept={onAccept} onDecline={onDecline} onOpen={onOpen} enAcceptation={acceptations.has(orderKey(item))} />
               </View>
             ))}
-          </ScrollView>
+          />
         )}
         <DetailsSheet visible={detailsVisible} order={detailsOrder} onClose={() => setDetailsVisible(false)} />
         <OffreCoursePopup order={offre} onAccept={onAccept} onDecline={onDecline} onOpen={onOpen} onClose={fermerOffre} />
@@ -702,6 +809,7 @@ export default function OrdersScreen({ navigation, route }) {
                     onAccept={onAccept}
                     onDecline={onDecline}
                     onOpen={onOpen}
+                    enAcceptation={acceptations.has(orderKey(order))}
                   />
                 </View>
               ))
