@@ -5,9 +5,16 @@
  * bas, balcon du client, colis et bonus posés dans le passage) et drone.
  * Thème clair seulement (jamais de fond noir). Les positions sont des
  * Animated.Value posées par l'écran : aucun rendu React à chaque image.
+ *
+ * Moteur du 13/12/2026 (utils/jeux/drone.js), dessiné en simples View (pas
+ * de react-native-svg dans l'app livreur) : volets des passages à portes
+ * (a.porte, 0 fermé, 1 ouvert : exactement la partie qui bloque le drone),
+ * tronçons de couloir collés, rafales (traînées et pastille de direction),
+ * ciel en bandes. Chaque objet du moteur est listé dans
+ * utils/jeux/rendusDecors.js et marqué ici par `@rendu <clé>`.
  */
-import React, {memo, useMemo} from 'react';
-import {View, Text, StyleSheet, Animated} from 'react-native';
+import React, {memo, useEffect, useMemo, useRef} from 'react';
+import {View, Text, StyleSheet, Animated, Easing} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {COULEURS_JEUX as C} from '../../utils/jeux/commun';
 import {PlaqueLogo, mesurePlaque} from './FondJeu';
@@ -60,6 +67,42 @@ export const BONUS_VUE = {
     cle: 'jeuxDroneDouble',
   },
 };
+
+/** Mélange de deux couleurs #RRGGBB (k = 0 : a, k = 1 : b). */
+export function melange(a, b, k) {
+  const t = Math.max(0, Math.min(1, k || 0));
+  const pa = parseInt(String(a).slice(1), 16);
+  const pb = parseInt(String(b).slice(1), 16);
+  const c = sh =>
+    Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+  return `#${((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0))
+    .toString(16)
+    .slice(1)}`;
+}
+
+// Ciel en bandes : plus soutenu en haut, plus clair vers l'horizon.
+const BANDES_CIEL = [
+  ['#5B8FC9', 0.3],
+  ['#5B8FC9', 0.16],
+  ['#5B8FC9', 0.05],
+  ['#FFFFFF', 0.1],
+  ['#FFFFFF', 0.24],
+  ['#FFFFFF', 0.4],
+];
+
+/** Ciel en bandes de couleur (selon la teinte du palier), dessiné une fois. */
+export const CielBandes = memo(function CielBandes({couleur}) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {BANDES_CIEL.map(([vers, k], i) => (
+        <View
+          key={i}
+          style={{flex: 1, backgroundColor: melange(couleur, vers, k)}}
+        />
+      ))}
+    </View>
+  );
+});
 
 /** Silhouettes du décor (parallaxe), tirées une fois par largeur d'écran. */
 export function silhouettes(largeurPx, hauteurMin, hauteurMax, graine) {
@@ -179,8 +222,12 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
     Math.min(10, Math.floor((basVisible - 14 * k) / (64 * k))),
   );
   const b = TAILLE_BONUS * k;
+  // @rendu couloir : tronçons collés, coins carrés, même immeuble et même
+  // haut que le précédent (le moteur les recopie) : un seul long bloc.
+  const coin = o.couloir ? 0 : 4;
 
   let haut;
+  // @rendu grue
   if (o.haut === 'grue') {
     const barres = Math.max(
       1,
@@ -213,6 +260,7 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
       </View>
     );
   } else if (o.haut === 'enseigne') {
+    // @rendu enseigne
     haut = (
       <View
         style={[
@@ -229,6 +277,7 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
       </View>
     );
   } else {
+    // @rendu cables
     haut = (
       <View
         style={[
@@ -253,6 +302,58 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
     );
   }
 
+  // @rendu porte : deux volets dans le passage. Ouverture u (0 à 1) : chaque
+  // volet couvre (ecart / 2) x (1 - u) depuis son bord, exactement la part
+  // du passage que le moteur ferme (toucheObstacle, ouverturePorte).
+  const volets =
+    o.porte && a.porte ? (
+      <View
+        style={[styles.passagePorte, {top: hPx - ep / 2, width: w, height: ep}]}>
+        {[-1, 1].map(sens => (
+          <Animated.View
+            key={sens}
+            style={[
+              styles.volet,
+              {
+                top: sens < 0 ? 0 : ep / 2,
+                height: ep / 2,
+                borderTopWidth: sens > 0 ? Math.max(1, 2 * k) : 0,
+                borderBottomWidth: sens < 0 ? Math.max(1, 2 * k) : 0,
+                transform: [
+                  {
+                    translateY: a.porte.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, (sens * ep) / 2],
+                    }),
+                  },
+                ],
+              },
+            ]}>
+            {[0.25, 0.5, 0.75].map(q => (
+              <View
+                key={q}
+                style={[
+                  styles.lameVolet,
+                  {top: `${q * 100}%`, height: Math.max(2, 4 * k)},
+                ]}
+              />
+            ))}
+            <View
+              style={[
+                styles.verrou,
+                sens < 0 ? {bottom: 2 * k} : {top: 2 * k},
+              ]}>
+              <MaterialCommunityIcons
+                name={sens < 0 ? 'chevron-double-up' : 'chevron-double-down'}
+                size={18 * k}
+                color={C.blanc}
+              />
+            </View>
+          </Animated.View>
+        ))}
+      </View>
+    ) : null;
+
   const vueBonus = o.bonus && !o.bonusPris ? BONUS_VUE[o.bonus] : null;
   return (
     <Animated.View
@@ -270,7 +371,14 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
       <View
         style={[
           styles.immeuble,
-          {top: hPx + ep / 2, height: hPx, width: w, backgroundColor: couleur},
+          {
+            top: hPx + ep / 2,
+            height: hPx,
+            width: w,
+            backgroundColor: couleur,
+            borderTopLeftRadius: coin,
+            borderTopRightRadius: coin,
+          },
         ]}>
         <View
           style={{height: Math.max(4, 12 * k), backgroundColor: pal.toit}}
@@ -297,6 +405,8 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
           ))}
         </View>
       </View>
+      {volets}
+      {/* @rendu client */}
       {o.client && (
         <View
           style={[
@@ -334,6 +444,7 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
           />
         </View>
       )}
+      {/* @rendu bonus (@rendu bouclier, @rendu aimant, @rendu double) */}
       {vueBonus && (
         <View
           style={[
@@ -358,6 +469,7 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
           )}
         </View>
       )}
+      {/* @rendu signe */}
       {o.signe ? (
         // Signe du changement au dernier moment, devant le passage : il
         // indique de quel côté le passage va glisser, puis disparaît.
@@ -379,6 +491,7 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
           />
         </View>
       ) : null}
+      {/* @rendu colis (pluie de colis : un dans chaque passage) */}
       {o.colis && !o.colisPris && (
         <View
           style={[
@@ -399,6 +512,98 @@ export const Obstacle = memo(function Obstacle({o, a, k, hPx, pal}) {
         </View>
       )}
     </Animated.View>
+  );
+});
+
+// Traînée de rafale : boucle native de droite à gauche, inclinée vers le sens du vent.
+function Trainee({largeur, y, duree, retard, sens}) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.delay(retard),
+        Animated.timing(v, {
+          toValue: 1,
+          duration: duree,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [v, duree, retard]);
+  const translateX = v.interpolate({
+    inputRange: [0, 1],
+    outputRange: [largeur + 20, -110],
+  });
+  const translateY = v.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, sens * 70],
+  });
+  const opacity = v.interpolate({
+    inputRange: [0, 0.15, 0.85, 1],
+    outputRange: [0, 0.8, 0.8, 0],
+  });
+  return (
+    <Animated.View
+      style={[
+        styles.trainee,
+        {
+          top: y,
+          opacity,
+          transform: [
+            {translateX},
+            {translateY},
+            {rotate: `${sens * 12}deg`},
+          ],
+        },
+      ]}
+    />
+  );
+}
+
+/**
+ * @rendu vent : rafale (sens -1 vers le haut, 1 vers le bas), traînées qui
+ * filent en biais et pastille de direction. Rendu seulement quand le sens
+ * change (événements 'vent' et 'ventFin' du moteur), boucles natives.
+ */
+export const Rafale = memo(function Rafale({sens, largeur, hauteur}) {
+  const trainees = useMemo(
+    () =>
+      Array.from({length: 12}).map((_, i) => ({
+        y: ((i * 0.618 + 0.07) % 1) * hauteur * 0.85,
+        duree: 650 + ((i * 137) % 450),
+        retard: (i * 211) % 600,
+      })),
+    [hauteur],
+  );
+  if (!sens || !largeur || !hauteur) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {trainees.map((p, i) => (
+        <Trainee
+          key={i}
+          largeur={largeur}
+          y={p.y}
+          duree={p.duree}
+          retard={p.retard}
+          sens={sens}
+        />
+      ))}
+      <View style={styles.pastilleVent}>
+        <MaterialCommunityIcons
+          name="weather-windy"
+          size={18}
+          color={C.blanc}
+        />
+        <MaterialCommunityIcons
+          name={sens < 0 ? 'arrow-up-bold' : 'arrow-down-bold'}
+          size={16}
+          color={C.blanc}
+        />
+      </View>
+    </View>
   );
 });
 
@@ -497,9 +702,44 @@ const styles = StyleSheet.create({
   immeuble: {
     position: 'absolute',
     left: 0,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
     overflow: 'hidden',
+  },
+  passagePorte: {position: 'absolute', left: 0, overflow: 'hidden'},
+  volet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    backgroundColor: '#FF6A13',
+    borderColor: '#9A3A00',
+  },
+  lameVolet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    opacity: 0.55,
+  },
+  verrou: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
+  trainee: {
+    position: 'absolute',
+    left: 0,
+    width: 90,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
+  },
+  pastilleVent: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: '#2D7FF9',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   fenetres: {
     flexDirection: 'row',
