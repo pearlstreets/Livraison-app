@@ -133,9 +133,15 @@ export const deliveryService = {
   // champs du retour à l'expéditeur. null si absente. Rejette si la lecture
   // échoue.
   async getAssignment(assignmentId) {
-    const { data } = await api.get('/api/v1/delivery/history/', { params: { page_size: 50 } });
-    const res = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : (Array.isArray(data?.data) ? data.data : []));
-    return res.find((a) => a && String(a.id) === String(assignmentId)) || null;
+    // 10 plus récentes d'abord (cas courant), 50 seulement si absente.
+    const lire = async (pageSize) => {
+      const { data } = await api.get('/api/v1/delivery/history/', { params: { page_size: pageSize } });
+      const res = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : (Array.isArray(data?.data) ? data.data : []));
+      return { res, course: res.find((a) => a && String(a.id) === String(assignmentId)) || null };
+    };
+    const premiere = await lire(10);
+    if (premiere.course || premiere.res.length < 10) return premiere.course;
+    return (await lire(50)).course;
   },
 
   async getPenalties() {
