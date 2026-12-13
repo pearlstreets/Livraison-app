@@ -21,11 +21,16 @@
  * MOTIFS (utils/jeux/memoire.js).
  *
  * Dos : bleu nuit, liseré vert et logo Pearl Streets en filigrane, discret.
+ * Colis piégé (icône 'piege') : colis rouge barré de rubans de chantier.
+ * Relief (13/12/2026) : skyline lointaine voilée derrière les immeubles,
+ * brume à l'horizon, reflet en dégradé sur les faces et le dos.
  */
 import React, {memo, useEffect, useRef, useState} from 'react';
 import {View, Image, Animated, Easing, StyleSheet, AppState} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
+import {Ionicons} from '@expo/vector-icons';
 import {LOGO_PEARL, RATIO_LOGO, PlaqueLogo} from './FondJeu';
+import {Degrade} from './Relief';
 
 export const BLEU_NUIT = '#16223F';
 export const VERT_PEARL = '#0BB58E';
@@ -40,6 +45,12 @@ const IMMEUBLES = [
   [0.67, 0.12, 1], [0.78, 0.14, 0.74], [0.9, 0.12, 0.95],
 ];
 const NUAGES = [[0.06, 0.2, 1], [0.6, 0.08, 0.85], [0.36, 0.34, 0.6]];
+// Skyline lointaine (x, largeur, hauteur relative) : plus haute, voilée de bleu, donne la profondeur.
+const LOINTAINS = [
+  [0.02, 0.1, 1.25], [0.1, 0.07, 1.6], [0.2, 0.12, 1.1], [0.33, 0.06, 1.85], [0.42, 0.11, 1.3],
+  [0.55, 0.08, 1.55], [0.64, 0.12, 1.15], [0.77, 0.07, 1.7], [0.86, 0.12, 1.2],
+];
+const REFLET = ['rgba(255,255,255,0.42)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0)'];
 
 export const IMAGES_MEMOIRE = {
   bicycle: require('../../assets/images/jeux/memoire/bicycle.webp'),
@@ -112,6 +123,16 @@ function DecorMemoire({l, h, bas = 0, actif = true}) {
       {NUAGES.map(([x, y, e], i) => (
         <Nuage key={i} x={x * l} y={80 + y * Math.max(60, horizon * 0.5)} echelle={e} derive={derive} />
       ))}
+      {LOINTAINS.map(([x, w, hh], i) => (
+        <View
+          key={`l${i}`}
+          style={[styles.lointain, {left: x * l, top: horizon - hImmeuble * hh, width: w * l, height: hImmeuble * hh}]}
+        />
+      ))}
+      <Degrade
+        colors={['rgba(225,244,255,0)', 'rgba(225,244,255,0.75)']}
+        style={{position: 'absolute', left: 0, right: 0, top: horizon - hImmeuble * 1.1, height: hImmeuble * 1.1}}
+      />
       {IMMEUBLES.map(([x, w, hh], i) => {
         const hauteur = hImmeuble * hh;
         return (
@@ -127,7 +148,7 @@ function DecorMemoire({l, h, bas = 0, actif = true}) {
           </View>
         );
       })}
-      <View style={[styles.trottoir, {top: horizon, bottom: 0}]} />
+      <Degrade colors={['#F2E4C6', '#E8D5AE']} style={[styles.trottoir, {top: horizon, bottom: 0}]} />
       <View style={[styles.bordure, {top: horizon}]} />
       <View style={[styles.plaque, {bottom: bas + (RESERVE_BAS - HAUTEUR_PLAQUE) / 2 - 2}]}>
         <PlaqueLogo hauteur={HAUTEUR_PLAQUE} />
@@ -156,6 +177,7 @@ export const rayonCarte = (largeur, hauteur) => Math.max(10, Math.min(largeur, h
 
 /** Face illustrée : fond teinté, cadre et pastille de la couleur du motif. */
 export const FaceCarte = memo(function FaceCarte({icone, couleur, largeur, hauteur}) {
+  if (icone === 'piege') return <FacePiege couleur={couleur} largeur={largeur} hauteur={hauteur} />;
   const cote = Math.min(largeur, hauteur);
   const rayon = rayonCarte(largeur, hauteur);
   const bord = Math.max(2.5, cote * 0.045);
@@ -169,9 +191,35 @@ export const FaceCarte = memo(function FaceCarte({icone, couleur, largeur, haute
       <View
         style={[styles.pastille, {width: pastille, height: pastille, borderRadius: pastille / 2, backgroundColor: couleur, bottom: cote * 0.05}]}
       />
+      <Degrade pointerEvents="none" colors={REFLET} bandes={6} style={[styles.brillance, {height: hauteur * 0.5}]} />
     </View>
   );
 });
+
+/** Colis piégé : fond rosé, rubans de chantier rouges et blancs, colis barré d'un signal. */
+function FacePiege({couleur, largeur, hauteur}) {
+  const cote = Math.min(largeur, hauteur);
+  const rayon = rayonCarte(largeur, hauteur);
+  const bord = Math.max(2.5, cote * 0.045);
+  const ruban = Math.max(6, cote * 0.13);
+  const icone = Math.round(cote * 0.46);
+  return (
+    <View style={[styles.face, {borderRadius: rayon, borderWidth: bord, borderColor: couleur, backgroundColor: teinteClaire(couleur, 0.86)}]}>
+      {[0.16, 0.84].map(y => (
+        <View key={y} style={[styles.ruban, {top: hauteur * y - ruban / 2, height: ruban, width: largeur * 1.6, left: -largeur * 0.3}]}>
+          {Array.from({length: 12}).map((_, k) => (
+            <View key={k} style={{flex: 1, backgroundColor: k % 2 ? '#FFFFFF' : couleur}} />
+          ))}
+        </View>
+      ))}
+      <Ionicons name="cube" size={icone} color={couleur} />
+      <View style={[styles.signal, {width: icone * 0.5, height: icone * 0.5, borderRadius: icone * 0.25, backgroundColor: couleur}]}>
+        <Ionicons name="warning" size={icone * 0.32} color="#FFFFFF" />
+      </View>
+      <Degrade pointerEvents="none" colors={REFLET} bandes={6} style={[styles.brillance, {height: hauteur * 0.5}]} />
+    </View>
+  );
+}
 
 /** Dos de carte Pearl Streets : bleu nuit, liseré vert, logo en filigrane discret. */
 export const DosCarte = memo(function DosCarte({largeur, hauteur}) {
@@ -186,6 +234,7 @@ export const DosCarte = memo(function DosCarte({largeur, hauteur}) {
         <View style={[styles.reflet, {width: largeur * 1.4, height: hauteur * 0.32, top: -hauteur * 0.08, left: -largeur * 0.3}]} />
         <Image source={LOGO_PEARL} style={{width: logoL, height: logoH, opacity: 0.22}} resizeMode="contain" fadeDuration={0} />
       </View>
+      <Degrade pointerEvents="none" colors={REFLET} bandes={6} style={[styles.brillance, {height: hauteur * 0.45}]} />
     </View>
   );
 });
@@ -207,7 +256,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fenetre: {width: 7, height: 10, borderRadius: 1.5, backgroundColor: '#FFFFFFAA'},
-  trottoir: {position: 'absolute', left: 0, right: 0, backgroundColor: '#F2E4C6'},
+  trottoir: {position: 'absolute', left: 0, right: 0},
+  lointain: {position: 'absolute', borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: 'rgba(120, 160, 205, 0.32)'},
+  brillance: {position: 'absolute', left: 0, right: 0, top: 0},
+  ruban: {position: 'absolute', flexDirection: 'row', transform: [{rotate: '-14deg'}], opacity: 0.9},
+  signal: {position: 'absolute', right: '22%', bottom: '24%', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFFFFF'},
   bordure: {position: 'absolute', left: 0, right: 0, height: 6, backgroundColor: '#D9C8A3'},
   plaque: {position: 'absolute', left: 0, right: 0, alignItems: 'center', opacity: 0.85},
   face: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'},

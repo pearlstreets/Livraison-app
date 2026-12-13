@@ -24,6 +24,11 @@
  * components/AlerteCourseJeu.js). Partie enregistrée à chaque vague et à la
  * pause, reprise Reprendre ou Recommencer (moins de 24 h).
  * Décor : planche à découper et étal du primeur (components/jeux/DecorCoupe.js).
+ *
+ * Relief (13/12/2026) : chaque objet en vol porte son ombre sur la planche
+ * (elle ne tourne pas avec lui) et un reflet fixe (lumière en haut à gauche),
+ * colis fragile et bonus ombrés en dégradé. Vent dès la vague 10 (moteur) :
+ * annonce, pastille de direction et rafales qui traversent la planche.
  */
 import React, {
   memo,
@@ -50,9 +55,11 @@ import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import {chargerRecord} from '../utils/jeuxRecords';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import DecorCoupe from '../components/jeux/DecorCoupe';
+import {OmbreSol, Reflet, Degrade} from '../components/jeux/Relief';
 import HudJeu from '../components/jeux/HudJeu';
 import SonJeux, {
   demarrerMusique,
@@ -127,6 +134,7 @@ const TRACE = {coeur: '#FFFFFF', lisere: '#FF8A00', halo: '#FFB300'};
 const BLEU_GLACE = '#2E9BD6';
 const VERT_BOUCLIER = '#16A34A';
 const OR_ETOILE = '#E0A100';
+const BLEU_VENT = '#2E86C1';
 const BONUS_INFO = {
   glacon: {
     couleur: BLEU_GLACE,
@@ -183,6 +191,7 @@ export default function JeuCoupeScreen({navigation}) {
   const [score, setScore] = useState(0);
   const [vies, setVies] = useState(VIES);
   const [vague, setVague] = useState(0);
+  const [vent, setVent] = useState(0); // vent de la vague : -1 à 1, 0 = calme
   const [records, setRecords] = useState(() => nettoyerRecords(null));
   const [resultat, setResultat] = useState(null); // {score, tranches, combo, vague, raison}
   const [bulles, setBulles] = useState([]);
@@ -551,8 +560,18 @@ export default function JeuCoupeScreen({navigation}) {
           if (monteRef.current) setVies(e.vies);
           ajouterBulle('', ROUGE, e.x, HAUTEUR - 130, 'heart-dislike');
         } else if (e.type === 'vague') {
-          if (monteRef.current) setVague(e.n);
+          if (monteRef.current) {
+            setVague(e.n);
+            setVent(e.vent || 0);
+          }
           ajouterBulle(t('jeuxCoupeVague', {n: e.n}), '#0E7C66');
+          if (e.vent && Date.now() - annonceBonusRef.current >= DELAI_ANNONCE_BONUS) {
+            banniereRef.current?.annoncer({
+              texte: t('jeuxCoupeAnnonceVent'),
+              icone: e.vent < 0 ? 'arrow-back' : 'arrow-forward',
+              couleur: BLEU_VENT,
+            });
+          }
           sauver();
         } else if (e.type === 'casse') {
           vibrer(true);
@@ -649,6 +668,7 @@ export default function JeuCoupeScreen({navigation}) {
       setScore(m.score);
       setVies(m.vies);
       setVague(m.vague);
+      setVent(0);
       majActifs();
       setResultat(null);
       setBulles([]);
@@ -828,8 +848,7 @@ export default function JeuCoupeScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // Fiche de la nouvelle course : « Voir la course » quitte le jeu, partie en pause.
@@ -924,6 +943,16 @@ export default function JeuCoupeScreen({navigation}) {
                 onFin={retirerJus}
               />
             ))}
+
+            {vent !== 0 && phase === 'jeu' && (
+              <Rafales sens={vent} l={taille.l} h={taille.h} />
+            )}
+            {vent !== 0 && enJeu && (
+              <View pointerEvents="none" style={[styles2.pastilleVent, {top: yAnnonces + 34}]}>
+                <Ionicons name={vent < 0 ? 'arrow-back' : 'arrow-forward'} size={14} color={C.blanc} />
+                <Ionicons name="leaf" size={13} color={C.blanc} />
+              </View>
+            )}
 
             {liste.map(o => {
               const a = animsRef.current.get(o.id);
@@ -1213,10 +1242,12 @@ function useRotation(a) {
   );
 }
 
-// Fruit entier, centré sur (x, y).
-const Fruit = memo(function Fruit({o, a, k}) {
-  const d = o.r * 2 * k;
-  const rotate = useRotation(a);
+/**
+ * Porteur d'un objet en vol, centré sur (x, y) : translation seule, ombre
+ * portée sur la planche (en bas à droite, elle ne tourne pas), contenu qui
+ * tourne, reflet fixe en haut à gauche pour les objets ronds.
+ */
+function Porteur({a, d, rotate, rond = false, children}) {
   return (
     <Animated.View
       pointerEvents="none"
@@ -1227,13 +1258,37 @@ const Fruit = memo(function Fruit({o, a, k}) {
           top: -d / 2,
           width: d,
           height: d,
-          transform: [{translateX: a.x}, {translateY: a.y}, {rotate}],
+          transform: [{translateX: a.x}, {translateY: a.y}],
         },
       ]}>
+      <OmbreSol
+        largeur={d * 0.86}
+        hauteur={d * 0.26}
+        opacite={0.3}
+        style={[styles2.ombreObjet, {left: d * 0.2, top: d * 0.9}]}
+      />
+      <Animated.View
+        style={[
+          styles2.objet,
+          {left: 0, top: 0, width: d, height: d, transform: [{rotate}]},
+        ]}>
+        {children}
+      </Animated.View>
+      {rond && <Reflet taille={d * 0.82} style={{left: d * 0.06, top: d * 0.04}} />}
+    </Animated.View>
+  );
+}
+
+// Fruit entier, centré sur (x, y).
+const Fruit = memo(function Fruit({o, a, k}) {
+  const d = o.r * 2 * k;
+  const rotate = useRotation(a);
+  return (
+    <Porteur a={a} d={d} rotate={rotate} rond>
       <Text style={[styles2.emoji, {fontSize: d * 0.8, lineHeight: d}]}>
         {FRUITS[o.sorte]?.emoji}
       </Text>
-    </Animated.View>
+    </Porteur>
   );
 });
 
@@ -1298,48 +1353,55 @@ const ColisFragile = memo(function ColisFragile({o, a, k}) {
   const d = o.r * 2 * k;
   const rotate = useRotation(a);
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles2.colis,
-        {
-          left: -d / 2,
-          top: -d / 2,
-          width: d,
-          height: d,
-          borderRadius: d * 0.12,
-          borderWidth: Math.max(1, 3 * k),
-          transform: [{translateX: a.x}, {translateY: a.y}, {rotate}],
-        },
-      ]}>
-      <View style={[styles2.ruban, {height: d * 0.16, top: d * 0.1}]} />
+    <Porteur a={a} d={d} rotate={rotate}>
       <View
         style={[
-          styles2.etiquette,
+          styles2.colis,
           {
-            width: d * 0.56,
-            height: d * 0.5,
-            borderRadius: d * 0.08,
-            marginTop: d * 0.12,
+            left: 0,
+            top: 0,
+            width: d,
+            height: d,
+            borderRadius: d * 0.12,
+            borderWidth: Math.max(1, 3 * k),
           },
         ]}>
-        <MaterialCommunityIcons
-          name="glass-fragile"
-          size={d * 0.42}
-          color={ROUGE}
+        {/* Relief du carton : lumière en haut à gauche, ombre en bas à droite */}
+        <Degrade
+          colors={['rgba(255,255,255,0.32)', 'rgba(255,255,255,0)', 'rgba(40,20,0,0.28)']}
+          start={{x: 0, y: 0}}
+          end={{x: 1, y: 1}}
+          style={StyleSheet.absoluteFill}
         />
-      </View>
-      {o.casse && (
-        <View style={StyleSheet.absoluteFill}>
+        <View style={[styles2.ruban, {height: d * 0.16, top: d * 0.1}]} />
+        <View
+          style={[
+            styles2.etiquette,
+            {
+              width: d * 0.56,
+              height: d * 0.5,
+              borderRadius: d * 0.08,
+              marginTop: d * 0.12,
+            },
+          ]}>
           <MaterialCommunityIcons
-            name="flash"
-            size={d * 0.9}
-            color="#3B2A1A"
-            style={styles2.fente}
+            name="glass-fragile"
+            size={d * 0.42}
+            color={ROUGE}
           />
         </View>
-      )}
-    </Animated.View>
+        {o.casse && (
+          <View style={StyleSheet.absoluteFill}>
+            <MaterialCommunityIcons
+              name="flash"
+              size={d * 0.9}
+              color="#3B2A1A"
+              style={styles2.fente}
+            />
+          </View>
+        )}
+      </View>
+    </Porteur>
   );
 });
 
@@ -1379,18 +1441,7 @@ const Coeur = memo(function Coeur({o, a, k, anime}) {
   });
   const coeur = pouls.interpolate({inputRange: [0, 1], outputRange: [1, 1.07]});
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles2.objet,
-        {
-          left: -d / 2,
-          top: -d / 2,
-          width: d,
-          height: d,
-          transform: [{translateX: a.x}, {translateY: a.y}, {rotate}],
-        },
-      ]}>
+    <Porteur a={a} d={d} rotate={rotate}>
       <Animated.View
         style={[
           styles2.haloCoeur,
@@ -1441,7 +1492,7 @@ const Coeur = memo(function Coeur({o, a, k, anime}) {
         color="#FFF3B0"
         style={{position: 'absolute', left: d * 0.02, bottom: d * 0.04}}
       />
-    </Animated.View>
+    </Porteur>
   );
 });
 
@@ -1512,18 +1563,7 @@ const Bonus = memo(function Bonus({o, a, k}) {
     );
   }
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles2.objet,
-        {
-          left: -d / 2,
-          top: -d / 2,
-          width: d,
-          height: d,
-          transform: [{translateX: a.x}, {translateY: a.y}, {rotate}],
-        },
-      ]}>
+    <Porteur a={a} d={d} rotate={rotate} rond={o.genre !== 'etoile'}>
       {contenu}
       <MaterialCommunityIcons
         name="star-four-points"
@@ -1531,7 +1571,63 @@ const Bonus = memo(function Bonus({o, a, k}) {
         color="#FFFFFF"
         style={{position: 'absolute', right: -d * 0.02, top: -d * 0.04}}
       />
-    </Animated.View>
+    </Porteur>
+  );
+});
+
+// Rafales de vent : traits clairs qui traversent la planche dans le sens du vent (animation native en boucle).
+const TRAITS_VENT = [0.18, 0.34, 0.47, 0.61, 0.76, 0.88];
+const Rafales = memo(function Rafales({sens, l, h}) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    v.setValue(0);
+    const boucle = Animated.loop(
+      Animated.timing(v, {
+        toValue: 1,
+        duration: 1400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+    boucle.start();
+    return () => boucle.stop();
+  }, [v]);
+  const droite = sens > 0;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {TRAITS_VENT.map((y, i) => {
+        const decale = (i * 0.37) % 1;
+        const longueur = 40 + ((i * 23) % 50);
+        const depart = droite ? -longueur : l;
+        const arrivee = droite ? l : -longueur;
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles2.trait,
+              {
+                top: y * h,
+                width: longueur,
+                opacity: 0.18 + 0.3 * Math.min(1, Math.abs(sens)),
+                transform: [
+                  {
+                    translateX: v.interpolate({
+                      inputRange: [0, 1 - decale, 1 - decale + 0.0001, 1],
+                      outputRange: [
+                        depart + (arrivee - depart) * decale,
+                        arrivee,
+                        depart,
+                        depart + (arrivee - depart) * decale,
+                      ],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        );
+      })}
+    </View>
   );
 });
 
@@ -1891,6 +1987,25 @@ const styles2 = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#FFFFFF',
     borderColor: VERT_BOUCLIER,
+  },
+  ombreObjet: {position: 'absolute'},
+  trait: {
+    position: 'absolute',
+    left: 0,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
+  },
+  pastilleVent: {
+    position: 'absolute',
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: BLEU_VENT,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   reflet: {
     position: 'absolute',

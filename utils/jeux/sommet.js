@@ -28,6 +28,19 @@
  * casque (protège d'un pot ou d'un pigeon) et filet de sécurité (rattrape
  * une chute). Les anciens bonus restent : matelas, monte-charge, colis.
  *
+ * Refonte du 13/12/2026 (plus réaliste, plus dur, jamais pareil) :
+ * - Graine par partie (`nouvelleGraine`, Date.now()) et hasard reproductible
+ *   (mulberry32, `hasardGraine`), graine gardée avec la course sauvegardée.
+ * - Difficulté CONTINUE (`niveauContinu`) : la surcharge monte sans marche
+ *   d'escalier, puis continue lentement vers SURCHARGE_MAX (asymptote) ;
+ *   l'écart minimal tend vers ECART_MIN_MAX_RATIO, toujours sous ECART_MAX_RATIO.
+ * - Motifs (`MOTIFS`) : la façade est découpée en tronçons tirés au hasard,
+ *   jamais deux fois le même de suite : libre, escalier, couloir serré,
+ *   balcons mobiles, zigzag, volets qui s'ouvrent et se ferment (largeur
+ *   minimale VOLET_L_MIN garantie atteignable) et rafales de vent ANNONCÉES
+ *   (préavis ANNONCE_RAFALE, seul moment où le vent pousse le livreur).
+ * - Heure du ciel (`heureCiel`) : jour, coucher, nuit néon, aube, au fil de la montée.
+ *
  * Partie enregistrée dans AsyncStorage par compte livreur
  * (records, phase et course en cours). Une course reprise repart du
  * trottoir en gardant étages, colis et bonus actifs.
@@ -73,17 +86,27 @@ export const INVULNERABLE = 0.8; // secondes protégées après un coup paré pa
 // Un pigeon ne blesse qu'après ce temps à l'écran : né au bord, il touchait
 // parfois un livreur collé au bord avant d'être visible (temps de jeu, 0,36 s réelle).
 export const PIGEON_VU_MIN = 0.25;
-export const SURCHARGE_MAX = 0.9;
+// Asymptote de la surcharge : +90 % au niveau 7, puis on s'en approche lentement sans jamais l'atteindre.
+export const SURCHARGE_MAX = 1.3;
+export const SURCHARGE_PALIER = 0.15; // pente jusqu'au niveau 7
+export const SURCHARGE_COUDE = 6; // niveau (continu) où la pente devient asymptotique
 // Une nacelle ne file jamais plus vite que 80 % de la course du livreur : on la rattrape toujours.
 export const V_NACELLE_MAX = 0.8 * VX_MAX;
 export const ALERTE_MIN = 0.6; // préavis minimal d'un pot (temps de jeu)
 export const ALERTE_RIDEAU = 0.8; // préavis d'un rideau de pots : le temps d'aller jusqu'au trou
-export const ECART_MIN_MAX_RATIO = 0.78; // l'écart minimal ne dépasse jamais 0,78 saut
+export const ECART_MIN_MAX_RATIO = 0.82; // l'écart minimal tend vers 0,82 saut (toujours sous ECART_MAX_RATIO)
 export const DEBUT_POTS = 450;
 export const DEBUT_PIGEONS = 800;
 export const VENT_BONUS_MAX = 0.3;
+// Rafales annoncées (motif « rafales ») : préavis, durée, pause entre deux.
+export const ANNONCE_RAFALE = 1.1;
+export const RAMPE_RAFALE = 0.25; // montée et descente douces du vent
+// Volets : largeur qui respire entre VOLET_L_MIN (fermés) et VOLET_L_MAX (ouverts).
+export const VOLET_L_MIN = 50;
+export const VOLET_L_MAX = 96;
+export const COULOIR_L = 54; // balcons étroits du couloir
 
-export const LARGEURS = { sol: MONDE_L, balcon: 74, nacelle: 70, store: 80, trampo: 74, monte: 84 };
+export const LARGEURS = { sol: MONDE_L, balcon: 74, nacelle: 70, store: 80, trampo: 74, monte: 84, volet: VOLET_L_MIN };
 
 export function hauteurSaut(v = V_SAUT) {
   return (v * v) / (2 * GRAVITE);
@@ -123,9 +146,22 @@ export function difficulte(hauteur) {
   return 1 - Math.exp(-Math.max(0, hauteur) / 1100);
 }
 
-/** Accélération des pièges dès le niveau 2 : +15 % par niveau, plafonnée. */
-export function surcharge(palier) {
-  return Math.min(SURCHARGE_MAX, Math.max(0, palier) * 0.15);
+/** Niveau continu (0 au trottoir, 1 au 50e étage, 1,5 au 75e...) : la difficulté monte sans marche. */
+export function niveauContinu(hauteur) {
+  return Math.max(0, Number(hauteur) || 0) / (ETAGE * ETAGES_PALIER);
+}
+
+/**
+ * Accélération des pièges : +15 % par niveau (continu) jusqu'au niveau 7,
+ * puis elle continue de monter lentement vers SURCHARGE_MAX sans l'atteindre.
+ */
+export function surcharge(niveau) {
+  const n = Math.max(0, Number(niveau) || 0);
+  if (n <= SURCHARGE_COUDE) return n * SURCHARGE_PALIER;
+  const base = SURCHARGE_COUDE * SURCHARGE_PALIER;
+  const reste = SURCHARGE_MAX - base;
+  // Raccord sans cassure de pente : même pente au coude, puis asymptote.
+  return base + reste * (1 - Math.exp(-((n - SURCHARGE_COUDE) * SURCHARGE_PALIER) / reste));
 }
 
 /** Accents possibles d'un niveau (tous dessinés avec le décor existant). */
@@ -198,11 +234,13 @@ export function ventMax(palier) {
 export function reglagesPieges(hauteur) {
   const d = difficulte(hauteur);
   const pal = palierDe(hauteur);
-  const k = surcharge(pal);
+  const n = niveauContinu(hauteur);
+  const k = surcharge(n);
   return {
     d,
     palier: pal,
-    ecarts: ecarts(d, pal),
+    niveau: n,
+    ecarts: ecarts(d, n),
     intervallePot: lerp(4.5, 1.9, d) / (1 + k),
     vitessePot: lerp(340, 560, d) * (1 + k * 0.5),
     alertePot: Math.max(ALERTE_MIN, lerp(0.9, 0.6, d)),
@@ -212,7 +250,14 @@ export function reglagesPieges(hauteur) {
     nbPots: nbPots(pal),
     nbPigeons: nbPigeons(pal),
     vent: ventMax(pal),
+    rafale: forceRafale(pal),
   };
+}
+
+/** Force d'une rafale annoncée : 60 % du vent maximal du palier, puis plus fort, toujours bornée par ventMax. */
+export function forceRafale(palier) {
+  const v = ventMax(Math.max(1, palier));
+  return v * Math.min(0.9, 0.6 + 0.04 * Math.max(0, palier - 1));
 }
 
 /** Palier atteint (tous les ETAGES_PALIER étages) : 0, 1, 2... */
@@ -224,16 +269,34 @@ function lerp(a, b, k) {
   return a + (b - a) * k;
 }
 
-/** Écart vertical entre deux plateformes de la chaîne, selon la difficulté et le palier. */
-export function ecarts(d, palier = 0) {
-  const haut = Math.min(ECART_MIN_MAX_RATIO, 0.68 + 0.02 * Math.max(0, palier));
+/**
+ * Écart vertical entre deux plateformes de la chaîne, selon la difficulté et
+ * le niveau (continu) : l'écart minimal part de 0,68 saut et tend vers
+ * ECART_MIN_MAX_RATIO, l'écart maximal ne dépasse jamais ECART_MAX_RATIO.
+ */
+export function ecarts(d, niveau = 0) {
+  const n = Math.max(0, Number(niveau) || 0);
+  const haut = ECART_MIN_MAX_RATIO - (ECART_MIN_MAX_RATIO - 0.68) * Math.exp(-n / 5);
   return {
     min: lerp(48, haut * H_SAUT, d),
     max: Math.min(ECART_MAX_RATIO * H_SAUT, lerp(84, ECART_MAX_RATIO * H_SAUT, d)),
   };
 }
 
-/** Hasard reproductible (tests). */
+/** Graine d'une nouvelle partie : l'heure du téléphone, en entier 32 bits. */
+export function nouvelleGraine() {
+  return Date.now() % 4294967296;
+}
+
+/** Graine valable (entier 32 bits non signé) ou null. */
+export function graineValide(g) {
+  if (typeof g !== 'number' && typeof g !== 'string') return null;
+  if (g === '') return null;
+  const n = Number(g);
+  return Number.isInteger(n) && n >= 0 && n < 4294967296 ? n : null;
+}
+
+/** Hasard reproductible (mulberry32) : même graine, même partie. */
 export function hasardGraine(graine = 1) {
   let a = graine >>> 0;
   return function hasard() {
@@ -269,6 +332,69 @@ export function probasTypes(d, hauteur, accents = []) {
   return { pMonte, pTrampo, pStore, pNacelle };
 }
 
+/**
+ * Motifs de la façade, par tronçons de 450 à 800 unités tirés au hasard
+ * (graine de la partie), jamais deux fois le même de suite. `des` : hauteur
+ * (niveau compris) à partir de laquelle le motif peut sortir ; `poids` : chance
+ * relative. Le tout premier tronçon est toujours « libre » (prise en main).
+ */
+export const MOTIFS = {
+  libre: { des: 0, poids: 1.4 },
+  escalier: { des: 400, poids: 1 },
+  couloir: { des: 700, poids: 1 },
+  mobiles: { des: 1000, poids: 1 },
+  zigzag: { des: 1400, poids: 0.9 },
+  volets: { des: 1900, poids: 1 },
+  rafales: { des: ETAGE * ETAGES_PALIER, poids: 1.1 },
+};
+export const NOMS_MOTIFS = Object.keys(MOTIFS);
+export const PREMIER_MOTIF = 600; // hauteur du premier tronçon libre
+
+/** Motif suivant : jamais le même que `avant`, « libre » de plus en plus rare en montant. */
+export function choisirMotif(hEff, avant, r) {
+  const n = niveauContinu(hEff);
+  const dispo = NOMS_MOTIFS.filter((k) => k !== avant && hEff >= MOTIFS[k].des);
+  if (!dispo.length) return 'libre';
+  const poids = dispo.map((k) => (k === 'libre' ? Math.max(0.35, MOTIFS.libre.poids - 0.2 * n) : MOTIFS[k].poids));
+  let x = r() * poids.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < dispo.length; i += 1) {
+    x -= poids[i];
+    if (x < 0) return dispo[i];
+  }
+  return dispo[dispo.length - 1];
+}
+
+/** Tronçon (motif) qui contient la hauteur y de la course, ou null. */
+export function motifA(e, y) {
+  const segs = e.segments || [];
+  for (let i = segs.length - 1; i >= 0; i -= 1) {
+    if (y >= segs[i].y0 && y < segs[i].y1) return segs[i];
+  }
+  return null;
+}
+
+/**
+ * Heure du ciel selon la hauteur (niveau compris) : un cycle tous les trois
+ * niveaux, jour, coucher de soleil, nuit néon (indigo, jamais noire), aube.
+ * Rend {de, vers, k (0 à 1, fondu de `de` vers `vers`), nuit (0 jour, 1 nuit)}.
+ */
+export const CIELS = ['jour', 'coucher', 'nuit', 'aube'];
+const NUIT_CIEL = { jour: 0, coucher: 0.45, nuit: 1, aube: 0.35 };
+const CYCLE_CIEL = [[0, 'jour'], [0.7, 'jour'], [1.1, 'coucher'], [1.5, 'nuit'], [2.4, 'nuit'], [2.75, 'aube'], [3, 'jour']];
+export function heureCiel(hauteur) {
+  const u = niveauContinu(hauteur) % 3;
+  for (let i = 0; i < CYCLE_CIEL.length - 1; i += 1) {
+    const [a, de] = CYCLE_CIEL[i];
+    const [b, vers] = CYCLE_CIEL[i + 1];
+    if (u >= a && u < b) {
+      const lin = (u - a) / (b - a);
+      const k = lin * lin * (3 - 2 * lin); // fondu doux
+      return { de, vers, k: de === vers ? 0 : k, nuit: lerp(NUIT_CIEL[de], NUIT_CIEL[vers], k) };
+    }
+  }
+  return { de: 'jour', vers: 'jour', k: 0, nuit: 0 };
+}
+
 function choisirType(d, hauteur, r, accents) {
   const x = r();
   const { pMonte, pTrampo, pStore, pNacelle } = probasTypes(d, hauteur, accents);
@@ -284,8 +410,29 @@ function accentsA(e, hEff) {
   return accentsNiveau(palierDe(hEff), e.ordre || ACCENTS);
 }
 
-function creerPlateforme(e, type, x, y, chaine, hEff = y, accents = [], l = LARGEURS[type]) {
+function creerPlateforme(e, type, x, y, chaine, hEff = y, accents = [], l = LARGEURS[type], options = {}) {
   const p = { id: e.idSuivant++, type, x, y, l, chaine, dechire: false, vy: 0, rot: 0 };
+  if (type === 'volet') {
+    // Volets : centre fixe, largeur qui respire entre VOLET_L_MIN et VOLET_L_MAX.
+    // Créés fermés (largeur minimale, celle qui est garantie atteignable).
+    p.cx = x + l / 2;
+    p.lMin = VOLET_L_MIN;
+    p.lMax = VOLET_L_MAX;
+    p.l = VOLET_L_MIN;
+    p.x = p.cx - p.l / 2;
+    p.w = lerp(2.0, 2.8, e.hasard()) * (1 + 0.15 * Math.min(4, niveauContinu(hEff)) / 4);
+    p.phase = -Math.PI / 2 - e.t * p.w; // fermé à l'instant de sa création
+  }
+  if (options.mobile) {
+    // Balcon mobile : glisse comme une nacelle, un peu moins loin, jamais plus vite que V_NACELLE_MAX.
+    const d = difficulte(hEff);
+    const amplitude = lerp(50, 110, d) + e.hasard() * 20;
+    p.mobile = true;
+    p.xMin = Math.max(0, x - amplitude);
+    p.xMax = Math.min(MONDE_L - l, x + amplitude);
+    const v = Math.min(V_NACELLE_MAX, reglagesPieges(hEff).vitesseNacelle * 0.9);
+    p.vx = (e.hasard() < 0.5 ? -1 : 1) * v;
+  }
   if (type === 'nacelle') {
     const d = difficulte(hEff);
     const fort = accents.includes('nacelles');
@@ -307,21 +454,53 @@ export function genererJusqua(e, yMax) {
     const hEff = y + (e.hBase || 0);
     const d = difficulte(hEff);
     const pal = palierDe(hEff);
+    const niv = niveauContinu(hEff);
     const acc = accentsA(e, hEff);
+    // Nouveau tronçon de façade : motif tiré avec la graine de la partie.
+    if (e.motifFin == null) { e.motifFin = PREMIER_MOTIF; e.motifGen = 'libre'; }
+    if (y >= e.motifFin) {
+      const nom = choisirMotif(hEff, e.motifGen, r);
+      e.motifGen = nom;
+      e.motifFin = y + lerp(450, 800, r());
+      e.sensMotif = r() < 0.5 ? -1 : 1;
+      if (!e.segments) e.segments = [];
+      e.segments.push({ nom, y0: y, y1: e.motifFin });
+    }
+    const motif = e.motifGen || 'libre';
     // Bonus attendu : balcon fixe d'office, pour garder un bonus tous les 13 à 22 étages.
     const bonusDu = y >= e.prochainBonus && TYPES_BONUS.some((k) => y >= BONUS[k].des && k !== e.dernierBonus);
-    const tire = choisirType(d, hEff, r, acc);
-    const type = bonusDu ? 'balcon' : tire;
-    const l = largeurPlateforme(type, acc);
-    let x = r() * (MONDE_L - l);
-    // Zigzag : la plateforme suivante part loin de l'autre côté (toujours atteignable, la façade boucle).
-    const pZig = dose('zigzag', pal, acc);
-    if (pZig > 0 && e.dernierCentre != null && r() < pZig) {
-      const decal = (110 + r() * 70) * (r() < 0.5 ? -1 : 1);
-      const centre = (((e.dernierCentre + decal) % MONDE_L) + MONDE_L) % MONDE_L;
-      x = Math.max(0, Math.min(MONDE_L - l, centre - l / 2));
+    let tire = choisirType(d, hEff, r, acc);
+    let mobile = false;
+    if (motif === 'couloir' || motif === 'escalier') {
+      // Couloir et escalier : appuis fixes (pas de nacelle qui casserait le dessin).
+      if (tire === 'nacelle') tire = 'balcon';
+    } else if (motif === 'mobiles') {
+      if (tire === 'balcon' || tire === 'store') { tire = 'balcon'; mobile = r() < 0.75; }
+    } else if (motif === 'volets') {
+      if (tire !== 'trampo' && tire !== 'monte' && r() < 0.7) tire = 'volet';
     }
-    const p = creerPlateforme(e, type, x, y, true, hEff, acc, l);
+    const type = bonusDu ? 'balcon' : tire;
+    if (bonusDu) mobile = false;
+    let l = largeurPlateforme(type, acc);
+    if (motif === 'couloir' && (type === 'balcon' || type === 'store')) l = Math.min(l, COULOIR_L);
+    if (type === 'volet') l = VOLET_L_MAX;
+    let x = r() * (MONDE_L - l);
+    const recentrer = (decal) => {
+      const centre = (((e.dernierCentre + decal) % MONDE_L) + MONDE_L) % MONDE_L;
+      return Math.max(0, Math.min(MONDE_L - l, centre - l / 2));
+    };
+    // Zigzag : la plateforme suivante part loin de l'autre côté (toujours atteignable, la façade boucle).
+    const pZig = motif === 'zigzag' ? 0.9 : dose('zigzag', pal, acc);
+    if (e.dernierCentre != null && motif === 'couloir') {
+      // Couloir serré : on reste dans une colonne étroite, à viser juste.
+      x = recentrer((r() - 0.5) * 70);
+    } else if (e.dernierCentre != null && motif === 'escalier') {
+      // Escalier : toujours du même côté, marche après marche (la façade boucle).
+      x = recentrer(e.sensMotif * lerp(70, 100, r()));
+    } else if (pZig > 0 && e.dernierCentre != null && r() < pZig) {
+      x = recentrer((110 + r() * 70) * (r() < 0.5 ? -1 : 1));
+    }
+    const p = creerPlateforme(e, type, x, y, true, hEff, acc, l, { mobile });
     e.dernierCentre = x + l / 2;
     const dispo = type === 'balcon' && y >= e.prochainBonus
       ? TYPES_BONUS.filter((k) => y >= BONUS[k].des && k !== e.dernierBonus)
@@ -335,14 +514,16 @@ export function genererJusqua(e, yMax) {
     } else if ((type === 'balcon' || type === 'nacelle') && r() < 0.12) {
       e.colisListe.push({ id: e.idSuivant++, x: p.x + l / 2, y: y + 34, pris: false });
     }
-    const { min, max } = ecarts(d, pal);
-    const ecart = lerp(min, max, r());
+    const { min, max } = ecarts(d, niv);
+    // Rafales : écart maximal un peu réduit, le vent peut gêner pendant le saut.
+    const maxM = motif === 'rafales' ? Math.min(max, 0.8 * H_SAUT) : max;
+    const ecart = lerp(Math.min(min, maxM), maxM, r());
     // Leurre ou appui de plus entre deux plateformes de la chaîne (que des stores avec « fragile »).
     if (ecart > 55 && r() < lerp(0.3, 0.6, d)) {
       const leurre = r() < lerp(0.4, 0.85, d) || acc.includes('fragile') ? 'store' : 'balcon';
       const ll = largeurPlateforme(leurre, acc);
       let lx = r() * (MONDE_L - ll);
-      if (Math.abs(lx - x) < ll + 12) lx = (x + MONDE_L / 2) % (MONDE_L - ll);
+      if (Math.abs(lx - p.x) < ll + 12) lx = (p.x + MONDE_L / 2) % (MONDE_L - ll);
       const ly = y + ecart * lerp(0.35, 0.65, r());
       creerPlateforme(e, leurre, lx, ly, false, ly + (e.hBase || 0), acc, ll);
     }
@@ -358,13 +539,20 @@ export function genererJusqua(e, yMax) {
  * Partie neuve : le livreur part du trottoir. `visibleH` : hauteur d'écran en unités.
  * `hBase` : hauteur déjà montée avant une reprise (garde la difficulté du niveau).
  */
-export function partieNeuve(visibleH = 640, hasard = Math.random, hBase = 0) {
+export function partieNeuve(visibleH = 640, hasard, hBase = 0) {
+  // `hasard` : fonction (tests), graine (nombre) ou rien (graine neuve, Date.now()).
+  let graine = null;
+  if (typeof hasard !== 'function') {
+    graine = graineValide(hasard) ?? nouvelleGraine();
+    hasard = hasardGraine(graine);
+  }
   const e = {
+    graine,
     hBase: Math.max(0, Number(hBase) || 0),
     ordre: ordreAccents(hasard),
     dernierCentre: null,
     phase: 'jeu', // jeu | chute | fin
-    joueur: { x: MONDE_L / 2, y: 0, vx: 0, vy: V_SAUT, regard: 1, rot: 0 },
+    joueur: { x: MONDE_L / 2, y: 0, vx: 0, vy: V_SAUT, regard: 1, rot: 0, rebond: 0 },
     cam: 0,
     visibleH,
     hautMax: 0,
@@ -390,7 +578,15 @@ export function partieNeuve(visibleH = 640, hasard = Math.random, hBase = 0) {
     minPigeon: 6,
     palier: 0,
     annonce: 0,
-    vent: 0,
+    vent: 0, // vent qui pousse le livreur (rafales annoncées seulement)
+    rafale: null, // {dir, force, annonce, reste} : annonce > 0 = préavis, puis le vent souffle
+    minRafale: 1.5,
+    segments: [], // tronçons de façade {nom, y0, y1}
+    motif: 'libre', // motif du tronçon où est le livreur
+    motifGen: 'libre',
+    motifFin: PREMIER_MOTIF,
+    sensMotif: 1,
+    annonceMotif: 0,
     cause: null,
     t: 0,
   };
@@ -476,6 +672,7 @@ export function restaurerBonus(e, sauves) {
 
 function rebondir(e, v) {
   e.joueur.vy = v;
+  e.joueur.rebond = e.t; // pour l'écrasement du livreur au contact (dessin)
 }
 
 function toucheCorps(j, cx, cy, demiL, demiH) {
@@ -504,7 +701,12 @@ export function avancer(e, dtBrut, dir) {
 
     // Plateformes mobiles et stores déchirés.
     for (const p of e.plateformes) {
-      if (p.type === 'nacelle') {
+      if (p.type === 'volet') {
+        const k = 0.5 + 0.5 * Math.sin(e.t * p.w + p.phase);
+        p.l = p.lMin + (p.lMax - p.lMin) * k;
+        p.x = p.cx - p.l / 2;
+      }
+      if (p.type === 'nacelle' || p.mobile) {
         p.x += p.vx * h;
         if (p.x < p.xMin) { p.x = p.xMin; p.vx = Math.abs(p.vx); }
         if (p.x > p.xMax) { p.x = p.xMax; p.vx = -Math.abs(p.vx); }
@@ -517,15 +719,27 @@ export function avancer(e, dtBrut, dir) {
     }
 
     const piedsAvant = j.y;
-    e.vent = Math.sin(e.t * 0.7) * ventMax(e.palier);
+    // Vent : seulement pendant une rafale ANNONCÉE (motif « rafales »), jamais en douce.
+    e.vent = 0;
+    if (e.rafale) {
+      const ra = e.rafale;
+      if (ra.annonce > 0) ra.annonce -= h;
+      else {
+        ra.reste -= h;
+        const rampe = Math.min(1, (ra.duree - ra.reste) / RAMPE_RAFALE, Math.max(0, ra.reste) / RAMPE_RAFALE);
+        e.vent = ra.dir * ra.force * Math.max(0, rampe);
+        if (ra.reste <= 0) e.rafale = null;
+      }
+    }
     if (e.aimant > 0) e.aimant = Math.max(0, e.aimant - h);
     if (e.casque > 0) e.casque = Math.max(0, e.casque - h);
     if (e.filet > 0) e.filet = Math.max(0, e.filet - h);
     if (e.invuln > 0) e.invuln = Math.max(0, e.invuln - h);
-    // Vent retiré du livreur (15/11/2026) : invisible, il le faisait glisser
-    // tout seul plusieurs secondes d'un côté dès que le doigt s'arrêtait.
-    pasJoueur(j, e.phase === 'jeu' ? dir : 0, h, 0);
+    // Vent retiré du livreur le 15/11/2026 (invisible, il glissait tout seul) ;
+    // revenu le 13/12 seulement en rafales annoncées et dessinées.
+    pasJoueur(j, e.phase === 'jeu' ? dir : 0, h, e.phase === 'jeu' ? e.vent : 0);
     if (e.annonce > 0) e.annonce -= h;
+    if (e.annonceMotif > 0) e.annonceMotif -= h;
     if (e.phase === 'chute') j.rot += 500 * h;
 
     if (e.phase === 'jeu') {
@@ -602,6 +816,15 @@ export function avancer(e, dtBrut, dir) {
           e.annonce = DUREE_ANNONCE;
           evts.push('palier');
         }
+        // Nouveau tronçon sous les pieds : motif annoncé.
+        const seg = motifA(e, j.y);
+        if (seg && seg.nom !== e.motif) {
+          e.motif = seg.nom;
+          if (seg.nom !== 'libre') {
+            e.annonceMotif = DUREE_ANNONCE;
+            evts.push('motif');
+          }
+        }
       }
     }
 
@@ -630,6 +853,21 @@ export function avancer(e, dtBrut, dir) {
       const hEff = e.hautMax + (e.hBase || 0);
       const reg = reglagesPieges(hEff);
       const acc = accentsA(e, hEff);
+      // Rafales annoncées : préavis ANNONCE_RAFALE, puis 1,6 à 2,6 s de vent.
+      // Hors du motif « rafales » : une rafale annoncée est annulée, une rafale en cours retombe aussitôt.
+      if (e.motif !== 'rafales' && e.rafale) {
+        if (e.rafale.annonce > 0) e.rafale = null;
+        else if (e.rafale.reste > RAMPE_RAFALE) e.rafale.reste = RAMPE_RAFALE;
+      }
+      if (e.motif === 'rafales' && !e.rafale) {
+        e.minRafale -= h;
+        if (e.minRafale <= 0) {
+          const duree = lerp(1.6, 2.6, r());
+          e.rafale = { dir: r() < 0.5 ? -1 : 1, force: reg.rafale, annonce: ANNONCE_RAFALE, reste: duree, duree };
+          e.minRafale = lerp(1.4, 3, r()) / (1 + surcharge(reg.niveau) * 0.3);
+          evts.push('rafale');
+        }
+      }
       if (e.hautMax > DEBUT_POTS) {
         e.minPot -= h;
         if (e.minPot <= 0) {
@@ -717,6 +955,7 @@ export function avancer(e, dtBrut, dir) {
   e.pots = e.pots.filter((p) => p.y > bas);
   e.bonusListe = e.bonusListe.filter((b) => !b.pris && b.y > bas);
   e.pigeons = e.pigeons.filter((g) => g.y > bas && g.x > -160 && g.x < MONDE_L + 160);
+  if (e.segments && e.segments.length > 1) e.segments = e.segments.filter((g) => g.y1 > bas);
   genererJusqua(e, e.cam + e.visibleH * 1.6);
 
   e.etage = Math.floor(e.hautMax / ETAGE) + (e.etageBase || 0);
@@ -740,13 +979,27 @@ export function niveauSommet(etage) {
 /** Ce qu'il faut garder d'une course pour la reprendre plus tard. */
 export function instantaneCourse(e) {
   if (!e) return null;
-  return {etage: entierJeu(e.etage), colis: entierJeu(e.colis), score: entierJeu(e.score), bonus: bonusActifs(e)};
+  const out = {etage: entierJeu(e.etage), colis: entierJeu(e.colis), score: entierJeu(e.score), bonus: bonusActifs(e)};
+  if (graineValide(e.graine) != null) out.graine = e.graine;
+  return out;
 }
 
-/** Reprise : le livreur repart du trottoir avec ses étages, colis et bonus. */
-export function reprendreCourse(sauvee, visibleH = 640, hasard = Math.random) {
-  const base = sauvee && typeof sauvee === 'object' ? entierJeu(sauvee.etage) * ETAGE : 0;
-  const e = partieNeuve(visibleH, hasard, base);
+/**
+ * Reprise : le livreur repart du trottoir avec ses étages, colis et bonus.
+ * La graine sauvée (absente des anciennes sauvegardes : graine neuve) rend
+ * la suite reproductible : hasard tiré de la graine et de l'étage atteint.
+ */
+export function reprendreCourse(sauvee, visibleH = 640, hasard) {
+  const ok = sauvee && typeof sauvee === 'object';
+  const base = ok ? entierJeu(sauvee.etage) * ETAGE : 0;
+  let graine = ok ? graineValide(sauvee.graine) : null;
+  let fn = hasard;
+  if (typeof fn !== 'function') {
+    if (graine == null) graine = nouvelleGraine();
+    fn = hasardGraine((graine + Math.imul(entierJeu(ok ? sauvee.etage : 0), 0x9e3779b1)) >>> 0);
+  }
+  const e = partieNeuve(visibleH, fn, base);
+  e.graine = graine;
   if (sauvee && typeof sauvee === 'object') {
     e.etageBase = entierJeu(sauvee.etage);
     e.colis = entierJeu(sauvee.colis);
@@ -789,6 +1042,9 @@ export function nettoyerSauvegarde(brut) {
         bonus[k] = Number.isFinite(v) ? Math.max(0, Math.min(BONUS[k].duree, v)) : 0;
       }
       course = {etage, colis: Math.max(0, colis), score: etage + Math.max(0, colis) * POINTS_COLIS, bonus};
+      // Graine de la partie (absente des anciennes sauvegardes : une neuve sera tirée à la reprise).
+      const graine = graineValide(c.graine);
+      if (graine != null) course.graine = graine;
     }
     if (phase === 'pause' && !course) phase = 'accueil';
     const score = course ? course.score : 0;

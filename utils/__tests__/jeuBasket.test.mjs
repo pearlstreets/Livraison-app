@@ -10,7 +10,7 @@ import {
 const NIVEAUX = Array.from({ length: 15 }, (_, i) => i + 1);
 
 test('progression des niveaux : distance, panier mobile, vent, objectif', () => {
-  const r = NIVEAUX.map(reglagesNiveau);
+  const r = NIVEAUX.map((n) => reglagesNiveau(n));
   assert.ok(r[0].distance < r[1].distance && r[1].distance < r[2].distance, 'distance 1 à 3');
   [0, 1, 2].forEach((i) => { assert.equal(r[i].amplitude, 0); assert.equal(r[i].vent, 0); });
   [3, 4, 5].forEach((i) => { assert.ok(r[i].amplitude > 0); assert.equal(r[i].vent, 0); });
@@ -136,4 +136,72 @@ test('sauvegarde puis reprise', () => {
   assert.equal(tempsRestant, 12345);
   assert.equal(partieReprise({}).tempsRestant, DUREE_NIVEAU * 1000);
   assert.equal(partieReprise(null).partie.niveau, 1);
+});
+
+// Variété du 13/12/2026 (reprise d'AppUser, PR #11778) : graine de partie, formes du mouvement, cercle qui rétrécit.
+const B = await import('../jeuBasket.js');
+
+test('graine : niveaux 1 à 3 inchangés, ensuite mouvement, départ et distance propres à la partie', () => {
+  for (let n = 1; n <= 3; n += 1) assert.deepEqual(reglagesNiveau(n, 123), reglagesNiveau(n));
+  const suite = (g) => Array.from({ length: 12 }, (_, i) => {
+    const r = reglagesNiveau(i + 4, g);
+    return `${r.forme}:${r.dephasage.toFixed(3)}:${r.distance.toFixed(2)}`;
+  }).join('|');
+  assert.equal(suite(77), suite(77));
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map(suite)).size >= 5);
+  const formes = new Set();
+  for (const g of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (let n = 4; n <= 40; n += 1) {
+      const r = reglagesNiveau(n, g);
+      const base = reglagesNiveau(n);
+      formes.add(r.forme);
+      assert.ok(B.FORMES_PANIER.includes(r.forme));
+      assert.ok(r.dephasage >= 0 && r.dephasage < 1);
+      assert.ok(Math.abs(r.distance - base.distance) <= 0.2 + 1e-9 && r.distance >= 4.3 && r.distance <= 6.5);
+      // Objectif, temps, vent et amplitude inchangés : seule la façon de bouger change.
+      ['objectif', 'duree', 'vent', 'amplitude', 'periode', 'rayon'].forEach((k) => assert.equal(r[k], base[k], `${k} niveau ${n}`));
+    }
+  }
+  assert.equal(formes.size, 3);
+});
+
+test('formes du mouvement : toujours entre -1 et 1, saccade avec arrêts aux bords', () => {
+  for (const f of B.FORMES_PANIER) {
+    for (let p = 0; p <= 1; p += 0.01) assert.ok(Math.abs(B.formePanier(f, p)) <= 1 + 1e-9, `${f} ${p}`);
+  }
+  assert.equal(B.formePanier('saccade', 0.25), 1);
+  assert.equal(B.formePanier('saccade', 0.2), 1);
+  const r = reglagesNiveau(5, 9);
+  for (let p = 0; p < 1; p += 0.05) assert.ok(Math.abs(B.xPanier(r, p)) <= r.amplitude + 1e-9);
+});
+
+test('cercle : même taille jusqu au niveau 7, puis rétrécit sans passer sous le minimum', () => {
+  for (let n = 1; n <= 7; n += 1) assert.equal(reglagesNiveau(n).rayon, B.RAYON_CERCLE);
+  assert.ok(reglagesNiveau(8).rayon < B.RAYON_CERCLE);
+  for (let n = 9; n <= 60; n += 1) {
+    assert.ok(reglagesNiveau(n).rayon <= reglagesNiveau(n - 1).rayon);
+    assert.ok(reglagesNiveau(n).rayon >= B.RAYON_MINI);
+  }
+  assert.equal(reglagesNiveau(500).rayon, B.RAYON_MINI);
+});
+
+test('toujours faisable avec la graine : tir idéal parfait à chaque niveau, panier où qu il soit', () => {
+  for (const g of [3, 99, 2024]) {
+    for (let n = 1; n <= 30; n += 1) {
+      const reg = { ...reglagesNiveau(n, g), vent: 0 };
+      for (let p = 0; p < 1; p += 0.125) {
+        const hx = B.xPanier(reg, p);
+        assert.equal(simulerTir(tirIdeal(reg, hx), reg, hx).issue, 'parfait', `graine ${g} niveau ${n} phase ${p}`);
+      }
+    }
+  }
+});
+
+test('graine gardée par la sauvegarde, nouvelle à chaque partie', () => {
+  const p = creerPartie(6, 4242);
+  assert.equal(p.graine, 4242);
+  const { partie } = partieReprise(JSON.parse(JSON.stringify(etatSauvegarde(p, 9000))));
+  assert.equal(partie.graine, 4242);
+  assert.ok(partieReprise({ niveau: 2 }).partie.graine > 0);
+  assert.ok(new Set(Array.from({ length: 5 }, () => creerPartie(1).graine)).size > 1);
 });

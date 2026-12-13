@@ -8,6 +8,8 @@
  * haut). Passage franchi +1, colis attrapé +5, client servi en passant bas
  * devant son balcon +3. Bonus spéciaux : bouclier, aimant, points doublés.
  * Médaille et nouveau décor tous les 10 passages (utils/jeux/drone.js).
+ * Motifs annoncés : rafales de vent, couloirs d'immeubles collés, portes à
+ * volets, pluie de colis ; ville tirée de la graine de la partie.
  *
  * Batterie : boucle requestAnimationFrame plafonnée à 60 images par seconde,
  * état dans des refs, dessin par Animated.Value.setValue (aucun rendu React
@@ -38,6 +40,7 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import HudJeu from '../components/jeux/HudJeu';
@@ -63,6 +66,8 @@ import {
   Couche,
   Obstacle,
   DessinDrone,
+  CielBandes,
+  Rafale,
   OR,
   VERT,
   DECORS,
@@ -81,6 +86,7 @@ import {
   avancer,
   impulsion,
   centreObstacle,
+  ouverturePorte,
   niveauPalier,
   niveauJeu,
   medaille,
@@ -118,6 +124,15 @@ const CLE_MEDAILLE = {
   or: 'jeuxDroneOr',
 };
 const PERIODE_RUE = 90; // unités entre deux traits de la chaussée
+// Annonce des motifs (Ionicons) : couloir, portes, pluie de colis. Le vent a sa propre annonce.
+// @rendu colis @rendu couloir @rendu portes (annonces), @rendu vent (événement 'vent').
+const ANNONCE_MOTIF = {
+  couloir: {cle: 'jeuxDroneCouloir', icone: 'swap-horizontal', couleur: '#6D597A'},
+  portes: {cle: 'jeuxDronePortes', icone: 'lock-open', couleur: '#FF6A13'},
+  colis: {cle: 'jeuxDronePluieColis', icone: 'cube', couleur: '#D99A00'},
+};
+// Graine des silhouettes (entier positif, borné pour silhouettes()).
+const graineVille = g => (((Number(g) || 0) % 233280) + 233280) % 233280;
 const HUD_BONUS_MS = 250; // rafraîchissement des jauges de bonus (seulement en vol, bonus actif)
 const EN_JEU = ['pret', 'vol', 'reprise', 'chute'];
 // Hauteur réservée au HUD (components/jeux/HudJeu.js) : rangée du score (36)
@@ -144,6 +159,8 @@ function instantane(o) {
     livre: o.livre,
     bonus: o.bonus || null,
     bonusPris: !!o.bonusPris,
+    porte: !!o.porte,
+    couloir: !!o.couloir,
   };
 }
 
@@ -160,6 +177,8 @@ export default function JeuDroneScreen({navigation}) {
     () => ({...PALETTE, ...DECORS[decorNiveau(niveau)]}),
     [niveau],
   );
+  const [graine, setGraine] = useState(1); // ville différente à chaque partie
+  const [vent, setVent] = useState(0); // rafale en cours : -1 haut, 1 bas
   const [taille, setTaille] = useState({l: 0, h: 0});
   const [liste, setListe] = useState([]);
   const [score, setScore] = useState(0);
@@ -255,6 +274,7 @@ export default function JeuDroneScreen({navigation}) {
         anims.set(o.id, {
           x: new Animated.Value(o.x * k),
           y: new Animated.Value(centreObstacle(o, m.t) * k),
+          porte: o.porte ? new Animated.Value(ouverturePorte(o, m.t)) : null,
         });
       }
     }
@@ -277,6 +297,7 @@ export default function JeuDroneScreen({navigation}) {
       if (a) {
         a.x.setValue(o.x * k);
         a.y.setValue(centreObstacle(o, m.t) * k);
+        if (a.porte) a.porte.setValue(ouverturePorte(o, m.t));
       }
     }
     decorLoin.setValue(-((m.decor * k * 0.15) % lPx));
@@ -394,6 +415,23 @@ export default function JeuDroneScreen({navigation}) {
           majBonusHud();
         } else if (e.type === 'finBonus') {
           majBonusHud();
+        } else if (e.type === 'vent') {
+          // Rafale annoncée : traînées, pastille et bannière.
+          bruit('sifflet');
+          if (monteRef.current) setVent(e.sens);
+          annonce = {
+            texte: t(e.sens < 0 ? 'jeuxDroneRafaleHaut' : 'jeuxDroneRafaleBas'),
+            icone: e.sens < 0 ? 'arrow-up-circle' : 'arrow-down-circle',
+            couleur: '#2D7FF9',
+          };
+        } else if (e.type === 'ventFin') {
+          if (monteRef.current) setVent(0);
+        } else if (e.type === 'motif') {
+          const v = ANNONCE_MOTIF[e.motif];
+          if (v) {
+            bruit('carte');
+            annonce = {texte: t(v.cle), icone: v.icone, couleur: v.couleur};
+          }
         } else if (e.type === 'crash') {
           vibrer(VIBRE_FORT);
           bruit('choc');
@@ -478,6 +516,8 @@ export default function JeuDroneScreen({navigation}) {
   const nouveauMonde = useCallback(() => {
     const k = kRef.current;
     mondeRef.current = creerMonde(tailleRef.current.l / k, Date.now());
+    setGraine(graineVille(mondeRef.current.graine));
+    setVent(0);
     animsRef.current = new Map();
     synchroniserListe();
     dessiner();
@@ -515,6 +555,8 @@ export default function JeuDroneScreen({navigation}) {
       termineRef.current = false;
       changerLargeur(m, tailleRef.current.l / kRef.current);
       mondeRef.current = m;
+      setGraine(graineVille(m.graine));
+      setVent(Math.sign(m.ventCible || 0));
       animsRef.current = new Map();
       synchroniserListe();
       dessiner();
@@ -667,7 +709,7 @@ export default function JeuDroneScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    navigation.goBack();
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   const ouvrirClassement = useCallback(() => {
@@ -699,16 +741,36 @@ export default function JeuDroneScreen({navigation}) {
   const loin = useMemo(
     () =>
       taille.l
-        ? silhouettes(taille.l, taille.h * 0.22, taille.h * 0.42, 17)
+        ? silhouettes(taille.l, taille.h * 0.22, taille.h * 0.42, graine + 17)
         : [],
-    [taille],
+    [taille, graine],
   );
   const proche = useMemo(
     () =>
       taille.l
-        ? silhouettes(taille.l, taille.h * 0.12, taille.h * 0.28, 71)
+        ? silhouettes(taille.l, taille.h * 0.12, taille.h * 0.28, graine + 71)
         : [],
-    [taille],
+    [taille, graine],
+  );
+  // Ombre du drone sur la rue (ellipse) : plus nette et plus grande quand il descend.
+  const basDrone = Math.max(1, (HAUTEUR - SOL - DRONE_DESSIN) * k);
+  const ombreEchelle = useMemo(
+    () =>
+      droneY.interpolate({
+        inputRange: [0, basDrone],
+        outputRange: [0.35, 1],
+        extrapolate: 'clamp',
+      }),
+    [droneY, basDrone],
+  );
+  const ombreOpacite = useMemo(
+    () =>
+      droneY.interpolate({
+        inputRange: [0, basDrone],
+        outputRange: [0.08, 0.38],
+        extrapolate: 'clamp',
+      }),
+    [droneY, basDrone],
   );
   const boosters = bonusHud.map(b => ({
     cle: b.id,
@@ -744,6 +806,7 @@ export default function JeuDroneScreen({navigation}) {
         onTouchStart={toucher}>
         {taille.h > 0 && (
           <>
+            <CielBandes couleur={pal.ciel} />
             <Couche
               liste={loin}
               decalage={decorLoin}
@@ -811,6 +874,27 @@ export default function JeuDroneScreen({navigation}) {
                 ))}
               </Animated.View>
             </View>
+
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.ombreDrone,
+                {
+                  left: droneGauche + D * 0.15,
+                  top: (HAUTEUR - SOL) * k - D * 0.06,
+                  width: D * 0.7,
+                  height: D * 0.14,
+                  borderRadius: D * 0.35,
+                  opacity: ombreOpacite,
+                  transform: [{scale: ombreEchelle}],
+                },
+              ]}
+            />
+            <Rafale
+              sens={phase === 'vol' ? vent : 0}
+              largeur={taille.l}
+              hauteur={taille.h}
+            />
 
             {/* Drone */}
             <Animated.View
@@ -1095,6 +1179,7 @@ const styles = StyleSheet.create({
   trait: {borderRadius: 2},
   drone: {position: 'absolute', top: 0, alignItems: 'center'},
   flash: {backgroundColor: C.blanc},
+  ombreDrone: {position: 'absolute', backgroundColor: '#000000'},
   impact: {
     position: 'absolute',
     alignItems: 'center',
