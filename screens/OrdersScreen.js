@@ -165,6 +165,16 @@ export function adaptAssignment(a, { revealCustomer = true } = {}) {
     pickupDetails: revealCustomer ? (a.pickup_details || '') : '',
     recipient: revealCustomer && a.recipient ? a.recipient : null,
     deliveryNotes: revealCustomer ? (a.delivery_notes || '') : '',
+    // Statut de l'envoi coursier, dédommagement d'une annulation payée et
+    // retour à l'expéditeur en cours (adresse, contact) : champs du serveur.
+    courierStatus: a.courier_status || '',
+    cancelFeePaid: a.cancel_fee_paid || null,
+    returnToSender: a.return_to_sender === true,
+    returnAddress: a.return_address || '',
+    returnLat: a.return_lat ?? null,
+    returnLng: a.return_lng ?? null,
+    senderName: revealCustomer ? (a.sender_name || '') : '',
+    senderPhone: revealCustomer ? (a.sender_phone || '') : '',
   };
 }
 
