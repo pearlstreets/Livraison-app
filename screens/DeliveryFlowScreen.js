@@ -22,7 +22,7 @@ import AppareilPhotoIntegre from '../components/AppareilPhotoIntegre';
 import { estCoursier, preuveParPhoto, PastillesColis } from '../components/ColisCoursier';
 import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
-import { optionsArrivee, retourDejaEnregistre } from '../services/coursierRemise';
+import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour } from '../services/coursierRemise';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
 // (aucun saut possible). 'delivered' est envoyé à part, avec le code.
@@ -256,7 +256,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       {options.retourExpediteur && !!onRetour && (
         <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onRetour}>
           <Ionicons name="return-down-back-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-          <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierRecipientAbsent')}</Text>
+          <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(remisePhoto ? 'courierDoorImpossible' : 'courierRecipientAbsent')}</Text>
         </Pressable>
       )}
 
@@ -354,7 +354,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     const serveur = order.arrivedAt ? Date.parse(order.arrivedAt) : NaN;
     return Number.isFinite(serveur) ? serveur : (etapeGardee?.arriveeLe || null);
   });
-  const [stepIndex, setStepIndex] = useState(initialStep);
+  // Envoi coursier en retour vers l'expéditeur (gardé sur le téléphone, ou
+  // signalé par le serveur) : l'écran rouvre sur l'étape du retour.
+  const retourInitial = estCoursier(order) && !!(etapeGardee?.retour || order.returnToSender);
+  const [stepIndex, setStepIndex] = useState(() => (
+    retourInitial ? Math.max(initialStep, STEPS.indexOf('arrived')) : initialStep
+  ));
   const [code, setCode] = useState(['', '', '', '']);
   const codeRefs = [useRef(), useRef(), useRef(), useRef()];
   const [hasCalled, setHasCalled] = useState(false);
@@ -547,12 +552,29 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // Jamais pour un envoi coursier : destinataire absent = retour à l'expéditeur.
   const canDeliverWhenAbsent =
     !coursier && !hasAlcohol && (absentPolicy === 'safe_place' || absentPolicy === 'neighbor');
-  // Envoi coursier rapporté à l'expéditeur (destinataire absent ou refus) :
-  // statut `returned` enregistré par le serveur, le livreur rend l'envoi puis
-  // termine. Gardé sur le téléphone pour une reprise depuis l'accueil.
-  const [retour, setRetour] = useState(() => coursier && !!etapeGardee?.retour);
+  // Envoi coursier rapporté à l'expéditeur (destinataire absent, refus ou
+  // dépôt à la porte impossible) : le serveur garde la course active
+  // (`returning`) et donne l'adresse et le contact de l'expéditeur ; le
+  // livreur rend l'envoi, prend la photo de remise, puis le serveur clôt la
+  // course. Gardé sur le téléphone pour une reprise depuis l'accueil.
+  const [retour, setRetour] = useState(retourInitial);
   const retourRef = useRef(retour);
+  // Dernière version d'entrerRetour (définie plus bas), pour la relecture du statut.
+  const entrerRetourRef = useRef(null);
   const [retourBusy, setRetourBusy] = useState(false);
+  const [infosRetour, setInfosRetour] = useState(() => etapeGardee?.infosRetour || {
+    address: order.returnAddress || '',
+    lat: order.returnLat ?? null,
+    lng: order.returnLng ?? null,
+    senderName: order.senderName || '',
+    senderPhone: order.senderPhone || '',
+  });
+  // Adresse, position et contact du retour : ceux du serveur, sinon ceux du retrait.
+  const adresseRetour = infosRetour?.address || order.pickupAddress || restaurant;
+  const latRetour = infosRetour?.lat ?? order.pickupLat ?? null;
+  const lngRetour = infosRetour?.lng ?? order.pickupLng ?? null;
+  const nomRetour = infosRetour?.senderName || contactRetrait?.name || '';
+  const telRetour = String(infosRetour?.senderPhone || contactRetrait?.phone || '').replace(/[^0-9+]/g, '');
   // Téléphone client pour un vrai appel (tel:).
   const clientPhone = String(
     order.customerPhone || (order.user_address && order.user_address.phone_number) || ''
@@ -605,19 +627,43 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // Course annulée côté serveur : retour à l'accueil, plus d'étape gardée.
   // Une seule fois, même si plusieurs relectures la constatent.
   const courseQuittee = useRef(false);
-  const quitterCourseAnnulee = useCallback(() => {
+  // `annulation` (annulationCourse) : envoi coursier annulé par l'expéditeur
+  // après l'acceptation, le serveur verse le dédommagement (affectation close
+  // en 'delivered') et en donne le montant (cancel_fee_paid). Sans
+  // dédommagement versé par le serveur, aucun n'est annoncé.
+  const quitterCourseAnnulee = useCallback((annulation) => {
     if (courseQuittee.current) return;
     courseQuittee.current = true;
     oublierEtape(cle);
-    const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString() };
-    // Envoi coursier annulé avant le retrait (expéditeur ou équipe) : 50 % du
-    // prix sont versés au livreur en dédommagement (montant du serveur, dans
-    // ses gains).
-    const dedommage = coursier && statutRef.current === 'accepted';
-    Alert.alert(t('orderCancelled'), dedommage ? t('courierCancelledCompensation') : undefined, [
+    const paye = !!(annulation && annulation.paye);
+    const frais = paye && annulation.frais ? annulation.frais : null;
+    const montant = frais ? Number(frais.replace(/[^0-9,.]/g, '').replace(',', '.')) : 0;
+    const cancelledOrder = {
+      ...order,
+      status: 'cancelled',
+      priceText: frais || `${formatAmount(0)} €`,
+      priceEur: Number.isFinite(montant) ? montant : 0,
+      cancelledAt: new Date().toISOString(),
+    };
+    let message;
+    if (frais) message = t('courierCancelledPaid', { amount: frais });
+    else if (paye) message = t('courierCancelledCompensation');
+    Alert.alert(t('orderCancelled'), message, [
       { text: t('ok'), onPress: () => navigation.navigate('OrdersMain', { cancelledOrder }) },
     ]);
-  }, [cle, order, t, navigation, coursier]);
+  }, [cle, order, t, navigation]);
+
+  // Course relue sur le serveur après un refus « from 'cancelled' » ou
+  // « from 'delivered' » : vrai si elle est annulée (payée ou non), la
+  // course est alors quittée. `annuleeSure` : quitter même si la relecture
+  // échoue (refus « from 'cancelled' »).
+  const quitterSiAnnulee = useCallback(async (annuleeSure) => {
+    const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+    const annulation = annulationCourse(info);
+    if (annulation.annulee) { quitterCourseAnnulee(annulation); return true; }
+    if (annuleeSure) { quitterCourseAnnulee(null); return true; }
+    return false;
+  }, [assignmentId, quitterCourseAnnulee]);
 
   const nextStep = useCallback(async () => {
     if (stepIndex >= STEPS.length - 1 || avanceEnCours.current) return;
@@ -639,10 +685,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             enregistrerEtape(cle, { statut: suivant });
           } catch (e) {
             const dejaLa = /from '(\w+)'/.exec(String(e?.serverMessage || ''));
-            // Course annulée par le client : retour à l'accueil, plus d'étape gardée.
-            if (dejaLa && dejaLa[1] === 'cancelled') {
-              quitterCourseAnnulee();
-              return;
+            // Course annulée par le client : retour à l'accueil, plus d'étape
+            // gardée. Envoi coursier annulé après l'acceptation : le serveur
+            // a clos l'affectation en 'delivered' (dédommagement versé).
+            if (dejaLa && (dejaLa[1] === 'cancelled' || (coursier && dejaLa[1] === 'delivered'))) {
+              if (await quitterSiAnnulee(dejaLa[1] === 'cancelled')) return;
             }
             if (dejaLa && CHAINE_STATUTS.includes(dejaLa[1]) && dejaLa[1] !== statutRef.current) {
               statutRef.current = dejaLa[1];
@@ -669,7 +716,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       }
     }
     setStepIndex(stepIndex + 1);
-  }, [stepIndex, assignmentId, cle, t, quitterCourseAnnulee]);
+  }, [stepIndex, assignmentId, cle, t, coursier, quitterSiAnnulee]);
   // Dernière version de nextStep, pour le bouton Réessayer des alertes.
   const nextStepRef = useRef(nextStep);
   nextStepRef.current = nextStep;
@@ -680,13 +727,25 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // impossible : rien ne change.
   const relectureEnCours = useRef(false);
   const relireStatut = useCallback(async () => {
-    // Retour à l'expéditeur enregistré : la course est close côté serveur,
-    // ce n'est pas une annulation.
-    if (!assignmentId || relectureEnCours.current || courseQuittee.current || retourRef.current) return;
+    if (!assignmentId || relectureEnCours.current || courseQuittee.current) return;
     relectureEnCours.current = true;
     try {
-      const statut = await deliveryService.getAssignmentStatus(assignmentId);
-      if (statut === 'cancelled') { quitterCourseAnnulee(); return; }
+      const info = infosCourse(await deliveryService.getAssignment(assignmentId));
+      if (!info) return;
+      // Annulée, y compris l'annulation payée au livreur (affectation close
+      // en 'delivered' par le serveur, courier_status 'cancelled').
+      const annulation = annulationCourse(info);
+      if (annulation.annulee) { quitterCourseAnnulee(annulation); return; }
+      // Envoi coursier : retour à l'expéditeur enregistré (réponse perdue,
+      // autre appareil) ou déjà terminé.
+      if (coursier) {
+        const etatRetour = etatRetourServeur(info);
+        if (etatRetour === 'termine') { entrerRetourRef.current?.(info.retour, { termine: true }); return; }
+        if (etatRetour === 'en_cours' && !retourRef.current) { entrerRetourRef.current?.(info.retour); return; }
+      }
+      // Pendant le retour, la course n'avance plus par la chaîne des statuts.
+      if (retourRef.current) return;
+      const statut = info.status;
       if (CHAINE_STATUTS.indexOf(statut) > CHAINE_STATUTS.indexOf(statutRef.current)) {
         statutRef.current = statut;
         enregistrerEtape(cle, { statut });
@@ -695,7 +754,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     } finally {
       relectureEnCours.current = false;
     }
-  }, [assignmentId, cle, quitterCourseAnnulee]);
+  }, [assignmentId, cle, coursier, quitterCourseAnnulee]);
   useEffect(() => {
     if (!assignmentId) return undefined;
     let etat = AppState.currentState;
@@ -978,44 +1037,117 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     }
   }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t]);
 
-  // Destinataire absent ou refus (envoi coursier) : le serveur passe la course
-  // en « retourné à l'expéditeur » (prix dû, livreur payé, expéditeur
-  // prévenu), puis l'étape de retour s'affiche. Réseau coupé ou refus : la
-  // course reste à l'étape en cours avec le message, le livreur réessaie.
-  const passerEnRetour = useCallback(async () => {
-    if (retourBusy || retourRef.current) return;
-    if (assignmentId) {
-      setRetourBusy(true);
-      try {
-        await deliveryService.updateDeliveryStatus(assignmentId, 'returned');
-      } catch (e) {
-        let acquis = false;
-        if (!e?.isNetworkError) {
-          // Réponse précédente perdue : la course est peut-être déjà close.
-          const statut = await deliveryService.getAssignmentStatus(assignmentId).catch(() => null);
-          acquis = retourDejaEnregistre(statut);
-        }
-        if (!acquis) {
-          setRetourBusy(false);
-          const raison = typeof e?.serverData?.reason === 'string' && e.serverData.reason.trim() ? e.serverData.reason.trim() : e?.serverMessage;
-          Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : (raison || t('statusUpdateError')));
-          return;
-        }
-      }
-      setRetourBusy(false);
-    }
+  // Retour à l'expéditeur enregistré par le serveur : étape « Rapportez
+  // l'envoi » avec l'adresse et le contact de l'expéditeur donnés par le
+  // serveur. `termine` : l'envoi est déjà rendu, fin de course.
+  const entrerRetour = useCallback((infos, { termine = false } = {}) => {
+    const lus = infos && typeof infos === 'object' ? infos : {};
+    const suivantes = {
+      address: lus.address || infosRetour?.address || '',
+      lat: lus.lat ?? infosRetour?.lat ?? null,
+      lng: lus.lng ?? infosRetour?.lng ?? null,
+      senderName: lus.senderName || infosRetour?.senderName || '',
+      senderPhone: lus.senderPhone || infosRetour?.senderPhone || '',
+    };
     retourRef.current = true;
-    enregistrerEtape(cle, { retour: true });
+    enregistrerEtape(cle, { retour: true, infosRetour: suivantes });
+    setInfosRetour(suivantes);
     setShowCodeProblem(false);
-    setStepIndex(STEPS.indexOf('arrived'));
     setRetour(true);
-  }, [retourBusy, assignmentId, cle, t]);
+    setStepIndex(STEPS.indexOf(termine ? 'done' : 'arrived'));
+  }, [cle, infosRetour]);
+  entrerRetourRef.current = entrerRetour;
+
+  // Destinataire absent, refus, ou dépôt à la porte impossible (envoi
+  // coursier) : statut `returned` avec le motif. Le serveur garde la course
+  // active, prévient l'expéditeur et renvoie son adresse et son contact.
+  // Réponse perdue : la course relue dit si le retour est déjà enregistré.
+  // Réseau coupé ou refus : la course reste à l'étape en cours avec le
+  // message, le livreur réessaie.
+  const passerEnRetour = useCallback(async (motif) => {
+    if (retourBusy || retourRef.current) return;
+    if (!assignmentId) { entrerRetour(null); return; }
+    setRetourBusy(true);
+    try {
+      const res = await deliveryService.updateDeliveryStatus(assignmentId, 'returned', null, null, false, { reason: motif });
+      setRetourBusy(false);
+      const info = infosCourse(res);
+      entrerRetour(info ? info.retour : null);
+    } catch (e) {
+      // L'expéditeur a choisi « laisser à la porte » : dépôt avec photo, ou
+      // « Dépôt à la porte impossible ».
+      if (codeRefus(e, 'sender_chose_leave_at_door')) {
+        setRetourBusy(false);
+        Alert.alert(t('error'), t('courierReturnLeaveAtDoorRefused'));
+        return;
+      }
+      if (!e?.isNetworkError) {
+        const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+        const etat = etatRetourServeur(info);
+        setRetourBusy(false);
+        if (etat === 'annulee') { quitterCourseAnnulee(annulationCourse(info)); return; }
+        if (etat === 'en_cours' || etat === 'termine') { entrerRetour(info.retour, { termine: etat === 'termine' }); return; }
+      } else {
+        setRetourBusy(false);
+      }
+      const raison = typeof e?.serverData?.reason === 'string' && e.serverData.reason.trim() ? e.serverData.reason.trim() : e?.serverMessage;
+      Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : (raison || t('statusUpdateError')));
+    }
+  }, [retourBusy, assignmentId, entrerRetour, quitterCourseAnnulee, t]);
   const demanderRetour = useCallback(() => {
+    // « Laisser à la porte » : le seul retour possible est le dépôt impossible.
+    if (remisePhoto) {
+      Alert.alert(t('courierReturnConfirmTitle'), t('courierDoorImpossibleMsg'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('courierReturnConfirmBtn'), onPress: () => { passerEnRetour(motifRetour({ remisePhoto: true })); } },
+      ]);
+      return;
+    }
     Alert.alert(t('courierReturnConfirmTitle'), t('courierReturnConfirmMsg'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('courierReturnConfirmBtn'), onPress: () => { passerEnRetour(); } },
+      { text: t('courierReturnReasonAbsent'), onPress: () => { passerEnRetour(motifRetour({})); } },
+      { text: t('courierReturnReasonRefused'), onPress: () => { passerEnRetour(motifRetour({ refus: true })); } },
     ]);
-  }, [passerEnRetour, t]);
+  }, [passerEnRetour, remisePhoto, t]);
+
+  // Chez l'expéditeur : photo de la remise (obligatoire), puis le serveur
+  // clôt la course (livreur payé, expéditeur prévenu). Photo impossible ou
+  // non envoyée, refus ou réseau coupé : message, le livreur réessaie.
+  const rendreAExpediteur = useCallback(async () => {
+    if (retourBusy) return;
+    const fin = () => setStepIndex(STEPS.indexOf('done'));
+    if (!assignmentId) { fin(); return; }
+    const uri = await ouvrirCamera(t('courierReturnPhotoHint'));
+    if (!uri) return;
+    if (uri === 'indisponible') { Alert.alert(t('error'), t('courierReturnPhotoFailed')); return; }
+    setRetourBusy(true);
+    const etat = await envoyerPreuve(assignmentId, 'return_to_sender', uri, { garder: false });
+    if (etat !== 'envoyee') {
+      setRetourBusy(false);
+      Alert.alert(t('error'), t('courierReturnPhotoFailed'));
+      return;
+    }
+    try {
+      await deliveryService.updateDeliveryStatus(assignmentId, 'delivered', null, null, false, { return_to_sender: true });
+      setRetourBusy(false);
+      fin();
+    } catch (e) {
+      // Réponse précédente perdue : le serveur a déjà clos la course.
+      if (/from '(delivered|returned)'/.test(String(e?.serverMessage || ''))) {
+        const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+        setRetourBusy(false);
+        const annulation = annulationCourse(info);
+        if (annulation.annulee) quitterCourseAnnulee(annulation);
+        else fin();
+        return;
+      }
+      setRetourBusy(false);
+      if (e?.isNetworkError) { Alert.alert(t('error'), t('errorNetwork')); return; }
+      if (codeRefus(e, 'return_photo_required')) { Alert.alert(t('error'), t('courierReturnPhotoRequired')); return; }
+      if (/from 'cancelled'/.test(String(e?.serverMessage || ''))) { await quitterSiAnnulee(true); return; }
+      Alert.alert(t('error'), t('statusUpdateError'));
+    }
+  }, [retourBusy, assignmentId, ouvrirCamera, quitterCourseAnnulee, quitterSiAnnulee, t]);
 
   // Fin de course : retour à l'accueil, la course passe dans l'historique.
   const terminer = useCallback(() => {
@@ -1396,22 +1528,29 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <View style={ss.arrivedAddrCard}>
               <View style={{ flex: 1 }}>
                 <Text style={ss.arrivedAddrLabel}>{t('courierReturnAddress')}</Text>
-                <Text style={ss.arrivedAddrText}>{order.pickupAddress || restaurant}</Text>
+                <Text style={ss.arrivedAddrText}>{adresseRetour}</Text>
               </View>
               <Pressable
                 style={ss.arrivedMapBtn}
-                onPress={() => openMap(order.pickupAddress || restaurant, order.pickupLat && order.pickupLng ? { lat: order.pickupLat, lng: order.pickupLng } : { lat: null, lng: null })}
+                onPress={() => openMap(adresseRetour, latRetour != null && lngRetour != null ? { lat: latRetour, lng: lngRetour } : { lat: null, lng: null })}
               >
                 <Ionicons name="navigate" size={16} color="#fff" />
               </Pressable>
             </View>
 
             <View style={ss.enrouteDetailCard}>
-              {!!contactRetrait?.name && (
+              {!!nomRetour && (
                 <View style={ss.enrouteDetailRow}>
                   <Ionicons name="person-outline" size={14} color={gris('#888')} />
                   <Text style={ss.enrouteDetailLabel}>{t('courierSender')}</Text>
-                  <Text style={ss.enrouteDetailValue}>{String(contactRetrait.name)}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(nomRetour)}</Text>
+                </View>
+              )}
+              {!!telRetour && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="call-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('phone')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{telRetour}</Text>
                 </View>
               )}
               {!!order.pickupDetails && (
@@ -1429,8 +1568,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('courierReturnGainKept')}</Text>
             </View>
 
-            {!!telExpediteur && (
-              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={appelerExpediteur}>
+            {!!telRetour && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => { Linking.openURL(`tel:${telRetour}`).catch(() => {}); }}>
                 <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
                 <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierCallSender')}</Text>
               </Pressable>
@@ -1506,7 +1645,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 disabled={retourBusy}
               >
                 <Ionicons name="return-down-back-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierRecipientAbsent')}</Text>
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(remisePhoto ? 'courierDoorImpossible' : 'courierRecipientAbsent')}</Text>
               </Pressable>
             )}
 
@@ -1606,10 +1745,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
         </View>
       )}
 
-      {/* Retour à l'expéditeur : l'envoi rendu clôt la course (gain maintenu). */}
+      {/* Retour à l'expéditeur : la photo de remise clôt la course (gain maintenu). */}
       {retour && step !== 'done' && (
         <View style={ss.bottomBar}>
-          <SlideButton label={t('courierReturnDone')} onComplete={() => slideRateLimiter(() => setStepIndex(STEPS.indexOf('done')))} color="#f5a623" />
+          <SlideButton label={t('courierReturnPhotoSlide')} disabled={retourBusy} onComplete={() => slideRateLimiter(rendreAExpediteur)} color="#f5a623" />
         </View>
       )}
 
