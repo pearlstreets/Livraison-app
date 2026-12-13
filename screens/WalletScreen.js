@@ -196,7 +196,7 @@ const makeStyles = (c) => {
   helpText: { fontWeight: '700', fontSize: 15, color: c.text, flex: 1, marginRight: 8 },
 
   // Popup encaissement
-  overlay: { flex: 1, backgroundColor: p('rgba(0,0,0,0.5)', c.overlay), justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: c.overlay, justifyContent: 'flex-end' },
 
   showAllBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: BRAND, borderRadius: 12, marginHorizontal: 16, marginBottom: 24, paddingVertical: 14, marginTop: -2 },
   showAllTxt: { fontSize: 15, fontWeight: '700', color: '#fff' },
