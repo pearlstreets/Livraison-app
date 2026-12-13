@@ -51,8 +51,15 @@ const HistoryOrderItem = React.memo(({ order, navigation, t, fmtPrice, sansBonus
       <View style={s.orderDetails}>
         <View style={s.detailRow}>
           <Ionicons name="storefront-outline" size={14} color={colors.dark ? colors.textMuted : '#888'} />
-          <Text style={s.detailText} numberOfLines={1}>{order.restaurant}</Text>
+          <Text style={s.detailText} numberOfLines={1}>{order.coursier ? t('courierLabel') : order.restaurant}</Text>
         </View>
+        {/* Envoi coursier rendu à l'expéditeur, ou annulé avec dédommagement. */}
+        {!!order.courierOutcome && (
+          <View style={s.detailRow}>
+            <Ionicons name="information-circle-outline" size={14} color={colors.dark ? colors.textMuted : '#888'} />
+            <Text style={s.detailText} numberOfLines={1}>{t(order.courierOutcome === 'returned' ? 'courierReturnedTitle' : 'courierHistoryCancelledPaid')}</Text>
+          </View>
+        )}
         <View style={s.detailRow}>
           <Ionicons name="location-outline" size={14} color={colors.dark ? colors.textMuted : '#888'} />
           <Text style={s.detailText} numberOfLines={1}>{order.address}</Text>

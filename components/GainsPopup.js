@@ -371,7 +371,8 @@ function LigneCourse({ s, x, fmtPrice, tr, total, dernier }) {
   const annulee = c.status === 'cancelled';
   const tip = nombre(c.tipEur);
   const bonus = nombre(c.bonusEur);
-  const lieu = [c.restaurant, c.address].filter((v) => v && v !== '-').join(' · ');
+  // Envoi coursier : libellé « Envoi » à la place du nom (masqué en fin de course).
+  const lieu = [c.coursier ? tr('courierLabel', 'Envoi') : c.restaurant, c.address].filter((v) => v && v !== '-').join(' · ');
   return (
     <View style={[s.course, dernier && s.ligneDerniere]}>
       <View style={s.courseHaut}>
@@ -382,6 +383,7 @@ function LigneCourse({ s, x, fmtPrice, tr, total, dernier }) {
       {!annulee && (
         <Text style={s.courseDetail}>
           {[
+            c.courierOutcome ? tr(c.courierOutcome === 'returned' ? 'courierReturnedTitle' : 'courierHistoryCancelledPaid', '') || null : null,
             c.distanceText || null,
             `${tr('gainsCourse', 'Course')} ${fmtPrice(nombre(c.priceEur))}`,
             tip > 0 ? `${tr('tip', 'Pourboire')} ${fmtPrice(tip)}` : null,
