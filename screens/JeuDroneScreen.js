@@ -40,6 +40,7 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import HudJeu from '../components/jeux/HudJeu';
@@ -708,7 +709,7 @@ export default function JeuDroneScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    navigation.goBack();
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   const ouvrirClassement = useCallback(() => {

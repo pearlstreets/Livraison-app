@@ -34,6 +34,7 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
@@ -535,7 +536,7 @@ export default function JeuSommetScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation?.canGoBack?.()) navigation.goBack();
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   const confirmerNouvellePartie = useCallback(() => {
