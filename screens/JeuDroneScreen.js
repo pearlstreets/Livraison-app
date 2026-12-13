@@ -52,13 +52,14 @@ import SonJeux, {
 } from '../components/jeux/SonJeux';
 import BandeauClassement from '../components/jeux/BandeauClassement';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
 import {
   CouchePopups,
   BanniereRecompense,
-  RecapRecompenses,
   OR_FONCE,
 } from '../components/jeux/RecompensesJeu';
 import {formaterNombre} from '../components/jeux/BandeauClassement';
@@ -69,7 +70,6 @@ import {
   CielBandes,
   Rafale,
   OR,
-  VERT,
   DECORS,
   PALETTE,
   BONUS_VUE,
@@ -167,7 +167,7 @@ function instantane(o) {
 export default function JeuDroneScreen({navigation}) {
   const insets = useSafeAreaInsets();
   const {t} = useLanguage();
-  const {idUser, connecte} = useCompteJeu();
+  const {idUser} = useCompteJeu();
   const cle = cleSauvegarde(idUser);
 
   const [phase, setPhase] = useState('accueil'); // accueil, pret, vol, chute, pause, reprise, fin
@@ -778,7 +778,6 @@ export default function JeuDroneScreen({navigation}) {
     couleur: BONUS_VUE[b.id].couleur,
     reste: b.ratio,
   }));
-  const medailleFin = niveauPalier(resultat?.passes ?? 0);
 
   return (
     <View
@@ -948,36 +947,25 @@ export default function JeuDroneScreen({navigation}) {
         <BanniereRecompense ref={banniereRef} />
       </View>
 
-      {/* Fenêtres : accueil, pause, fin */}
-      {(phase === 'accueil' || phase === 'pause' || phase === 'fin') &&
+      {/* Fenêtres : accueil (AccueilJeu, après lecture de la sauvegarde), pause, fin (FinPartie) */}
+      {phase === 'accueil' && !reprise.proposition && reprise.verifiee !== false && (
+        <AccueilJeu
+          jeu="drone"
+          titre={t('jeuxDroneTitre')}
+          consigne={t('jeuxConsigneDrone')}
+          geste="gesture-tap"
+          meilleurScore={records.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          jouerDesactive={!taille.h}
+          onMenu={quitter}
+        />
+      )}
+      {phase === 'pause' &&
         !reprise.proposition && (
           <View style={styles.voile}>
             <View style={styles.carte}>
-              {phase === 'accueil' && (
-                <>
-                  <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                  <ReglagesSon />
-                  <MaterialCommunityIcons
-                    name="quadcopter"
-                    size={46}
-                    color={C.marque}
-                  />
-                  <Text style={styles.titre}>{t('jeuxDroneTitre')}</Text>
-                  <Text style={styles.texte}>{t('jeuxDroneRegleCourte')}</Text>
-                  <Text style={styles.texteDiscret}>{t('jeuxDroneResume')}</Text>
-                  <Records records={records} t={t} />
-                  <Bouton
-                    texte={t('jeuJouer')}
-                    onPress={jouer}
-                    desactive={!taille.h}
-                  />
-                  <Bouton
-                    secondaire
-                    texte={t('jeuQuitter')}
-                    onPress={quitter}
-                  />
-                </>
-              )}
               {phase === 'pause' && (
                 <>
                   <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
@@ -1003,54 +991,22 @@ export default function JeuDroneScreen({navigation}) {
                   />
                 </>
               )}
-              {phase === 'fin' && (
-                <>
-                  <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                  <MaterialCommunityIcons
-                    name="package-variant-closed"
-                    size={46}
-                    color={C.marque}
-                  />
-                  <Text style={styles.titre}>{t('jeuxDroneFin')}</Text>
-                  {medailleFin > 0 && (
-                    <MaterialCommunityIcons
-                      name="medal"
-                      size={30}
-                      color={COULEUR_MEDAILLE[medaille(medailleFin)]}
-                    />
-                  )}
-                  <Text style={styles.scoreFin}>
-                    {resultat?.score ?? score}
-                  </Text>
-                  <View style={styles.stats}>
-                    <Stat icone="office-building" n={resultat?.passes ?? 0} />
-                    <Stat
-                      icone="package-variant-closed"
-                      n={resultat?.colis ?? 0}
-                      couleur={OR}
-                    />
-                    <Stat
-                      icone="account-check"
-                      n={resultat?.clients ?? 0}
-                      couleur={VERT}
-                    />
-                  </View>
-                  <RecapRecompenses
-                    {...recompenses.recap(resultat?.score ?? score)}
-                    connecte={connecte}
-                  />
-                  <Records records={records} t={t} />
-                  <Bouton texte={t('jeuxDroneRejouer')} onPress={jouer} />
-                  <Bouton
-                    secondaire
-                    texte={t('jeuQuitter')}
-                    onPress={quitter}
-                  />
-                </>
-              )}
             </View>
           </View>
         )}
+      {phase === 'fin' && !reprise.proposition && (
+        <FinPartie
+          cause={t('jeuxDroneFin')}
+          score={resultat?.score ?? score}
+          etoiles={recompenses.recap(resultat?.score ?? score).etoiles}
+          record={recompenses.recap(resultat?.score ?? score).record}
+          meilleurScore={records.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
+      )}
 
       <FenetreReprise
         proposition={reprise.proposition}
@@ -1111,32 +1067,6 @@ function Impact({x, y, taille}) {
         color={OR}
       />
     </Animated.View>
-  );
-}
-
-function Records({records, t}) {
-  return (
-    <View style={styles.records}>
-      <Text style={styles.texteDiscret}>
-        {t('jeuMeilleurScore', {n: records.meilleurScore})}
-      </Text>
-      <Text style={styles.texteDiscret}>
-        {t('jeuMeilleurNiveau', {n: records.meilleurNiveau})}
-      </Text>
-    </View>
-  );
-}
-
-function Stat({icone, n, couleur}) {
-  return (
-    <View style={styles.stat}>
-      <MaterialCommunityIcons
-        name={icone}
-        size={20}
-        color={couleur || C.marque}
-      />
-      <Text style={styles.statTexte}>{n}</Text>
-    </View>
   );
 }
 
@@ -1235,11 +1165,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
-  records: {marginTop: 6, marginBottom: 4},
-  scoreFin: {color: C.texte, fontSize: 48, fontWeight: '900', marginTop: 4},
-  stats: {flexDirection: 'row', gap: 18, marginTop: 4, marginBottom: 2},
-  stat: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  statTexte: {color: C.texte, fontSize: 16, fontWeight: '700'},
   bouton: {
     alignSelf: 'stretch',
     marginTop: 14,
