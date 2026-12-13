@@ -17,6 +17,9 @@ const VEHICLES = [
   { id: 'walk', icon: 'walk-outline', labelKey: 'walk' },
 ];
 
+// Véhicules qui ont un texte courierSizesFor_<véhicule>.
+const COURIER_SIZES_VEHICLES = ['walk', 'bicycle', 'scooter', 'car'];
+
 export default function VehicleScreen({ navigation }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -75,6 +78,12 @@ export default function VehicleScreen({ navigation }) {
         })}
       </View>
 
+      {/* Envois de documents et colis : tailles reçues avec le véhicule choisi
+          (même texte qu'à l'inscription). */}
+      {COURIER_SIZES_VEHICLES.includes(selected) && (
+        <Text style={s.sizesHint}>{t(`courierSizesFor_${selected}`)}</Text>
+      )}
+
       <Pressable style={[s.saveBtn, selected === currentVehicle && { opacity: 0.4 }]} onPress={handleSave} disabled={selected === currentVehicle || saving}>
         <Text style={s.saveTxt}>{t('save') || 'Enregistrer'}</Text>
       </Pressable>
@@ -97,6 +106,7 @@ const makeStyles = (dark, c) => {
   vehicleRowActive: { borderWidth: 2, borderColor: BRAND },
   iconCircle: { width: 52, height: 52, borderRadius: 26, backgroundColor: k('#f0f0f0', c.borderStrong), alignItems: 'center', justifyContent: 'center', marginRight: 14 },
   vehicleLabel: { flex: 1, marginRight: 8, fontSize: 17, fontWeight: '600', color: k('#111', c.text) },
+  sizesHint: { color: k('#666', c.textMuted), fontSize: 13, lineHeight: 18, paddingHorizontal: 16, marginTop: 6 },
   saveBtn: { backgroundColor: BRAND, borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginHorizontal: 16, marginTop: 16 },
   saveTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
   });
