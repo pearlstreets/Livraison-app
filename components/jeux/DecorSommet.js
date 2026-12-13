@@ -18,10 +18,11 @@
  */
 import React, {memo, useEffect, useRef} from 'react';
 import {View, Image, Animated, Easing, StyleSheet} from 'react-native';
+import Reanimated, {useAnimatedStyle} from 'react-native-reanimated';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {COULEURS_JEUX as C} from '../../utils/jeux/commun';
 import {LOGO_PEARL, RATIO_LOGO} from './FondJeu';
-import {ETAGE, PLAT_H, JOUEUR_L, JOUEUR_H, VX_MAX} from '../../utils/jeux/sommet';
+import {ETAGE, PLAT_H, JOUEUR_L, JOUEUR_H, VX_MAX, MONDE_L} from '../../utils/jeux/sommet';
 
 export const OR_SOMMET = '#F2B705';
 const VOLET = '#FF6A13';
@@ -391,7 +392,7 @@ export function Pigeon({x, y, regard, mort, s, p}) {
 }
 
 /** Le livreur Pearl Streets, colis au-dessus de la tête. */
-export function Livreur({x, y, rot, vx, s, casque, aimant}) {
+export function Livreur({x, y, rot, vx, s, casque, aimant, centre = false}) {
   const l = JOUEUR_L * s;
   const h = JOUEUR_H * s;
   const penche = rot || (vx / VX_MAX) * 10;
@@ -400,8 +401,9 @@ export function Livreur({x, y, rot, vx, s, casque, aimant}) {
       pointerEvents="none"
       style={{
         position: 'absolute',
-        left: x * s - l / 2,
-        top: -y * s - h,
+        // centre : posé dans un parent de sa taille (LivreurVivant, qui le déplace).
+        left: centre ? 0 : x * s - l / 2,
+        top: centre ? 0 : -y * s - h,
         width: l,
         height: h,
         alignItems: 'center',
@@ -449,6 +451,138 @@ export function Livreur({x, y, rot, vx, s, casque, aimant}) {
     </View>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Versions « vivantes » (13/12/2026) : la position vient d'une valeur partagée
+// Reanimated `vue` publiée une fois par image par la boucle du jeu
+// (vueDeCourse dans utils/jeux/sommet.js) ; le fil d'interface applique les
+// translations et rotations, React ne redessine rien tant que la liste des
+// objets ne change pas. Chaque objet garde l'origine (x, y) vue à son montage
+// et se décale de l'écart avec sa position du moment. Objet absent de `vue`
+// (ramassé, sorti) : masqué jusqu'à son démontage.
+// ---------------------------------------------------------------------------
+
+const ORIGINE = {position: 'absolute', left: 0, top: 0};
+const MASQUE = {opacity: 0, transform: [{translateX: 0}, {translateY: 0}]};
+
+/** Origine figée au montage (le dessin enfant ne se redessine pas quand l'objet bouge). */
+function useOrigine(x, y) {
+  const r = useRef(null);
+  if (r.current === null) r.current = {x, y};
+  return r.current;
+}
+
+/** Calque sans taille décalé de (position du moment - origine). */
+function Suivi({vue, cat, id, o, s, children}) {
+  const ox = o.x;
+  const oy = o.y;
+  const style = useAnimatedStyle(() => {
+    const v = vue.value[cat][id];
+    if (!v) return MASQUE;
+    // opacity: 1 explicite : le style a pu renvoyer MASQUE (opacité 0) juste avant.
+    return {opacity: 1, transform: [{translateX: (v[0] - ox) * s}, {translateY: (oy - v[1]) * s}]};
+  });
+  return (
+    <Reanimated.View pointerEvents="none" style={[ORIGINE, style]}>
+      {children}
+    </Reanimated.View>
+  );
+}
+
+/** Store déchiré : opacité 0,7, chute et rotation sur le fil d'interface (même dessin que Plateforme). */
+function StoreTombe({vue, id, o, l, s, p}) {
+  const ox = o.x;
+  const oy = o.y;
+  const style = useAnimatedStyle(() => {
+    const v = vue.value.pl[id];
+    if (!v) return {opacity: 0, transform: [{translateX: 0}, {translateY: 0}, {rotate: '0deg'}]};
+    return {opacity: 0.7, transform: [{translateX: (v[0] - ox) * s}, {translateY: (oy - v[1]) * s}, {rotate: `${v[2]}deg`}]};
+  });
+  return (
+    <Reanimated.View
+      pointerEvents="none"
+      style={[{position: 'absolute', left: ox * s, top: -oy * s, width: l * s, height: (PLAT_H + 4) * s}, style]}>
+      <Plateforme type="store" x={0} y={0} l={l} rot={0} dechire={false} s={s} p={p} />
+    </Reanimated.View>
+  );
+}
+
+/**
+ * Plateforme suivie : volets redessinés par React (leur largeur change),
+ * store déchiré qui tombe en tournant sur le fil d'interface, les autres
+ * décalées en bloc.
+ */
+export const PlateformeVivante = memo(
+  function PlateformeVivante({vue, id, type, x, y, l, lMax, mobile, rot, dechire, s, p}) {
+    const o = useOrigine(x, y);
+    if (type === 'sol') return null;
+    if (type === 'volet') return <Plateforme type={type} x={x} y={y} l={l} lMax={lMax} mobile={mobile} rot={rot} dechire={dechire} s={s} p={p} />;
+    if (type === 'store' && dechire) return <StoreTombe vue={vue} id={id} o={o} l={l} s={s} p={p} />;
+    return (
+      <Suivi vue={vue} cat="pl" id={id} o={o} s={s}>
+        <Plateforme type={type} x={o.x} y={o.y} l={l} lMax={lMax} mobile={mobile} rot={0} dechire={false} s={s} p={p} />
+      </Suivi>
+    );
+  },
+  (a, b) =>
+    a.vue === b.vue &&
+    a.id === b.id &&
+    a.type === b.type &&
+    a.l === b.l &&
+    a.lMax === b.lMax &&
+    a.mobile === b.mobile &&
+    a.dechire === b.dechire &&
+    a.s === b.s &&
+    a.p === b.p &&
+    // Volets : position et largeur dessinées par React.
+    (a.type !== 'volet' || (a.x === b.x && a.y === b.y)),
+);
+
+function memesSaufPosition(a, b) {
+  for (const cle in a) if (cle !== 'x' && cle !== 'y' && a[cle] !== b[cle]) return false;
+  for (const cle in b) if (!(cle in a)) return false;
+  return true;
+}
+
+/** Objet suivi (colis, bonus, pot, pigeon) : dessin figé à l'origine, décalé en bloc. */
+function objetVivant(Corps, cat) {
+  return memo(function ObjetVivant({vue, id, x, y, ...reste}) {
+    const o = useOrigine(x, y);
+    return (
+      <Suivi vue={vue} cat={cat} id={id} o={o} s={reste.s}>
+        <Corps x={o.x} y={o.y} {...reste} />
+      </Suivi>
+    );
+  }, memesSaufPosition);
+}
+export const ColisVivant = objetVivant(Colis, 'co');
+export const BonusVivant = objetVivant(ObjetBonus, 'bo');
+export const PotVivant = objetVivant(Pot, 'po');
+export const PigeonVivant = objetVivant(Pigeon, 'pi');
+
+/**
+ * Livreur dont la position et l'inclinaison viennent de vue.value.j (même
+ * dessin que Livreur, posé à x = 0, y = 0 puis déplacé). `dx` : copie décalée
+ * d'une largeur de monde au passage d'un bord (visible seulement près de ce bord).
+ */
+export const LivreurVivant = memo(function LivreurVivant({vue, dx, s, casque, aimant}) {
+  const style = useAnimatedStyle(() => {
+    const j = vue.value.j;
+    const visible = dx === 0 || (dx > 0 ? j.x < JOUEUR_L : j.x > MONDE_L - JOUEUR_L);
+    return {opacity: visible ? 1 : 0, transform: [{translateX: (j.x + dx) * s}, {translateY: -j.y * s}]};
+  });
+  const penche = useAnimatedStyle(() => ({transform: [{rotate: `${vue.value.j.penche}deg`}]}));
+  const l = JOUEUR_L * s;
+  const h = JOUEUR_H * s;
+  return (
+    <Reanimated.View pointerEvents="none" style={[ORIGINE, style]}>
+      {/* Pivot de l'inclinaison au centre du livreur, comme Livreur */}
+      <Reanimated.View style={[{position: 'absolute', left: -l / 2, top: -h, width: l, height: h}, penche]}>
+        <Livreur x={0} y={0} rot={0} vx={0} s={s} casque={casque} aimant={aimant} centre />
+      </Reanimated.View>
+    </Reanimated.View>
+  );
+});
 
 /** Filet de sécurité actif, tendu en bas de la zone de jeu. */
 export function Filet({s}) {

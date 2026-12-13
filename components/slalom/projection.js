@@ -250,3 +250,69 @@ export function teintes(hex) {
     flancD: nuance(hex, -0.14),
   };
 }
+
+// Feuilles en perspective -------------------------------------------------
+
+/**
+ * Transformation RN (`matrix`, ordre CATransform3D, appliquée autour du
+ * centre de la vue) qui envoie le point (px, py) d'une vue ww x hh posée en
+ * (0, 0) de son parent sur ((a1 px + b1 py + c1) / D, (a2 px + b2 py + c2) / D),
+ * avec D = gx px + gy py + k (strictement positif sur toute la vue).
+ */
+export function matriceHomographie(ww, hh, a1, b1, c1, a2, b2, c2, gx, gy, k) {
+  const ox = ww / 2;
+  const oy = hh / 2;
+  const w0 = gx * ox + gy * oy + k;
+  const m = [
+    a1 - ox * gx,
+    a2 - oy * gx,
+    0,
+    gx,
+    b1 - ox * gy,
+    b2 - oy * gy,
+    0,
+    gy,
+    0,
+    0,
+    w0,
+    0,
+    a1 * ox + b1 * oy + c1 - ox * w0,
+    a2 * ox + b2 * oy + c2 - oy * w0,
+    0,
+    w0,
+  ];
+  return [{matrix: m.map(v => v / w0)}];
+}
+
+/**
+ * Feuille d'un mur de baies (côté `cote`) : décalage des baies (m), bornes
+ * (zMin, zMax, m devant le livreur quand d = 0), largeur ww (px) et période
+ * du motif (m). `p` : {periode (entre deux baies), nb, long (d'une baie),
+ * derriere (m de recyclage derrière le livreur), kz (px de feuille par m)}.
+ */
+export function murDe(cote, p) {
+  const off = cote > 0 ? 0 : 1.5;
+  const periode = p.periode * p.nb;
+  const zMin = -p.derriere + off;
+  const zMax = periode - p.derriere + off + p.long;
+  return {off, zMin, zMax, ww: (zMax - zMin) * p.kz, kz: p.kz, periode};
+}
+
+/**
+ * Projection d'un mur vertical à X (m de l'axe) : le point (px, py) de sa
+ * feuille (BASE px de haut) est le point z = zMax - px / kz, y = yHaut - py / ky.
+ */
+export function matriceMur(g, X, yHaut, mur, ky) {
+  const {zMax, ww, kz} = mur;
+  const k = zMax + g.recul;
+  return matriceHomographie(ww, BASE, -g.cx / kz, 0, g.cx * k + X * g.f, -g.hy / kz, g.f / ky, g.hy * k + (g.camH - yHaut) * g.f, -1 / kz, 0, k);
+}
+
+/**
+ * Projection de la chaussée : (px, py) de la feuille `sol` ({ww, hh, kx, kz,
+ * x, loin}) est le point X = px / kx - x, y = 0, z = loin - py / kz.
+ */
+export function matriceSol(g, sol) {
+  const k = sol.loin + g.recul;
+  return matriceHomographie(sol.ww, sol.hh, g.f / sol.kx, -g.cx / sol.kz, g.cx * k - sol.x * g.f, 0, -g.hy / sol.kz, g.hy * k + g.camH * g.f, 0, -1 / sol.kz, k);
+}

@@ -270,3 +270,23 @@ test('colis doré : seulement s\'il manque une vie, posé parfait il en rend une
   assert.equal(coupe.vie, false);
   assert.equal(coupe.etat.vies, 1);
 });
+
+test('recommencer après une partie perdue : entrée en jeu détectée (chute vidée), 3 cœurs', () => {
+  // Partie perdue : plus aucune vie.
+  let e = { ...P.nouvellePartie(P.partieNeuve()), vies: 1 };
+  const res = P.poser(e, e.colis.x + 500);
+  assert.equal(res.etat.phase, 'perdu');
+  e = res.etat;
+  for (const repart of [P.recommencerNiveau(e), P.nouvellePartie(e)]) {
+    assert.equal(P.entreEnJeu(e, repart), true);
+    assert.equal(repart.vies, P.VIES_PAR_NIVEAU);
+    assert.equal(P.VIES_PAR_NIVEAU, 3);
+  }
+  // Niveau suivant et reprise depuis la pause : entrée en jeu aussi.
+  assert.equal(P.entreEnJeu({ phase: 'niveauFini' }, { phase: 'jeu' }), true);
+  assert.equal(P.entreEnJeu({ phase: 'pause' }, { phase: 'jeu' }), true);
+  assert.equal(P.entreEnJeu(null, { phase: 'jeu' }), true);
+  // Pose en cours de partie : pas une entrée en jeu (la chute du morceau coupé continue).
+  assert.equal(P.entreEnJeu({ phase: 'jeu' }, { phase: 'jeu' }), false);
+  assert.equal(P.entreEnJeu({ phase: 'jeu' }, { phase: 'perdu' }), false);
+});

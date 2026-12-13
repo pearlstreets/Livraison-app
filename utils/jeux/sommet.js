@@ -1030,6 +1030,9 @@ export function nettoyerSauvegarde(brut) {
     const base = sauvegardeNeuve(brut);
     let phase = PHASES.includes(brut.phase) ? brut.phase : 'accueil';
     if (phase === 'jeu') phase = 'pause';
+    // Partie finie : à la réouverture, écran d'accueil (Jouer), jamais une fin
+    // de partie vide « Partie terminée, 0 points » (fin et course non gardées).
+    if (phase === 'fin') phase = 'accueil';
     let course = null;
     const c = brut.course;
     if ((phase === 'pause') && c && typeof c === 'object') {
@@ -1151,4 +1154,114 @@ export function doigtAvance(d, dt) {
   d.immobile += dt;
   if (d.elan <= 0 && (!d.pose || d.immobile > IMMOBILE_DOIGT)) d.dir = 0;
   return d.dir;
+}
+
+// ---------------------------------------------------------------------------
+// Rendu fluide (13/12/2026) : ce que la scène montre à une image est publié
+// dans une valeur partagée Reanimated (vueDeCourse), appliqué sur le fil
+// d'interface ; React ne redessine la scène (empreinteScene) et le reste de
+// l'écran (empreinteEcran) que quand ce qu'ils dessinent change vraiment.
+// ---------------------------------------------------------------------------
+
+const fini = (x, repli = 0) => (Number.isFinite(x) ? x : repli);
+
+/** Plateforme qui bouge à l'horizontale (sa position passe par vueDeCourse). */
+export function plateformeBouge(pl) {
+  return pl.type === 'nacelle' || !!pl.mobile;
+}
+
+/**
+ * Positions du moment : {cam, j: {x, y, penche}, pl: {id: [x, y, rot]},
+ * co, bo (bonus, balancement compris), po (pots), pi (pigeons) : {id: [x, y]}}.
+ * `e` nul : livreur au départ, caméra au sol, aucun objet.
+ */
+export function vueDeCourse(e) {
+  const j = e ? e.joueur : null;
+  const out = {
+    cam: e ? fini(e.cam) : 0,
+    j: j
+      ? {x: fini(j.x, MONDE_L / 2), y: fini(j.y), penche: fini(j.rot) || (fini(j.vx) / VX_MAX) * 10}
+      : {x: MONDE_L / 2, y: 0, penche: 0},
+    pl: {},
+    co: {},
+    bo: {},
+    po: {},
+    pi: {},
+  };
+  if (!e) return out;
+  for (let i = 0; i < e.plateformes.length; i += 1) {
+    const pl = e.plateformes[i];
+    out.pl[pl.id] = [pl.x, pl.y, pl.rot || 0];
+  }
+  for (let i = 0; i < e.colisListe.length; i += 1) {
+    const c = e.colisListe[i];
+    out.co[c.id] = [c.x, c.y];
+  }
+  for (let i = 0; i < e.bonusListe.length; i += 1) {
+    const b = e.bonusListe[i];
+    out.bo[b.id] = [b.x, b.y + Math.sin(e.t * 4 + b.id) * 3];
+  }
+  for (let i = 0; i < e.pots.length; i += 1) {
+    const pot = e.pots[i];
+    out.po[pot.id] = [pot.x, pot.y];
+  }
+  for (let i = 0; i < e.pigeons.length; i += 1) {
+    const g = e.pigeons[i];
+    out.pi[g.id] = [g.x, g.y];
+  }
+  return out;
+}
+
+/**
+ * Empreinte de ce que la scène dessine par React : objets présents et leurs
+ * états discrets (store déchiré, volets : position et largeur, pigeon tombé
+ * ou retourné, casque, aimant). Un simple déplacement ne la change pas.
+ */
+export function empreinteScene(e) {
+  if (!e) return '';
+  let k = `${e.casque > 0 || e.invuln > 0 ? 1 : 0}${e.aimant > 0 ? 1 : 0}|`;
+  for (let i = 0; i < e.plateformes.length; i += 1) {
+    const pl = e.plateformes[i];
+    k += `${pl.id}${pl.dechire ? 'd' : ''}${pl.type === 'volet' ? `v${pl.x},${pl.y},${pl.l}` : ''},`;
+  }
+  k += '|';
+  for (let i = 0; i < e.colisListe.length; i += 1) k += `${e.colisListe[i].id},`;
+  k += '|';
+  for (let i = 0; i < e.bonusListe.length; i += 1) k += `${e.bonusListe[i].id},`;
+  k += '|';
+  for (let i = 0; i < e.pots.length; i += 1) {
+    const pot = e.pots[i];
+    if (pot.alerte <= 0 && !pot.casse) k += `${pot.id},`;
+  }
+  k += '|';
+  for (let i = 0; i < e.pigeons.length; i += 1) {
+    const g = e.pigeons[i];
+    k += `${g.id}${g.regard}${g.mort ? 'm' : ''},`;
+  }
+  return k;
+}
+
+/**
+ * Empreinte du reste de l'écran (barre du haut, ciel, étages visibles,
+ * annonces, alertes de pot, filet) : l'écran ne se redessine que quand elle
+ * change, jamais pour un simple déplacement. `annonceBonus` : {bonus, texte,
+ * fin} ou null ; `visibleH` : hauteur visible (unités du monde).
+ */
+export function empreinteEcran(e, visibleH, annonceBonus) {
+  if (!e) return '';
+  const ciel = heureCiel(e.hautMax + (e.hBase || 0));
+  const cam = fini(e.cam);
+  let k = `${e.phase}|${e.score}|${e.etage}|${e.colis}|${e.palier}|${Math.max(0, Math.floor(cam / ETAGE) - 1)}|${Math.floor((cam + visibleH) / ETAGE) + 1}`;
+  k += `|${ciel.de}${ciel.vers}${Math.round(ciel.k * 16)}`;
+  for (let i = 0; i < TYPES_BONUS.length; i += 1) {
+    const b = TYPES_BONUS[i];
+    k += e[b] > 0 ? `|${b}${Math.round(Math.max(0, Math.min(1, e[b] / BONUS[b].duree)) * 40)}` : '|';
+  }
+  k += `|${e.filet > 0 ? 1 : 0}|${annonceBonus && e.t < annonceBonus.fin ? `${annonceBonus.bonus}${annonceBonus.texte || ''}` : ''}`;
+  k += `|${e.rafale ? `${e.rafale.dir}${e.rafale.annonce > 0 ? 'a' : ''}` : ''}|${e.annonceMotif > 0 ? e.motif : ''}|${e.annonce > 0 ? 1 : 0}|`;
+  for (let i = 0; i < e.pots.length; i += 1) {
+    const pot = e.pots[i];
+    if (pot.alerte > 0) k += `${pot.id}:${pot.x},`;
+  }
+  return k;
 }
