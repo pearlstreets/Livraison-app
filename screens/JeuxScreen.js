@@ -105,7 +105,8 @@ export default function JeuxScreen({ navigation }) {
         <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityLabel={t('jeuFermer')}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
         </Pressable>
-        <Text style={s.titre}>{t('jeuxTitre')}</Text>
+        {/* Titre au centre de l'écran : cale de la même largeur que le bouton retour. */}
+        <Text style={[s.titre, s.centre]} numberOfLines={1}>{t('jeuxTitre')}</Text>
         <View style={{ width: 26 }} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
@@ -243,7 +244,8 @@ function makeStyles(c, dark) {
     ecran: { flex: 1, backgroundColor: c.bg },
     entete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
     titre: { fontSize: 20, fontWeight: '800', color: c.text },
-    intro: { color: c.textMuted, fontSize: 14, marginBottom: 14 },
+    intro: { color: c.textMuted, fontSize: 14, lineHeight: 20, marginBottom: 14, textAlign: 'center' },
+    centre: { flex: 1, textAlign: 'center' },
     carte: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: dark ? c.card : '#fff', borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: dark ? c.border : '#E6E8EC' },
     pastille: { width: 54, height: 54, borderRadius: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
     illustration: { width: '100%', height: '100%' },
