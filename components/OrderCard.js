@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Linking, Animated, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Animated, Image, ActivityIndicator } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -140,7 +140,9 @@ function InlineMetrics({ distance, eta, items, readyTime, styles, colors, dark }
 }
 
 /* ---------- Card ---------- */
-export default function OrderCard({ order, onAccept, onDecline, onOpen, initialAccepted=false }) {
+// `enAcceptation` : acceptation de cette course déjà en cours (lancée depuis la
+// fenêtre « Nouvelle course » par exemple) ; bouton désactivé avec l'indicateur.
+function OrderCard({ order, onAccept, onDecline, onOpen, initialAccepted=false, enAcceptation=false }) {
   const { fmtPrice: fmtDriverPrice } = useDriverCurrency();
   const { t } = useLanguage();
   // Particulier (cotransportage) : montant du serveur tel quel, sans bonus.
@@ -171,14 +173,26 @@ export default function OrderCard({ order, onAccept, onDecline, onOpen, initialA
   // Heure à laquelle la commande sera prête en boutique (serveur).
   const readyTime = order?.readyAt ? formatTime(order.readyAt) : '';
 
-  // Un seul envoi d'acceptation, même sur un double appui rapide.
+  // Un seul envoi d'acceptation, même sur un double appui rapide. Bouton
+  // désactivé avec un indicateur pendant la requête ; si elle échoue
+  // (onAccept renvoie false ou rejette), le bouton redevient utilisable.
   const acceptEnvoye = useRef(false);
+  const [envoiAccept, setEnvoiAccept] = useState(false);
+  const acceptOccupe = envoiAccept || enAcceptation;
   const handleAcceptOrItinerary = () => {
     if (!accepted) {
-      if (acceptEnvoye.current) return;
+      if (acceptEnvoye.current || enAcceptation) return;
       acceptEnvoye.current = true;
-      setAccepted(true);
-      try { if (typeof onAccept === 'function') onAccept(order); } catch {}
+      setEnvoiAccept(true);
+      let resultat;
+      try { resultat = typeof onAccept === 'function' ? onAccept(order) : undefined; } catch { resultat = false; }
+      Promise.resolve(resultat)
+        .catch(() => false)
+        .then((ok) => {
+          setEnvoiAccept(false);
+          if (ok === false) acceptEnvoye.current = false;
+          else setAccepted(true);
+        });
     }
     else { openItinerary(order); }
   };
@@ -283,8 +297,11 @@ export default function OrderCard({ order, onAccept, onDecline, onOpen, initialA
               style={styles.acceptBtn}
               onPress={handleAcceptOrItinerary}
               activeOpacity={0.85}
+              disabled={acceptOccupe}
             >
-              <Ionicons name="checkmark-circle" size={20} color="#fff" style={{ marginRight: 6 }} />
+              {acceptOccupe
+                ? <ActivityIndicator size="small" color="#fff" style={{ marginRight: 6 }} />
+                : <Ionicons name="checkmark-circle" size={20} color="#fff" style={{ marginRight: 6 }} />}
               <Text style={styles.acceptBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('accept')}</Text>
             </TouchableOpacity>
           </View>
@@ -312,6 +329,9 @@ export default function OrderCard({ order, onAccept, onDecline, onOpen, initialA
     </View>
   );
 }
+
+// Mémoïsée : la carte ne se redessine que si sa course ou ses rappels changent.
+export default React.memo(OrderCard);
 
 /* ---------- Styles ---------- */
 const makeStyles = (c, dark) => StyleSheet.create({
