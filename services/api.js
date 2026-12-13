@@ -149,8 +149,10 @@ async function purgerSession() {
 // rafraîchissement et met l'ancien en liste noire. Deux 401 simultanés (écran +
 // envoi de position) renouvelaient deux fois : le second échouait et
 // déconnectait le livreur. Les appels concurrents attendent le même résultat.
+// Aussi appelé par le temps réel des courses (services/tempsReelCourses.js)
+// quand le serveur refuse le jeton du WebSocket.
 let rafraichissementEnCours = null;
-function rafraichirJetons() {
+export function rafraichirJetons() {
   if (!rafraichissementEnCours) {
     rafraichissementEnCours = (async () => {
       const refreshToken = await secureStorage.getSecure('refreshToken');

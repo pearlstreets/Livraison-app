@@ -26,6 +26,7 @@ import { demanderAutorisation, enregistrerAppareil } from './services/pushDirect
 import { annoncerCourse, marquerAnnoncee } from './services/sonCourse';
 import { lirePreferences } from './services/preferencesNotifications';
 import { useVeilleCourses } from './hooks/useVeilleCourses';
+import { signalerNouvelleCourse } from './services/tempsReelCourses';
 import { navigationRef } from './services/navigationService';
 import { deepLink } from './services/deepLink';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -169,6 +170,8 @@ function signalerCourseAnnulee(donnees) {
 try {
   Notifications.addNotificationReceivedListener((notification) => {
     try { signalerCourseAnnulee(donneesDe(notification)); } catch (_) {}
+    // Nouvelle course reçue app ouverte : liste des courses relue aussitôt.
+    try { if (estCourseProposee(notification)) signalerNouvelleCourse(); } catch (_) {}
   });
   Notifications.addNotificationResponseReceivedListener(ouvrirDepuisNotification);
   Notifications.getLastNotificationResponseAsync()
