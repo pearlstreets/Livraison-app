@@ -60,7 +60,9 @@ export const deliveryService = {
     return data;
   },
 
-  async updateDeliveryStatus(assignmentId, status, deliveryCode, absent, deposePorte) {
+  // `extra` : champs additionnels de l'envoi coursier (`reason` du retour à
+  // l'expéditeur, `return_to_sender` à la remise chez l'expéditeur).
+  async updateDeliveryStatus(assignmentId, status, deliveryCode, absent, deposePorte, extra) {
     // The final `delivered` transition requires the customer's 4-digit code.
     const body = { status };
     if (deliveryCode) body.delivery_code = deliveryCode;
@@ -73,6 +75,7 @@ export const deliveryService = {
     // Dépôt devant la porte en fin d'attente : la photo déjà reçue par le
     // serveur vaut remise (le serveur vérifie l'attente et la photo).
     if (deposePorte) body.depose_porte = true;
+    if (extra && typeof extra === 'object') Object.assign(body, extra);
     const { data } = await avecUnReessaiReseau(() => api.patch(`/api/v1/delivery/assignments/${assignmentId}/status/`, body));
     return data;
   },
@@ -121,10 +124,18 @@ export const deliveryService = {
   // d'abord). null si elle n'est pas dans la première page. Rejette si la
   // lecture échoue.
   async getAssignmentStatus(assignmentId) {
+    const course = await deliveryService.getAssignment(assignmentId);
+    return course && typeof course.status === 'string' ? course.status : null;
+  },
+
+  // Course complète du livreur (même source que getAssignmentStatus) : porte
+  // aussi, pour un envoi coursier, courier_status, cancel_fee_paid et les
+  // champs du retour à l'expéditeur. null si absente. Rejette si la lecture
+  // échoue.
+  async getAssignment(assignmentId) {
     const { data } = await api.get('/api/v1/delivery/history/', { params: { page_size: 50 } });
     const res = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : (Array.isArray(data?.data) ? data.data : []));
-    const course = res.find((a) => a && String(a.id) === String(assignmentId));
-    return course && typeof course.status === 'string' ? course.status : null;
+    return res.find((a) => a && String(a.id) === String(assignmentId)) || null;
   },
 
   async getPenalties() {
