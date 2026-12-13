@@ -53,7 +53,7 @@ import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../c
 import {formaterNombre} from '../components/jeux/BandeauClassement';
 import {
   LARGEUR, VIES_PAR_NIVEAU, reglagesNiveau, demiPeriodeMs, avancerP, normaliserP, xDeP, cleSauvegarde,
-  chargerPartie, enregistrerPartie, partieNeuve, poser, niveauSuivant, recommencerNiveau, nouvellePartie,
+  chargerPartie, enregistrerPartie, partieNeuve, poser, niveauSuivant, recommencerNiveau, nouvellePartie, entreEnJeu,
 } from '../utils/jeux/pile';
 
 // Vibration légère (Android), comme sons/haptique.js d'AppUser : facultative, le jeu marche sans.
@@ -92,6 +92,8 @@ export default function JeuPileScreen({navigation}) {
   const progression = useRef(new Animated.Value(0)).current; // phase 0 à 2 de l'aller-retour
   const decalage = useRef(new Animated.Value(0)).current; // défilement de la pile
   const chuteAnim = useRef(new Animated.Value(0)).current;
+  const chuteNRef = useRef(0); // chute en cours (numéro), 0 : aucune
+  const compteChuteRef = useRef(0); // numéro de la dernière chute (clés React uniques)
   const secousse = useRef(new Animated.Value(0)).current; // petit rebond de la pile à la pose
   const animRef = useRef(null);
   const mouvementRef = useRef(null); // { debut, pDepart, demi }
@@ -113,8 +115,22 @@ export default function JeuPileScreen({navigation}) {
     (etat?.niveau || 1) + (etat?.phase === 'niveauFini' ? 1 : 0),
   );
 
+  /**
+   * Morceaux coupés retirés et leur animation arrêtée : à chaque départ de
+   * partie, de niveau ou reprise (sinon un morceau dont l'animation a été
+   * coupée restait figé en l'air à côté de la nouvelle pile).
+   */
+  const viderChute = useCallback(() => {
+    chuteNRef.current = 0;
+    chuteAnim.stopAnimation();
+    chuteAnim.setValue(0);
+    if (monteRef.current) setChute(null);
+  }, [chuteAnim]);
+
   const appliquer = useCallback(
     (nouvel, sauver = true) => {
+      // Entrée en jeu (nouvelle partie, niveau suivant ou recommencé, reprise) : plus de chute en cours.
+      if (entreEnJeu(etatRef.current, nouvel)) viderChute();
       etatRef.current = nouvel;
       if (monteRef.current) setEtat(nouvel);
       if (sauver) {
@@ -127,7 +143,7 @@ export default function JeuPileScreen({navigation}) {
         }
       }
     },
-    [cle],
+    [cle, viderChute],
   );
 
   // Phase du colis qui glisse, calculée sur l'horloge (jamais sur un état React).
@@ -257,7 +273,10 @@ export default function JeuPileScreen({navigation}) {
     else if (res.etat.phase === 'perdu') bruit('perdu');
     if (res.tombe.length) {
       const bas = SOL + avant * H_COLIS;
-      setChute({morceaux: res.tombe, bas, idx: e.hauteur + (e.palette || 0), dore: e.colis.d === true, n: Date.now()});
+      compteChuteRef.current += 1;
+      const nChute = compteChuteRef.current;
+      chuteNRef.current = nChute;
+      setChute({morceaux: res.tombe, bas, idx: e.hauteur + (e.palette || 0), dore: e.colis.d === true, n: nChute});
       // Poussière de carton au bord coupé.
       const ech = pisteRef.current.l / LARGEUR;
       const morceau = res.tombe[0];
@@ -271,7 +290,12 @@ export default function JeuPileScreen({navigation}) {
         n: Date.now(),
       });
       chuteAnim.setValue(0);
-      Animated.timing(chuteAnim, {toValue: 1, duration: 650, easing: Easing.in(Easing.quad), useNativeDriver: true}).start();
+      // Fin de la chute (ou animation coupée) : morceaux retirés, jamais figés à l'écran.
+      Animated.timing(chuteAnim, {toValue: 1, duration: 650, easing: Easing.in(Easing.quad), useNativeDriver: true}).start(() => {
+        if (chuteNRef.current !== nChute) return;
+        chuteNRef.current = 0;
+        if (monteRef.current) setChute(null);
+      });
     }
     if (res.issue !== 'rate') {
       secousse.setValue(5);
@@ -512,7 +536,7 @@ export default function JeuPileScreen({navigation}) {
             {chute &&
               chute.morceaux.map((m, i) => (
                 <Animated.View
-                  key={`${chute.n}-${i}`}
+                  key={`c${chute.n}-${i}`}
                   pointerEvents="none"
                   style={{
                     position: 'absolute',
@@ -531,12 +555,12 @@ export default function JeuPileScreen({navigation}) {
                 </Animated.View>
               ))}
 
-            {etincelles && <Etincelles key={etincelles.n} n={etincelles.n} x={etincelles.x} bas={etincelles.bas} />}
+            {etincelles && <Etincelles key={`e${etincelles.n}`} n={etincelles.n} x={etincelles.x} bas={etincelles.bas} />}
             {etincelles && (
               <Onde key={`o${etincelles.n}`} n={etincelles.n} x={etincelles.x} y={piste.h - etincelles.bas - H_COLIS / 2} couleur={C.or} taille={140} aplati={0.35} />
             )}
             {poussiere && (
-              <Gerbe key={poussiere.n} n={poussiere.n} x={poussiere.x} y={poussiere.y} couleurs={poussiere.couleurs} nombre={10} portee={42} taille={6} duree={620} />
+              <Gerbe key={`g${poussiere.n}`} n={poussiere.n} x={poussiere.x} y={poussiere.y} couleurs={poussiere.couleurs} nombre={10} portee={42} taille={6} duree={620} />
             )}
 
             {etat.colis && enJeu && (

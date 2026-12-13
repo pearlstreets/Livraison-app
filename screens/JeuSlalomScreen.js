@@ -31,7 +31,7 @@
  * avec choix Reprendre ou Recommencer (moins de 24 h, jamais après une
  * partie perdue), indice des gestes.
  */
-import React, {startTransition, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {View, Text, StyleSheet, Pressable, Alert, ActivityIndicator} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useFrameCallback, useSharedValue} from 'react-native-reanimated';
@@ -259,6 +259,12 @@ export default function SlalomScreen({navigation}) {
   const tsBase = useSharedValue(0);
   const tsMaj = useSharedValue(0);
   const nPublieRef = useRef(0);
+  // Course prolongée : deux objets, créés une fois sur le fil d'affichage puis
+  // réécrits en alternance (aucune allocation par image). Alterner est
+  // nécessaire : Reanimated ignore une valeur identique à la précédente (même
+  // objet), la scène ne serait plus redessinée entre deux calculs.
+  const prolongee = useSharedValue(null);
+  const nProlongee = useSharedValue(0);
   useFrameCallback(({timestamp}) => {
     'worklet';
     const m = monde.value;
@@ -272,7 +278,18 @@ export default function SlalomScreen({navigation}) {
     if (!m.jeu || timestamp - tsMaj.value < IMAGE_MIN) return;
     tsMaj.value = timestamp;
     const ecoule = Math.min(AVANCE_MAX, (timestamp - tsBase.value) / 1000);
-    vue.value = {...m, d: m.d + m.vit * ecoule, t: m.t + ecoule, tj: m.tj + (ecoule * m.vit) / m.vb};
+    let paire = prolongee.value;
+    if (paire === null) {
+      paire = [{}, {}];
+      prolongee.value = paire;
+    }
+    nProlongee.value = 1 - nProlongee.value;
+    const v = paire[nProlongee.value];
+    for (const cle in m) v[cle] = m[cle];
+    v.d = m.d + m.vit * ecoule;
+    v.t = m.t + ecoule;
+    v.tj = m.tj + (ecoule * m.vit) / m.vb;
+    vue.value = v;
   });
 
   const rafRef = useRef(null);
@@ -403,9 +420,10 @@ export default function SlalomScreen({navigation}) {
   redessinerRef.current = redessiner;
 
   /**
-   * Pendant la course : la scène (obstacles, objets) est redessinée tout de
-   * suite, seul le bandeau passe en arrière-plan. Une scène en arrière-plan
-   * n'était plus jamais redessinée en course : plus aucun obstacle après ~10 s.
+   * Pendant la course : la scène (obstacles, objets) et le bandeau sont
+   * redessinés tout de suite. Une mise à jour en arrière-plan (transition)
+   * n'aboutissait jamais en course : plus aucun obstacle après ~10 s, score
+   * et sacs figés à 0 dans le bandeau.
    */
   const redessinerFond = useCallback(
     e => {
@@ -413,8 +431,7 @@ export default function SlalomScreen({navigation}) {
       majQuartiers(e);
       dessinesRef.current = e.objets;
       setScene({objets: e.objets, d: e.d});
-      const b = bandeauDe(e);
-      startTransition(() => setBandeau(b));
+      setBandeau(bandeauDe(e));
     },
     [majQuartiers],
   );
@@ -543,10 +560,9 @@ export default function SlalomScreen({navigation}) {
         bandeauRef.current = ts;
       } else if (ts - bandeauRef.current > PERIODE_BANDEAU) {
         bandeauRef.current = ts;
-        if (monteRef.current) {
-          const b = bandeauDe(e);
-          startTransition(() => setBandeau(b));
-        }
+        // Mise à jour directe (une transition n'aboutissait jamais en course :
+        // score et sacs restaient à 0). La scène, mémorisée, n'est pas redessinée.
+        if (monteRef.current) setBandeau(bandeauDe(e));
       }
       if (ts - sauveRef.current > PERIODE_SAUVEGARDE) {
         sauveRef.current = ts;
@@ -781,6 +797,23 @@ export default function SlalomScreen({navigation}) {
     [geo],
   );
 
+  // Rue en 3D mémorisée : le bandeau (score, sacs) se met à jour plusieurs
+  // fois par seconde sans redessiner la scène.
+  const casque = bandeau.casque;
+  const rue = useMemo(
+    () =>
+      zone && (
+        <>
+          <Decor key={`${zone.W}x${zone.H}`} g={zone.g} geo={geo} monde={vue} quartiers={quartiers} />
+          <Objets objets={scene.objets} d={scene.d} geo={geo} monde={vue} />
+          <Brume key={`b${zone.W}x${zone.H}`} g={zone.g} monde={vue} />
+          <Policier geo={geo} monde={vue} />
+          <Coureur geo={geo} monde={vue} casque={casque} />
+        </>
+      ),
+    [zone, geo, vue, quartiers, scene, casque],
+  );
+
   if (!etat) {
     return (
       <View style={[styles.ecran, styles.centre]}>
@@ -816,15 +849,7 @@ export default function SlalomScreen({navigation}) {
 
       {/* Rue en 3D, gestes sur toute la zone */}
       <View style={styles.zone} onLayout={surMesure} {...gestes.panHandlers}>
-        {zone && (
-          <>
-            <Decor key={`${zone.W}x${zone.H}`} g={zone.g} geo={geo} monde={vue} quartiers={quartiers} />
-            <Objets objets={scene.objets} d={scene.d} geo={geo} monde={vue} />
-            <Brume key={`b${zone.W}x${zone.H}`} g={zone.g} monde={vue} />
-            <Policier geo={geo} monde={vue} />
-            <Coureur geo={geo} monde={vue} casque={bandeau.casque} />
-          </>
-        )}
+        {rue}
         {bandeau.police > 0 && enCourse && (
           <View pointerEvents="none" style={styles.policeZone}>
             <View style={styles.policeBadge}>
