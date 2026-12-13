@@ -3,7 +3,9 @@
  * Mini-jeu « Slalom urbain » (utils/jeux/slalom.js, logique pure) : courbe de
  * difficulté plus raide niveau après niveau, variété des rangées, et parcours
  * toujours faisable (une voie franchissable et tolérante, écart minimal tenu,
- * changement de voie possible à temps), sur plusieurs graines.
+ * changement de voie possible à temps), sur plusieurs graines. Tramways
+ * Pearl Streets (rames garées avec rampe, rames en face), quartiers tous les
+ * 1 km et vitesse qui monte jusqu'à 10 km.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +26,8 @@ const {
   vitessePour, difficulte, pression, niveauPour, creerGenerateur, genererRangee, rangeeSure,
   rangeeFranchissable, toutesRangees, ECART_MIN, VMAX, RATIO_MAX, VITESSE_VOIE, OBSTACLES,
   LONGUEUR_NIVEAU, nouvelleCourse, reprendreCourse, instantaneCourse,
+  VMAX_FIN, BLOQUANTS, zones, tempsPour, quartierPour, QUARTIERS, LONGUEUR_QUARTIER, avancer, sauter,
+  LONGUEUR_TRAM, collisions,
 } = await import('../jeux/slalom.js');
 
 const GRAINES = [1, 7, 42, 1234, 99991, 2026111, 31337, 555];
@@ -39,7 +43,12 @@ function rangees(graine) {
     const sortie = [];
     genererRangee(gen, sortie);
     const obs = sortie.filter(o => o.genre === 'obstacle');
-    const longueur = obs.reduce((m, o) => Math.max(m, o.z - z + (o.r ? o.longueur / (1 + o.r) : o.longueur)), 0);
+    // Une rame garée occupe sa voie au-delà de la rangée (« occupe » dans les
+    // rangées suivantes) : elle ne compte pas dans la longueur à dépasser.
+    const longueur = obs.reduce(
+      (m, o) => (o.type === 'tram' && !o.r ? m : Math.max(m, o.z - z + (o.r ? o.longueur / (1 + o.r) : o.longueur))),
+      0,
+    );
     liste.push({ z, reserve, motif: gen.dernier, v: vitessePour(z), espace: gen.z - z, longueur, obs });
   }
   return liste;
@@ -62,7 +71,7 @@ test('vitesse, difficulté et pression ne baissent jamais, bornées', () => {
   for (let d = 0; d <= 8000; d += 25) {
     assert.ok(vitessePour(d) >= av);
     av = vitessePour(d);
-    assert.ok(av <= VMAX);
+    assert.ok(av <= (d <= 4000 ? VMAX : VMAX_FIN));
     assert.ok(difficulte(d) >= difficulte(Math.max(0, d - 25)));
     assert.ok(pression(d) >= pression(Math.max(0, d - 25)));
   }
@@ -117,7 +126,7 @@ GRAINES.forEach(graine => {
       const sures = [0, 1, 2].filter(v => rangeeSure([r.motif[v]]));
       const atteintes = sures.filter(v => voies.some(a => Math.abs(a - v) / VITESSE_VOIE <= tempsAvant));
       assert.ok(atteintes.length > 0, `z ${r.z}`);
-      voies = [0, 1, 2].filter(v => !['camionnette', 'camionnetteMobile'].includes(r.motif[v]));
+      voies = [0, 1, 2].filter(v => !BLOQUANTS.includes(r.motif[v]));
       tempsAvant = (r.espace - r.longueur) / r.v;
     });
   });
@@ -135,4 +144,144 @@ test('reprise inchangée : même parcours après reprise', () => {
   const b = reprendreCourse(c);
   assert.deepEqual(a.objets.map(o => [o.id, o.type, o.voie, o.z]), b.objets.map(o => [o.id, o.type, o.voie, o.z]));
   assert.equal(a.d, 2600);
+});
+
+// Tramways Pearl Streets ---------------------------------------------------
+
+const toutes = parNiveau.flat();
+
+test('tram : rames garées dès le niveau 1, rames en face seulement à partir du niveau 3', () => {
+  const garees = toutes.filter(r => r.obs.some(o => o.type === 'tram' && !o.r));
+  const enFace = toutes.filter(r => r.obs.some(o => o.type === 'tram' && o.r > 0));
+  const rampes = toutes.filter(r => r.obs.some(o => o.type === 'rampeTram'));
+  assert.ok(garees.length > 20);
+  assert.ok(rampes.length > 10);
+  assert.ok(enFace.length > 10);
+  assert.equal(garees.some(r => niveauPour(r.z) <= 2), true);
+  enFace.forEach(r => assert.ok(r.z > 1000));
+});
+
+test("tram : voitures d'une rame bout à bout (on court sur tout le toit), rampe collée à la première", () => {
+  toutes.forEach(r => {
+    const rames = {};
+    r.obs.filter(o => o.type === 'tram').forEach(o => (rames[o.voie] = rames[o.voie] || []).push(o));
+    Object.values(rames).forEach(l => {
+      assert.ok(l.length >= 2);
+      assert.ok(l.length <= 4);
+      for (let k = 1; k < l.length; k += 1) {
+        // Distance devant le coureur : la voiture k commence où finit la k-1.
+        const d = r.z - 50;
+        const za = (l[k - 1].z - d) * (1 + l[k - 1].r) + LONGUEUR_TRAM;
+        const zb = (l[k].z - d) * (1 + l[k].r);
+        assert.ok(Math.abs(za - zb) < 1e-6);
+      }
+      const rampe = r.obs.find(o => o.type === 'rampeTram' && o.voie === l[0].voie);
+      if (rampe) assert.ok(Math.abs(rampe.z + OBSTACLES.rampeTram.longueur - l[0].z) < 1e-6);
+    });
+  });
+});
+
+test("tram : à côté d'une rame garée, chaque groupe de voies garde une voie tolérante", () => {
+  let vues = 0;
+  toutes.forEach(r => {
+    if (!r.motif.includes('occupe')) return;
+    vues += 1;
+    assert.equal(r.motif.includes('voitureTraverse') || r.motif.includes('mamie') || r.motif.includes('passant'), false);
+    zones(r.motif).forEach(z => assert.equal(z.some(v => rangeeSure([r.motif[v]])), true));
+  });
+  assert.ok(vues > 20);
+});
+
+test('tram : après une rame garée, sa voie reste libre le temps de descendre du toit', () => {
+  GRAINES.forEach(graine => {
+    const l = rangees(graine);
+    l.forEach(r => {
+      r.obs.filter(o => o.type === 'tram' && !o.r && o.wagon === o.wagons - 1).forEach(der => {
+        const fin = der.z + LONGUEUR_TRAM;
+        l.forEach(s => {
+          if (s.z >= fin && s.z < fin + s.v * ECART_MIN) assert.equal(s.motif[der.voie], 'libre');
+        });
+      });
+    });
+  });
+});
+
+test('tram : on monte par la rampe et on court sur le toit sans choc', () => {
+  const e = nouvelleCourse(3);
+  e.d = 100;
+  e.objets = [
+    { id: 1, genre: 'obstacle', type: 'rampeTram', voie: 1, z: 104, r: 0, ...OBSTACLES.rampeTram },
+    { id: 2, genre: 'obstacle', type: 'tram', voie: 1, z: 104 + OBSTACLES.rampeTram.longueur, r: 0, ...OBSTACLES.tram },
+    { id: 3, genre: 'obstacle', type: 'tram', voie: 1, z: 104 + OBSTACLES.rampeTram.longueur + LONGUEUR_TRAM, r: 0, ...OBSTACLES.tram },
+  ];
+  e.gen.z = 1e9; // rien d'autre
+  let haut = 0;
+  for (let i = 0; i < 70 && !e.fini; i += 1) {
+    const ev = avancer(e, 1 / 60);
+    assert.equal(ev.choc, false);
+    if (e.d > 110 && e.d < 125) haut = Math.max(haut, e.y);
+  }
+  assert.equal(e.chocs, 0);
+  assert.ok(Math.abs(haut - OBSTACLES.tram.h) < 0.05);
+});
+
+test("tram : un saut ordinaire ne suffit pas pour une voiture, le choc arrive", () => {
+  const e = nouvelleCourse(3);
+  e.d = 100;
+  e.objets = [{ id: 2, genre: 'obstacle', type: 'tram', voie: 1, z: 103, r: 0, ...OBSTACLES.tram }];
+  e.gen.z = 1e9;
+  sauter(e);
+  let choc = false;
+  for (let i = 0; i < 40; i += 1) choc = avancer(e, 1 / 60).choc || choc;
+  assert.equal(choc, true);
+  assert.ok(collisions);
+});
+
+// Quartiers et minutes -----------------------------------------------------
+
+test("quartiers : le décor change tous les 1 km, dans l'ordre, puis recommence", () => {
+  assert.deepEqual(QUARTIERS, ['commerce', 'port', 'parc', 'nuit']);
+  assert.equal(quartierPour(0).i, 0);
+  assert.equal(quartierPour(LONGUEUR_QUARTIER - 1).i, 0);
+  assert.equal(quartierPour(LONGUEUR_QUARTIER).i, 1);
+  assert.equal(quartierPour(3.5 * LONGUEUR_QUARTIER).i, 3);
+  assert.equal(quartierPour(4 * LONGUEUR_QUARTIER).i, 0);
+  assert.equal(quartierPour(4 * LONGUEUR_QUARTIER).n, 4);
+});
+
+test("quartiers : avancer annonce l'entrée dans un nouveau quartier", () => {
+  const e = nouvelleCourse(5);
+  e.d = LONGUEUR_QUARTIER - 0.1;
+  e.objets = [];
+  e.gen.z = 1e9;
+  const ev = avancer(e, 1 / 30);
+  assert.equal(ev.quartier, 'port');
+  assert.equal(avancer(e, 1 / 30).quartier, null);
+});
+
+test('temps de jeu : intégrale exacte de 1 / vitesse, aussi au-delà de 4 km', () => {
+  let t = 0;
+  const pas = 0.5;
+  for (let d = 0; d < 12000; d += pas) t += pas / vitessePour(d + pas / 2);
+  assert.ok(Math.abs(t - tempsPour(12000)) < 0.01);
+});
+
+test('chaque minute est plus dure que la précédente (6 premières minutes)', () => {
+  // Distance atteinte au bout de chaque minute.
+  const bornes = [0];
+  let d = 0;
+  for (let m = 1; m <= 6; m += 1) {
+    while (tempsPour(d) < 60 * m) d += 1;
+    bornes.push(d);
+  }
+  const parMinute = [];
+  for (let m = 0; m < 6; m += 1) {
+    const vals = [];
+    parNiveau.forEach(l => l.forEach(r => r.z >= bornes[m] && r.z < bornes[m + 1] && vals.push(charge(r))));
+    const v = vitessePour(bornes[m + 1]);
+    parMinute.push({ charge: vals.length ? vals.reduce((s, x) => s + x, 0) / vals.length : null, v });
+  }
+  for (let m = 1; m < 6; m += 1) assert.ok(parMinute[m].v > parMinute[m - 1].v);
+  // Les minutes mesurées par le parcours généré (jusqu'au niveau 9) se chargent aussi.
+  for (let m = 1; m < 3; m += 1) assert.ok(parMinute[m].charge > parMinute[m - 1].charge);
 });

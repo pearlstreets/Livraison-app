@@ -2,7 +2,10 @@
  * Mini-jeu « Slalom urbain » en 3D.
  *
  * Le coureur Pearl Streets file sur 3 voies, vu de derrière, dans une rue
- * commerçante en perspective (components/SceneSlalom3D.js). Glisser à
+ * en perspective (components/SceneSlalom3D.js) dont le quartier change
+ * tous les 1 km (commerçant, port, parc, nuit néon, bannière à l'entrée).
+ * Tramways Pearl Streets garés (rampe pour courir sur le toit) ou qui
+ * arrivent en face, camionnettes de livraison Pearl Streets. Glisser à
  * gauche ou à droite change de voie, vers le haut il saute, vers le bas il se
  * baisse (en l'air : il redescend vite). Mamies, ouvriers, passants, voitures
  * qui traversent dans les deux sens, plots, barrières, échafaudages : on
@@ -61,6 +64,7 @@ import {
   instantaneCourse,
   niveauPour,
   nouvelleCourse,
+  quartierPour,
   nouvelleGraine,
   partieNeuve,
   reprendreCourse,
@@ -70,7 +74,7 @@ import {
   vitesseCourse,
   vitessePour,
 } from '../utils/jeux/slalom';
-import {Decor, Objets, Coureur, Policier, geometrie} from '../components/SceneSlalom3D';
+import {Decor, Brume, Objets, Coureur, Policier, geometrie} from '../components/SceneSlalom3D';
 
 // Vibration légère (Android seulement), le jeu marche sans.
 function vibrer(fort) {
@@ -165,6 +169,7 @@ function avancerRattrape(e, dt) {
     ev.points += s.points;
     ev.bonus = s.bonus || ev.bonus;
     ev.niveau = Math.max(ev.niveau, s.niveau);
+    ev.quartier = s.quartier || ev.quartier;
     for (let i = 0; i < EVENEMENTS.length; i += 1) {
       if (s[EVENEMENTS[i]]) ev[EVENEMENTS[i]] = true;
     }
@@ -215,6 +220,9 @@ export default function SlalomScreen({navigation}) {
   const etatRef = useRef(null);
   const courseRef = useRef(null);
   const [scene, setScene] = useState({objets: [], d: 0});
+  // Quartiers en vue (un, deux au passage) : seuls leurs éléments de décor sont montés.
+  const [quartiers, setQuartiers] = useState([0]);
+  const quartiersRef = useRef('0');
   const [bandeau, setBandeau] = useState(bandeauDe(null));
   const [zone, setZone] = useState(null); // {W, H, g}
   const [compte, setCompte] = useState(0); // 3, 2, 1 avant la reprise
@@ -372,12 +380,25 @@ export default function SlalomScreen({navigation}) {
   );
   publierRef.current = publier;
 
-  const redessiner = useCallback(e => {
-    if (!monteRef.current) return;
-    dessinesRef.current = e.objets;
-    setScene({objets: e.objets, d: e.d});
-    setBandeau(bandeauDe(e));
+  const majQuartiers = useCallback(e => {
+    const a = quartierPour(e.d - 10).i;
+    const b = quartierPour(e.d + 95).i;
+    const cle = a === b ? `${a}` : `${a},${b}`;
+    if (cle === quartiersRef.current) return;
+    quartiersRef.current = cle;
+    setQuartiers(a === b ? [a] : [a, b]);
   }, []);
+
+  const redessiner = useCallback(
+    e => {
+      if (!monteRef.current) return;
+      majQuartiers(e);
+      dessinesRef.current = e.objets;
+      setScene({objets: e.objets, d: e.d});
+      setBandeau(bandeauDe(e));
+    },
+    [majQuartiers],
+  );
   redessinerRef.current = redessiner;
 
   /**
@@ -385,13 +406,17 @@ export default function SlalomScreen({navigation}) {
    * suite, seul le bandeau passe en arrière-plan. Une scène en arrière-plan
    * n'était plus jamais redessinée en course : plus aucun obstacle après ~10 s.
    */
-  const redessinerFond = useCallback(e => {
-    if (!monteRef.current) return;
-    dessinesRef.current = e.objets;
-    setScene({objets: e.objets, d: e.d});
-    const b = bandeauDe(e);
-    startTransition(() => setBandeau(b));
-  }, []);
+  const redessinerFond = useCallback(
+    e => {
+      if (!monteRef.current) return;
+      majQuartiers(e);
+      dessinesRef.current = e.objets;
+      setScene({objets: e.objets, d: e.d});
+      const b = bandeauDe(e);
+      startTransition(() => setBandeau(b));
+    },
+    [majQuartiers],
+  );
 
   const montrerRetour = useCallback((couleur, texte) => {
     if (minuteurRetour.current) clearTimeout(minuteurRetour.current);
@@ -502,6 +527,11 @@ export default function SlalomScreen({navigation}) {
         montrerRetour(C.danger, t('jeuxSlalomPoliceArrive'));
       } else if (ev.policePart) {
         montrerRetour(C.marque, t('jeuxSlalomPolicePartie'));
+      } else if (ev.quartier) {
+        // Nouveau quartier (tous les 1 km, en même temps qu'un niveau).
+        bruit('niveau');
+        const nom = t(`jeuxSlalomQuartier_${ev.quartier}`);
+        banniereRef.current?.annoncer({texte: ev.niveau ? `${t('jeuNiveau', {n: ev.niveau})} · ${nom}` : nom, icone: 'map', couleur: C.marque});
       } else if (ev.niveau) {
         bruit('niveau');
         banniereRef.current?.annoncer({texte: t('jeuNiveau', {n: ev.niveau}), icone: 'flag', couleur: C.marque});
@@ -788,8 +818,9 @@ export default function SlalomScreen({navigation}) {
       <View style={styles.zone} onLayout={surMesure} {...gestes.panHandlers}>
         {zone && (
           <>
-            <Decor key={`${zone.W}x${zone.H}`} g={zone.g} geo={geo} monde={vue} />
+            <Decor key={`${zone.W}x${zone.H}`} g={zone.g} geo={geo} monde={vue} quartiers={quartiers} />
             <Objets objets={scene.objets} d={scene.d} geo={geo} monde={vue} />
+            <Brume key={`b${zone.W}x${zone.H}`} g={zone.g} monde={vue} />
             <Policier geo={geo} monde={vue} />
             <Coureur geo={geo} monde={vue} casque={bandeau.casque} />
           </>
