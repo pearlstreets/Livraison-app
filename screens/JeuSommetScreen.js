@@ -19,6 +19,11 @@
  * 24 h avec choix Reprendre ou Recommencer (le livreur repart du trottoir
  * avec ses étages, colis et bonus). Records envoyés au classement des
  * livreurs (useEnvoiRecord).
+ *
+ * 13/12/2026 : partie tirée d'une graine (Date.now()) gardée avec la course,
+ * motifs annoncés (escalier, couloir, balcons mobiles, zigzag, volets,
+ * rafales), rafales de vent annoncées puis dessinées, ciel dont l'heure
+ * change avec la hauteur (components/jeux/DecorSommet.js, simples View).
  */
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, PanResponder, Dimensions} from 'react-native';
@@ -51,6 +56,8 @@ import {
   BONUS_VUE,
   OR_SOMMET,
   paletteSommet,
+  CielSommet,
+  Rafale,
 } from '../components/jeux/DecorSommet';
 import {
   MONDE_L,
@@ -73,6 +80,8 @@ import {
   doigtGlisse,
   doigtLeve,
   doigtAvance,
+  heureCiel,
+  nouvelleGraine,
 } from '../utils/jeux/sommet';
 
 const JEU = 'sommet';
@@ -131,7 +140,21 @@ const SONS_SOMMET = {
   filet: 'vie',
   protege: 'choc',
   sauve: 'booster',
+  motif: 'carte',
+  rafale: 'sifflet',
 };
+
+// Motifs de façade annoncés (clés jeuxSommetMotifX et jeuxSommetMotifXTexte).
+// @rendu escalier @rendu couloir @rendu mobiles @rendu zigzag @rendu volets @rendu rafales
+const MOTIFS_VUE = {
+  escalier: {icone: 'stairs', cle: 'jeuxSommetMotifEscalier'},
+  couloir: {icone: 'arrow-collapse-horizontal', cle: 'jeuxSommetMotifCouloir'},
+  mobiles: {icone: 'swap-horizontal', cle: 'jeuxSommetMotifMobiles'},
+  zigzag: {icone: 'vector-polyline', cle: 'jeuxSommetMotifZigzag'},
+  volets: {icone: 'window-shutter', cle: 'jeuxSommetMotifVolets'},
+  rafales: {icone: 'weather-windy', cle: 'jeuxSommetMotifRafales'},
+};
+const BLEU_VENT = '#2F80ED';
 
 // Textes des bonus (contexts/traductionsJeux/sommet.js).
 const TEXTES_BONUS = {
@@ -317,7 +340,7 @@ export default function JeuSommetScreen({navigation}) {
       const evts = avancer(course, dt, doigtRef.current ? doigtAvance(doigtRef.current, dt) : dirRef.current);
       for (let i = 0; i < evts.length; i += 1) {
         const ev = evts[i];
-        if (ev === 'colis' || ev === 'trampo' || ev === 'monte' || ev === 'pigeon' || ANNONCES_BONUS[ev]) vibrer(ev === 'protege');
+        if (ev === 'colis' || ev === 'trampo' || ev === 'monte' || ev === 'pigeon' || ev === 'rafale' || ANNONCES_BONUS[ev]) vibrer(ev === 'protege');
         else if (ev === 'touche') vibrer(true);
         if (SONS_SOMMET[ev]) bruit(SONS_SOMMET[ev]);
         if (ANNONCES_BONUS[ev]) annonceBonusRef.current = {...ANNONCES_BONUS[ev], fin: course.t + DUREE_ANNONCE_BONUS};
@@ -410,7 +433,8 @@ export default function JeuSommetScreen({navigation}) {
     const base = etatRef.current;
     if (!base) return;
     arreterBoucle();
-    const course = partieNeuve(visibleRef.current);
+    // Graine neuve à chaque partie (Date.now()) : jamais deux façades pareilles.
+    const course = partieNeuve(visibleRef.current, nouvelleGraine());
     courseRef.current = course;
     annonceBonusRef.current = null;
     setFin(null);
@@ -569,6 +593,12 @@ export default function JeuSommetScreen({navigation}) {
         reste: Math.max(0, Math.min(1, e[k] / BONUS[k].duree)),
       }))
     : [];
+  // Heure du ciel selon la hauteur (niveau compris), fondu arrondi au seizième.
+  const ciel = heureCiel(avecCourse ? e.hautMax + (e.hBase || 0) : 0);
+  const kCiel = Math.round(ciel.k * 16) / 16;
+  // @rendu rafale : traînées (préavis puis vent) et annonce avec la direction.
+  const rafale = avecCourse ? e.rafale : null;
+  const motifVue = enJeu && e && e.annonceMotif > 0 ? MOTIFS_VUE[e.motif] : null;
   const cause =
     fin?.cause === 'pot' ? 'jeuxSommetCausePot' : fin?.cause === 'pigeon' ? 'jeuxSommetCausePigeon' : 'jeuxSommetCauseChute';
 
@@ -589,6 +619,8 @@ export default function JeuSommetScreen({navigation}) {
 
       {/* Façade, plateformes, livreur, gêneurs ; gestes sur toute la zone */}
       <View style={[styles.zone, {backgroundColor: p.mur}]} onLayout={surMesure} {...gestes.panHandlers}>
+        {/* Ciel (heure qui change en montant), visible de chaque côté de la façade */}
+        {taille.l > 0 && <CielSommet de={ciel.de} vers={ciel.vers} k={kCiel} />}
         {taille.l > 0 && (
           <View
             pointerEvents="none"
@@ -604,8 +636,21 @@ export default function JeuSommetScreen({navigation}) {
             <View style={[styles.calque, {width: largeurMonde}, decalageY]}>
               {avecCourse &&
                 e.plateformes.map(pl => (
-                  <Plateforme key={pl.id} type={pl.type} x={pl.x} y={pl.y} l={pl.l} rot={pl.rot} dechire={pl.dechire} s={s} p={p} />
+                  <Plateforme
+                    key={pl.id}
+                    type={pl.type}
+                    x={pl.x}
+                    y={pl.y}
+                    l={pl.l}
+                    lMax={pl.lMax}
+                    mobile={pl.mobile}
+                    rot={pl.rot}
+                    dechire={pl.dechire}
+                    s={s}
+                    p={p}
+                  />
                 ))}
+              {/* @rendu colisListe @rendu bonusListe */}
               {avecCourse && e.colisListe.map(c => <Colis key={c.id} x={c.x} y={c.y} s={s} p={p} />)}
               {avecCourse &&
                 e.bonusListe.map(b => (
@@ -635,7 +680,7 @@ export default function JeuSommetScreen({navigation}) {
                   aimant={aimantActif}
                 />
               )}
-              {/* Pots et pigeons par-dessus le reste */}
+              {/* Pots et pigeons par-dessus le reste (@rendu pots @rendu pigeons) */}
               {avecCourse &&
                 e.pots.filter(pot => pot.alerte <= 0 && !pot.casse).map(pot => <Pot key={pot.id} x={pot.x} y={pot.y} s={s} p={p} />)}
               {avecCourse &&
@@ -644,6 +689,9 @@ export default function JeuSommetScreen({navigation}) {
             {avecCourse && e.filet > 0 && <Filet s={s} />}
           </View>
         )}
+
+        {/* Rafale de vent : traînées qui clignotent pendant le préavis, puis filent */}
+        {taille.l > 0 && rafale && <Rafale dir={rafale.dir} annonce={rafale.annonce > 0} largeur={taille.l} hauteur={taille.h} />}
 
         {/* Alerte : un pot va tomber ici */}
         {taille.l > 0 &&
@@ -673,6 +721,27 @@ export default function JeuSommetScreen({navigation}) {
               <Text style={styles.annonceTexte} numberOfLines={2}>
                 <Text style={styles.annonceTitre}>{`${t(TEXTES_BONUS[annonceBonus.bonus].titre)}. `}</Text>
                 {t(annonceBonus.texte || TEXTES_BONUS[annonceBonus.bonus].texte)}
+              </Text>
+            </View>
+          )}
+          {enJeu && rafale && (
+            <View style={[styles.annonce, {borderColor: BLEU_VENT}]}>
+              <View style={[styles.annonceIcone, {backgroundColor: BLEU_VENT}]}>
+                <Ionicons name={rafale.dir > 0 ? 'arrow-forward' : 'arrow-back'} size={16} color={C.blanc} />
+              </View>
+              <Text style={[styles.annonceTexte, styles.annonceTitre]} numberOfLines={2}>
+                {t('jeuxSommetRafale')}
+              </Text>
+            </View>
+          )}
+          {motifVue && (
+            <View style={styles.annonce}>
+              <View style={[styles.annonceIcone, {backgroundColor: C.marque}]}>
+                <MaterialCommunityIcons name={motifVue.icone} size={16} color={C.blanc} />
+              </View>
+              <Text style={styles.annonceTexte} numberOfLines={2}>
+                <Text style={styles.annonceTitre}>{`${t(motifVue.cle)}. `}</Text>
+                {t(`${motifVue.cle}Texte`)}
               </Text>
             </View>
           )}
