@@ -1,6 +1,6 @@
 /* global describe, test, expect */
 // Remise d'un envoi coursier : le livreur n'est jamais bloqué sans issue.
-import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour } from '../coursierRemise';
+import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode, issueCoursierHistorique } from '../coursierRemise';
 
 describe('optionsArrivee', () => {
   test('course boutique : glissière vers le code, attente et rappel, pas de retour expéditeur', () => {
@@ -102,5 +102,43 @@ describe('codeRefus et motifRetour', () => {
     expect(motifRetour({ remisePhoto: true, refus: true })).toBe('door_impossible');
     expect(motifRetour({})).toBe('recipient_absent');
     expect(motifRetour({ refus: true })).toBe('recipient_refused');
+  });
+});
+
+describe('issueProblemeCode', () => {
+  test('course boutique : comportement d\'avant (clôture)', () => {
+    expect(issueProblemeCode({ coursier: false, probleme: 'client_absent' })).toEqual({ action: 'cloture' });
+  });
+
+  test('envoi coursier, destinataire absent ou refus : retour à l\'expéditeur par le serveur', () => {
+    expect(issueProblemeCode({ coursier: true, probleme: 'client_absent' })).toEqual({ action: 'retour', motif: 'recipient_absent' });
+    expect(issueProblemeCode({ coursier: true, probleme: 'client_refuse' })).toEqual({ action: 'retour', motif: 'recipient_refused' });
+  });
+
+  test('« laisser à la porte » avec repli par code : motif dépôt impossible', () => {
+    expect(issueProblemeCode({ coursier: true, probleme: 'client_absent', remisePhoto: true })).toEqual({ action: 'retour', motif: 'door_impossible' });
+  });
+
+  test('envoi coursier, pas de code, code faux ou autre : ticket seul, jamais de clôture', () => {
+    ['no_code', 'wrong_code', 'other'].forEach((p) => {
+      expect(issueProblemeCode({ coursier: true, probleme: p })).toEqual({ action: 'ticket' });
+    });
+  });
+});
+
+describe('issueCoursierHistorique', () => {
+  test('envoi rendu à l\'expéditeur', () => {
+    expect(issueCoursierHistorique({ service_type: 'courier', status: 'delivered', courier_status: 'returned' })).toBe('returned');
+  });
+
+  test('annulation payée : affectation delivered, courier_status cancelled', () => {
+    expect(issueCoursierHistorique({ service_type: 'courier', status: 'delivered', courier_status: 'cancelled', cancel_fee_paid: '7,20 €' })).toBe('cancelled_paid');
+  });
+
+  test('annulation non payée, envoi livré, course boutique ou entrée illisible : null', () => {
+    expect(issueCoursierHistorique({ service_type: 'courier', status: 'cancelled', courier_status: 'cancelled' })).toBeNull();
+    expect(issueCoursierHistorique({ service_type: 'courier', status: 'delivered', courier_status: 'delivered' })).toBeNull();
+    expect(issueCoursierHistorique({ status: 'delivered' })).toBeNull();
+    expect(issueCoursierHistorique(null)).toBeNull();
   });
 });
