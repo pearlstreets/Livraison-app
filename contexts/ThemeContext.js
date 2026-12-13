@@ -17,6 +17,11 @@ const CLE = 'pearl.delivery.theme';
 
 export const BRAND = '#FF6A13';
 
+// Voile unique derriere toutes les fenetres (pop-up, feuilles, menus) :
+// gris neutre leger en clair, plus fonce en sombre (13/12/2026).
+export const VOILE_CLAIR = 'rgba(0,0,0,0.2)';
+export const VOILE_SOMBRE = 'rgba(0,0,0,0.5)';
+
 const CLAIR = {
   dark: false,
   brand: BRAND,
@@ -31,7 +36,7 @@ const CLAIR = {
   borderStrong: '#e0e0e0',
   input: '#ffffff',       // cases de saisie : fond BLANC en clair
   inputBorder: '#d6d6d6',
-  overlay: 'rgba(0,0,0,0.45)',
+  overlay: VOILE_CLAIR,
   chevron: '#cccccc',
   danger: '#e74c3c',
   success: '#2ecc71',
@@ -54,7 +59,7 @@ const SOMBRE = {
   borderStrong: '#3a3a3c',
   input: '#2c2c2e',
   inputBorder: '#48484a',
-  overlay: 'rgba(0,0,0,0.65)',
+  overlay: VOILE_SOMBRE,
   chevron: '#5a5a5e',
   danger: '#ff6b5e',
   success: '#34d27b',

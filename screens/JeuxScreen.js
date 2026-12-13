@@ -251,7 +251,7 @@ function makeStyles(c, dark) {
     texte: { fontSize: 13, color: c.textMuted, marginTop: 2 },
     record: { fontSize: 12, fontWeight: '700', color: BRAND, marginTop: 4 },
     mois: { fontSize: 12, fontWeight: '700', color: dark ? OR : '#B7860B', marginTop: 2 },
-    voile: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end', paddingHorizontal: 12 },
+    voile: { flex: 1, backgroundColor: c.overlay, justifyContent: 'flex-end', paddingHorizontal: 12 },
     fenetre: { backgroundColor: dark ? c.card : '#fff', borderRadius: 20, padding: 16 },
     enteteFenetre: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
     regle: { fontSize: 13, color: c.textMuted, marginBottom: 12, lineHeight: 18 },
