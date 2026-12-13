@@ -149,10 +149,22 @@ export function adaptAssignment(a, { revealCustomer = true } = {}) {
     // Téléphone client : le backend l'expose dans user_address.phone_number
     // (une fois la course acceptée) → permet un vrai appel depuis l'app.
     customerPhone: revealCustomer
-      ? ((a.user_address && (a.user_address.phone_number || a.user_address.phone)) || a.customer_phone || '')
+      ? ((a.user_address && (a.user_address.phone_number || a.user_address.phone)) || a.customer_phone
+        || (a.recipient && a.recipient.phone) || '')
       : '',
     user_address: revealCustomer ? (a.user_address || {}) : {},
     created_at: a.created_at || '',
+    // Envoi de documents et colis (coursier, sans boutique) : champs additifs
+    // du serveur. Contacts (expéditeur, destinataire) seulement une fois la
+    // course acceptée par ce livreur, le serveur les vide après la fin.
+    serviceType: a.service_type || '',
+    parcel: a.parcel && typeof a.parcel === 'object' ? a.parcel : null,
+    leaveAtDoor: !!a.leave_at_door,
+    proof: a.proof || '',
+    pickupContact: revealCustomer && a.pickup_contact ? a.pickup_contact : null,
+    pickupDetails: revealCustomer ? (a.pickup_details || '') : '',
+    recipient: revealCustomer && a.recipient ? a.recipient : null,
+    deliveryNotes: revealCustomer ? (a.delivery_notes || '') : '',
   };
 }
 
@@ -237,6 +249,14 @@ function estHorsLigneServeur(e) {
   if (e?.status !== 403) return false;
   const d = e.serverData || {};
   return [e.code, d.code, d.error, d.detail].some((v) => v === 'driver_offline');
+}
+
+// Refus 409 « vehicle_cannot_carry » : envoi coursier que le véhicule du
+// livreur ne peut pas porter (taille ou poids).
+function estVehiculeInadapte(e) {
+  if (e?.status !== 409) return false;
+  const d = e.serverData || {};
+  return [e.code, d.code, d.error, d.reason].some((v) => v === 'vehicle_cannot_carry');
 }
 
 // Relève des courses : 15 s, 30 s quand le temps réel est connecté.
@@ -510,8 +530,10 @@ export default function OrdersScreen({ navigation, route }) {
         ]);
         return false;
       }
+      // Envoi coursier trop grand ou trop lourd pour le véhicule du livreur.
+      if (estVehiculeInadapte(e)) Alert.alert(t('courierVehicleCannotCarryTitle'), t('courierVehicleCannotCarry'));
       // Documents demandés par le serveur : pas d'erreur générique.
-      if (estDocumentsRequis(e)) signalerDocumentsRequis(e, t);
+      else if (estDocumentsRequis(e)) signalerDocumentsRequis(e, t);
       else if (e?.status === 409 || e?.status === 404) Alert.alert(t('error'), t('orderNoLongerAvailable'));
       else if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
       else Alert.alert(t('error'), (e?.status === 403 && e.serverMessage) || t('acceptOrderError'));
