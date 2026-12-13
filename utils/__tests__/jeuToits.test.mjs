@@ -33,6 +33,9 @@ const {
   genererElementsMonde, peutGrimper, physiqueJoueur, nouveauJoueur, demanderSaut, NAGE, VITESSE,
   TERRAINS, terrainNiveau, HAUTEUR,
   peutPlonger, PLONGEE, OXYGENE, majOxygene, GLACE, TORNADE, TAILLES_POISSONS,
+  chapitreNiveau, mecaniquesNiveau, geneursNiveau, CHAPITRES, SIGNATURES, DECOUVERTE,
+  peutRebondir, peutRedescendre, HAUT_COLIS_BACHE, TAILLES, ventSouffle, BAS_BOSS,
+  plancherGeneurs, cibleGeneurs, PLANCHER_CAISSES, PLANCHER_BOITES,
 } = await import('../jeux/toits.js');
 
 
@@ -210,12 +213,17 @@ test('score d\'un niveau loin du plafond serveur (2 000 000)', () => {
   assert.ok(max < 40000, `max ${max}`);
 });
 
-test('chrono de plus en plus serré, jamais intenable, plafond au niveau 20', () => {
+test('chrono de plus en plus serré, jamais intenable, plafond au niveau 40', () => {
   const r10 = reglagesNiveau(10);
   const r16 = reglagesNiveau(16);
   const r20 = reglagesNiveau(20);
+  const r30 = reglagesNiveau(30);
   const parUnite = (r) => r.limite / r.longueur;
   assert.ok(parUnite(r20) < parUnite(r16) && parUnite(r16) < parUnite(r10), 'chrono de plus en plus serré');
+  // Seconde pente de 20 à 40 : chrono, gêneurs et drone continuent de se durcir.
+  const r40 = reglagesNiveau(40);
+  assert.ok(parUnite(r40) < parUnite(r30) && parUnite(r30) < parUnite(r20), 'chrono serré jusqu\'au niveau 40');
+  assert.ok(r40.probGeneur > r20.probGeneur && r40.vitesseGeneurs > r20.vitesseGeneurs && r40.pvBoss > r20.pvBoss);
   assert.ok(r20.probGeneur > r16.probGeneur && r16.probGeneur > r10.probGeneur);
   assert.ok(r20.vitesseGeneurs > r16.vitesseGeneurs && r16.vitesseGeneurs > r10.vitesseGeneurs);
   assert.ok(r20.probMobile > r10.probMobile && r20.probFragile > r10.probFragile);
@@ -224,11 +232,10 @@ test('chrono de plus en plus serré, jamais intenable, plafond au niveau 20', ()
     const r = reglagesNiveau(n);
     assert.ok(r.limite >= (r.longueur / 165) * 1.75, `niveau ${n} : chrono ${r.limite}`);
   });
-  // Plafond : plus rien ne bouge après le niveau 20, gêneurs bornés.
-  const r40 = reglagesNiveau(40);
-  assert.deepEqual(r40, { ...r20, n: 40 });
-  assert.deepEqual(reglagesNiveau(60), { ...r20, n: 60 });
-  assert.ok(r40.probGeneur <= 0.92 + 1e-9 && r40.vitesseGeneurs <= 1.55 + 1e-9 && r40.ratioMax <= 0.72);
+  // Plafond : plus rien ne bouge après le niveau 40, gêneurs bornés.
+  assert.deepEqual(reglagesNiveau(41), { ...r40, n: 41 });
+  assert.deepEqual(reglagesNiveau(60), { ...r40, n: 60 });
+  assert.ok(r40.probGeneur <= 0.95 + 1e-9 && r40.vitesseGeneurs <= 1.7 + 1e-9 && r40.ratioMax <= 0.72);
 });
 
 test('niveaux 16 à 24 : toujours faisables, gêneurs hors atterrissage', () => {
@@ -311,7 +318,7 @@ test('nouveaux bonus : drone, chrono et points doublés', () => {
 
 test('caisses bonus : les 5 bonus tournent au fil des niveaux', () => {
   const vus = new Set();
-  for (let n = 1; n <= 6; n += 1) creerMonde(n, {}, 11 * n).boites.filter((b) => b.bonus).forEach((b) => vus.add(b.bonus));
+  for (let n = 1; n <= 24; n += 1) creerMonde(n, {}, 11 * n).boites.filter((b) => b.bonus).forEach((b) => vus.add(b.bonus));
   assert.equal(vus.size, BONUS_CAISSE.length);
 });
 
@@ -406,11 +413,17 @@ test('la difficulté monte dès le niveau 1, chaque niveau plus dur que le préc
   const m8 = mesure(8);
   const m12 = mesure(12);
   assert.ok(m1.trou < m4.trou && m4.trou < m8.trou && m8.trou < m12.trou + 4, `trous ${m1.trou} ${m4.trou} ${m8.trou} ${m12.trou}`);
-  assert.ok(m1.geneurs < m4.geneurs && m4.geneurs < m8.geneurs, `gêneurs ${m1.geneurs} ${m4.geneurs} ${m8.geneurs}`);
-  // Dès le niveau 3 : une nacelle mobile ; dès le 2 : un toit fragile.
-  GRAINES.slice(0, 3).forEach((g) => {
-    assert.ok(genererNiveau(3, g).plateformes.some((p) => p.mobile && !p.mobile.ascenseur), `graine ${g} : pas de nacelle au niveau 3`);
-    assert.ok(genererNiveau(2, g).plateformes.some((p) => p.fragile), `graine ${g} : pas de toit fragile au niveau 2`);
+  // Gêneurs : plus nombreux au 3e niveau d'un monde qu'au 1er (le château, 4e niveau, a son drone),
+  // et le 3e niveau du monde 3 plus garni que celui du monde 1.
+  const g = [1, 3, 5, 7, 9, 11].reduce((o, n) => ({ ...o, [n]: mesure(n).geneurs }), {});
+  [[1, 3], [5, 7], [9, 11]].forEach(([a, c]) => assert.ok(g[a] < g[c], `gêneurs ${a} / ${c} : ${g[a]} ${g[c]}`));
+  assert.ok(g[11] > g[3], `gêneurs 3 / 11 : ${g[3]} ${g[11]}`);
+  // Une mécanique par monde : toits fragiles dès le monde 2 (niveaux 5+), nacelles dès le monde 3 (niveaux 9+), jamais avant.
+  GRAINES.slice(0, 3).forEach((gr) => {
+    assert.ok(genererNiveau(9, gr).plateformes.some((p) => p.mobile && !p.mobile.ascenseur), `graine ${gr} : pas de nacelle au niveau 9`);
+    assert.ok(genererNiveau(5, gr).plateformes.some((p) => p.fragile), `graine ${gr} : pas de toit fragile au niveau 5`);
+    for (let n = 1; n <= 8; n += 1) assert.ok(!genererNiveau(n, gr).plateformes.some((p) => p.mobile), `graine ${gr} : nacelle au niveau ${n}`);
+    for (let n = 1; n <= 4; n += 1) assert.ok(!genererNiveau(n, gr).plateformes.some((p) => p.fragile), `graine ${gr} : toit fragile au niveau ${n}`);
   });
 });
 
@@ -479,8 +492,8 @@ test('ressort : rebond bien plus haut qu\'un saut normal, retombée sans chute',
   assert.ok((RESSORT * RESSORT) / (2 * 1900) > SAUT_MESURE.hauteur * 1.4);
 });
 
-test('niveaux 1 à 40 : toujours faisables (chaîne, étages, reprise hors ressort)', () => {
-  for (let n = 1; n <= 40; n += 1) {
+test('niveaux 1 à 48 : toujours faisables (chaîne, étages, reprise hors ressort)', () => {
+  for (let n = 1; n <= 48; n += 1) {
     [3, 77, 2026].forEach((g) => {
       const niv = genererNiveau(n, g * 131 + n);
       const P = niv.plateformes;
@@ -519,41 +532,64 @@ test('niveaux 1 à 40 : toujours faisables (chaîne, étages, reprise hors resso
   }
 });
 
-test('mondes : un monde et un terrain différents à chaque niveau, terrains assortis', () => {
+test('mondes : 4 niveaux par monde (le 4e au château), un monde et un terrain différents d\'un monde à l\'autre', () => {
   assert.ok(MONDES.length >= 9);
   const ids = MONDES.map((x) => x.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(NIVEAUX_PAR_MONDE, 1);
+  assert.equal(NIVEAUX_PAR_MONDE, 4);
+  assert.equal(CHAPITRES.length, 9);
   const vus = new Set();
+  const nbNiveaux = NIVEAUX_PAR_MONDE * CHAPITRES.length;
   for (let n = 1; n <= 48; n += 1) {
     const d = decorNiveau(n);
-    const ctx = `niveaux ${n} et ${n + 1}`;
-    assert.notEqual(decorNiveau(n + 1).monde, d.monde, `${ctx} : même monde`);
-    assert.notEqual(terrainNiveau(n + 1).terrain.id, terrainNiveau(n).terrain.id, `${ctx} : même terrain`);
-    assert.ok(terrainNiveau(n).terrain.mondes.includes(d.monde), `niveau ${n} : monde ${d.monde} hors de son terrain`);
+    const c = chapitreNiveau(n);
+    assert.equal(c.numero, Math.ceil(n / 4));
+    assert.equal(c.niveauDansMonde, ((n - 1) % 4) + 1);
+    assert.equal(c.chateau, n % 4 === 0, `niveau ${n} : château`);
+    assert.equal(d.monde, c.def.monde);
+    assert.equal(terrainNiveau(n).terrain.id, c.def.terrain, `niveau ${n} : terrain de son monde`);
+    if (c.niveauDansMonde < 4) assert.equal(decorNiveau(n + 1).monde, d.monde, `niveaux ${n} et ${n + 1} : monde changé en cours de route`);
+    else {
+      assert.notEqual(decorNiveau(n + 1).monde, d.monde, `niveaux ${n} et ${n + 1} : même monde`);
+      assert.notEqual(terrainNiveau(n + 1).terrain.id, terrainNiveau(n).terrain.id, `niveaux ${n} et ${n + 1} : même terrain`);
+    }
     assert.ok(mondeParId(d.monde).motifs.includes(d.motif), `niveau ${n} : motif ${d.motif}`);
-    if (n <= 16) {
+    if (n <= nbNiveaux) {
       vus.add(d.monde);
-      assert.equal(genererNiveau(n, 5).monde, d.monde);
+      if (n % 3 === 1) assert.equal(genererNiveau(n, 5).monde, d.monde);
     }
   }
-  ids.forEach((id) => assert.ok(vus.has(id), `monde ${id} absent des 16 premiers niveaux`));
+  ids.forEach((id) => assert.ok(vus.has(id), `monde ${id} absent des ${nbNiveaux} premiers niveaux`));
+  // Château : drone géant et porte fermée, aux niveaux 4, 8, 12… seulement.
+  [3, 4, 8].forEach((n) => {
+    const niv = genererNiveau(n, 5);
+    assert.equal(!!niv.boss, n % 4 === 0, `niveau ${n} : drone`);
+    assert.equal(!!niv.porte.fermee, n % 4 === 0, `niveau ${n} : porte`);
+  });
+  // Mécaniques et gêneurs débloqués monde après monde, tout au second tour.
+  assert.deepEqual([...mecaniquesNiveau(1)], ['base']);
+  assert.ok(mecaniquesNiveau(5).has('fragile') && !mecaniquesNiveau(5).has('mobile'));
+  assert.ok(mecaniquesNiveau(9).has('mobile') && !mecaniquesNiveau(9).has('eau'));
+  assert.equal(mecaniquesNiveau(nbNiveaux + 1).size, CHAPITRES.length);
+  assert.deepEqual(geneursNiveau(1), ['chien']);
+  assert.deepEqual(geneursNiveau(2), ['chien', 'pigeon']);
+  assert.ok(!geneursNiveau(9).includes('rival') && geneursNiveau(10).includes('rival'));
   // Thèmes vraiment différents : ambiance, couleurs, éléments de fond.
   const signature = (id) => JSON.stringify([mondeParId(id).decor, mondeParId(id).couleurs, mondeParId(id).particules, mondeParId(id).elements]);
   assert.equal(new Set(ids.map(signature)).size, ids.length);
-  // Le tour recommence après 16 niveaux ; id inconnu : la ville.
-  assert.equal(decorNiveau(17).monde, 'ville');
+  // Le tour recommence après les 9 mondes ; id inconnu : la ville.
+  assert.equal(decorNiveau(nbNiveaux + 1).monde, 'ville');
   assert.equal(mondeParId('inconnu').id, 'ville');
   // Chaque monde nouveau a son élément de jeu propre.
   assert.ok(mondeParId('desert').tornades && mondeParId('desert').tempetes);
   assert.ok(mondeParId('jungle').lianes && mondeParId('jungle').eauVerte);
   assert.ok(mondeParId('hiver').glace);
   // Éléments de fond propres au monde, reproductibles.
-  const grues = genererElementsMonde(10, 4000);
+  const grues = genererElementsMonde(6, 4000);
   assert.ok(grues.length > 0 && grues.every((e) => e.type === 'grue'));
-  assert.deepEqual(genererElementsMonde(10, 4000), grues);
+  assert.deepEqual(genererElementsMonde(6, 4000), grues);
   assert.deepEqual(genererElementsMonde(1, 4000), []);
-  const desert = genererElementsMonde(2, 4000);
+  const desert = genererElementsMonde(22, 4000);
   assert.ok(desert.length > 0 && desert.every((e) => ['dune', 'cactus', 'palmier'].includes(e.type)));
 });
 
@@ -570,30 +606,31 @@ test('ancienne sauvegarde relue sans plantage, niveau rejoué dans son monde', (
 
 // ---- Terrains, ascenseurs, bassins, gouttières, bouches d'aération (demande du 14/11) ----
 
-test('terrains : un terrain différent à chaque niveau, passages obligés posés', () => {
+test('terrains et mécaniques : chaque monde montre la sienne, jamais deux niveaux pareils de suite', () => {
   const ids = TERRAINS.map((t) => t.id);
   assert.equal(new Set(ids).size, TERRAINS.length);
-  for (let n = 1; n <= TERRAINS.length; n += 1) assert.equal(genererNiveau(n, 5).terrain, ids[n - 1]);
-  const signature = (niv) => `${niv.terrain}|${[...new Set(niv.segments)].sort().join(',')}`;
-  for (let n = 1; n < 24; n += 1) {
-    assert.notEqual(genererNiveau(n, 5).terrain, genererNiveau(n + 1, 5).terrain, `niveaux ${n} et ${n + 1} : même terrain`);
-    assert.notEqual(signature(genererNiveau(n, 5)), signature(genererNiveau(n + 1, 5)));
+  CHAPITRES.forEach((c) => assert.ok(ids.includes(c.terrain), `terrain ${c.terrain} inconnu`));
+  for (let k = 0; k < CHAPITRES.length; k += 1) assert.equal(genererNiveau(4 * k + 1, 5).terrain, CHAPITRES[k].terrain);
+  // Même terrain dans un monde : c'est l'enchaînement des passages qui change d'un niveau à l'autre.
+  // (graine du jeu : celle de la partie plus le numéro du niveau)
+  const signature = (niv) => `${niv.terrain}|${niv.segments.join(',')}`;
+  for (let n = 1; n < 40; n += 1) {
+    assert.notEqual(signature(genererNiveau(n, 5 + n)), signature(genererNiveau(n + 1, 6 + n)), `niveaux ${n} et ${n + 1} : mêmes passages`);
   }
-  // Chaque niveau a ses passages obligés (ascenseur, bassin, gouttière, bouche d'aération, étages).
-  for (let n = 1; n <= 24; n += 1) {
+  // Chaque niveau d'un monde (hors ville) pose au moins un morceau de sa mécanique ;
+  // au niveau 1 du monde, son morceau de découverte.
+  for (let n = 5; n <= 36; n += 1) {
+    const c = chapitreNiveau(n);
+    const sig = SIGNATURES[c.def.nouveaute];
     GRAINES.forEach((g) => {
       const niv = genererNiveau(n, g * 97 + n);
-      const reste = niv.segments.slice();
-      terrainNiveau(n).obligatoires.forEach((o) => {
-        const k = reste.indexOf(o);
-        assert.ok(k >= 0, `niveau ${n} graine ${g} : ${o} manquant`);
-        reste.splice(k, 1);
-      });
+      assert.ok(niv.segments.some((s) => sig.includes(s)), `niveau ${n} graine ${g} : rien de la mécanique ${c.def.nouveaute} (${niv.segments.join(' ')})`);
+      if (c.niveauDansMonde === 1) assert.ok(niv.segments.includes(DECOUVERTE[c.def.nouveaute]), `niveau ${n} graine ${g} : pas de découverte ${DECOUVERTE[c.def.nouveaute]}`);
     });
   }
-  // Au fil des 8 premiers niveaux : les nouveaux éléments apparaissent tous.
+  // Au fil des 20 premiers niveaux (5 mondes) : les éléments de terrain apparaissent tous.
   const tous = new Set();
-  for (let n = 1; n <= 8; n += 1) genererNiveau(n, 5).segments.forEach((s) => tous.add(s));
+  for (let n = 1; n <= 20; n += 1) [5, 6].forEach((g) => genererNiveau(n, g).segments.forEach((s) => tous.add(s)));
   ['ascenseur', 'eau', 'gouttiere', 'bouche', 'etage'].forEach((s) => assert.ok(tous.has(s), `${s} jamais posé`));
   // Plusieurs hauteurs : toits plus hauts au fil des terrains.
   const haut = (n) => Math.max(...genererNiveau(n, 5).plateformes.map((p) => p.y));
@@ -660,7 +697,7 @@ test('eau : le livreur nage plus lentement, flotte, et ressort des deux côtés'
 
 test('bassins des niveaux : on en ressort toujours, jamais de reprise dedans', () => {
   let vus = 0;
-  for (let n = 1; n <= 24; n += 1) {
+  for (let n = 1; n <= 40; n += 1) {
     GRAINES.slice(0, 3).forEach((g) => {
       const niv = genererNiveau(n, g * 97 + n);
       const P = niv.plateformes;
@@ -685,7 +722,7 @@ test('bassins des niveaux : on en ressort toujours, jamais de reprise dedans', (
 
 test('ascenseur : il emporte le livreur d\'en bas jusqu\'en haut', () => {
   let vus = 0;
-  [2, 6, 8, 10].forEach((n) => {
+  [9, 10, 11, 12].forEach((n) => {
     const m = creerMonde(n, {}, 40 + n);
     const l = m.plateformes.find((p) => p.mobile && p.mobile.ascenseur);
     if (!l) return;
@@ -742,7 +779,7 @@ test('gouttière : on grimpe plus haut qu\'un saut, on glisse au lieu de tomber'
 
 test('bouche d\'aération : glisser vers le bas mène au bout du conduit, sans danger', () => {
   let vus = 0;
-  [4, 5, 12, 13].forEach((n) => {
+  [17, 18, 19, 20].forEach((n) => {
     const m = creerMonde(n, {}, 70 + n);
     const entree = m.plateformes.find((p) => p.bouche);
     if (!entree) return;
@@ -764,7 +801,8 @@ test('bouche d\'aération : glisser vers le bas mène au bout du conduit, sans d
 
 // ---- Parcours varié, plongée, désert, jungle, neige (demande du 15/11) ----
 
-const NIVEAUX_PLONGEE = Array.from({ length: 24 }, (_, i) => i + 1);
+// 40 niveaux : eau 13-16, désert 21-24, glace 25-28, jungle 33-36, puis le second tour.
+const NIVEAUX_PLONGEE = Array.from({ length: 40 }, (_, i) => i + 1);
 
 test('parcours varié : formes d\'étages diverses, jamais deux passages pareils de suite, aucun toit vide', () => {
   const formes = new Set();
@@ -792,7 +830,7 @@ test('parcours varié : formes d\'étages diverses, jamais deux passages pareils
 
 test('plongée : toujours faisable, assez d\'oxygène, ouvertures assez hautes, aucun poisson dans un passage', () => {
   let nb = 0;
-  NIVEAUX_PLONGEE.forEach((n) => [3, 77, 2026, 9].forEach((g) => {
+  NIVEAUX_PLONGEE.forEach((n) => [3, 77, 2026, 9, 11, 5].forEach((g) => {
     const niv = genererNiveau(n, g * 131 + n);
     const P = niv.plateformes;
     P.forEach((b, i) => {
@@ -830,8 +868,7 @@ test('plongée : toujours faisable, assez d\'oxygène, ouvertures assez hautes, 
 
 test('plongée : au moins une par niveau sur les terrains d\'eau, colis sous l\'eau, chrono rallongé', () => {
   NIVEAUX_PLONGEE.forEach((n) => {
-    const t = terrainNiveau(n).terrain;
-    if (!t.obligatoires.includes('plongee')) return;
+    if (chapitreNiveau(n).def.nouveaute !== 'eau') return;
     GRAINES.forEach((g) => {
       const niv = genererNiveau(n, g * 97 + n);
       assert.ok(niv.plongees.length >= 1, `niveau ${n} graine ${g} : pas de plongée`);
@@ -840,9 +877,12 @@ test('plongée : au moins une par niveau sur les terrains d\'eau, colis sous l\'
       assert.ok(niv.eaux.some((e) => e.profond && e.x === pl.x), 'bassin profond absent de la physique');
     });
   });
-  // Jungle : eau verte.
-  const jungle = genererNiveau(4, 5);
+  // Monde de l'eau : niveaux 13 à 16.
+  assert.deepEqual(NIVEAUX_PLONGEE.filter((n) => chapitreNiveau(n).def.nouveaute === 'eau'), [13, 14, 15, 16]);
+  // Jungle (niveaux 33 à 36) : eau verte.
+  const jungle = genererNiveau(33, 5);
   assert.equal(jungle.monde, 'jungle');
+  assert.equal(genererNiveau(36, 5).monde, 'jungle');
   assert.ok(jungle.plongees.every((p) => p.vert) && jungle.eaux.every((e) => e.vert));
 });
 
@@ -855,7 +895,7 @@ test('oxygène : il baisse sous l\'eau, une vie perdue à zéro, reprise jamais 
   j.y = 190;
   assert.equal(majOxygene(0.5, j, eau, OXYGENE.recharge), 1);
   // En jeu : laissé au fond d'une plongée, le livreur perd une vie puis reprend hors de l'eau.
-  const n = [1, 3, 4, 8, 9].find((k) => genererNiveau(k, 41).plongees.length);
+  const n = [13, 14, 15, 16].find((k) => genererNiveau(k, 41).plongees.length);
   const m = creerMonde(n, {}, 41);
   const pl = m.plongees[0];
   m.joueur = nouveauJoueur(pl.x + PLONGEE.zoneEntree + 5, pl.fond + 40);
@@ -1024,12 +1064,20 @@ test('variété : défis et combinaisons différents d\'un niveau à l\'autre et
     });
     assert.ok(sig.size >= 3, `niveau ${n} : ${sig.size} enchaînements pour 4 parties`);
   }
+  // Morceaux forts (mixte : toits fragiles et nacelles débloqués dès le monde 3, mis en avant au monde 8) posés au fil des mondes.
+  for (let n = 9; n <= 32; n += 1) [1, 2, 3, 4].forEach((g) => genererNiveau(n, g * 97 + n).segments.forEach((s) => vus.add(s)));
   ['mixte', 'gardes', 'nacelles'].forEach((s) => assert.ok(vus.has(s), `${s} jamais posé`));
-  // Chaque niveau élevé mêle au moins 6 sortes de passages.
-  [6, 9, 12, 18].forEach((n) => [3, 77].forEach((g) => {
+  // Monde à quatre morceaux de signature (nacelles) : au moins 6 sortes de passages par niveau ;
+  // partout ailleurs, au moins 5 (4 dans le monde de l'eau, où une plongée occupe la place de deux morceaux).
+  [9, 10, 11, 12].forEach((n) => [3, 77].forEach((g) => {
     const sortes = new Set(genererNiveau(n, g * 131 + n).segments);
     assert.ok(sortes.size >= 6, `niveau ${n} graine ${g} : ${[...sortes].join(' ')}`);
   }));
+  for (let n = 5; n <= 40; n += 1) [3, 77].forEach((g) => {
+    const segs = genererNiveau(n, g * 131 + n).segments;
+    const mini = chapitreNiveau(n).def.nouveaute === 'eau' ? 4 : 5;
+    assert.ok(new Set(segs).size >= mini, `niveau ${n} graine ${g} : ${segs.join(' ')}`);
+  });
 });
 
 test('toits gardés : au moins deux gêneurs, hors atterrissage ; jamais une nacelle à attendre sur un toit fragile', () => {
@@ -1069,4 +1117,442 @@ test('niveaux 3 à 14 sur 10 graines : chaque saut faisable, même déclenché t
       }
     });
   }
+});
+
+// ---- Mondes de 4 niveaux, château, drapeau, colis dorés, gêneurs, vent, étoiles (refonte du 13/12) ----
+
+test('niveaux 1 à 8 en moins de 6 min de course, aucun niveau démesuré, monde de l\'eau compris', () => {
+  [5, 6, 7].forEach((g) => {
+    let course = 0;
+    for (let n = 1; n <= 8; n += 1) course += genererNiveau(n, g).longueur / VITESSE;
+    assert.ok(course < 6 * 60, `graine ${g} : course cumulée ${Math.round(course)} s`);
+  });
+  for (let n = 1; n <= 48; n += 1) [3, 77].forEach((g) => {
+    const niv = genererNiveau(n, g * 131 + n);
+    const plafond = n <= 4 ? 4500 : 7500;
+    assert.ok(niv.longueur < plafond, `niveau ${n} graine ${g} : ${niv.longueur} de long`);
+  });
+});
+
+test('étages, drapeau et bâche : ordre tiré selon la graine, jamais toujours le même', () => {
+  const ordres = new Set();
+  for (let n = 1; n <= 12; n += 1) [1, 2, 3, 4, 5, 6].forEach((g) => {
+    const ordre = genererNiveau(n, g * 131 + n).segments
+      .map((s) => (s === 'cachette' ? 'bache' : s))
+      .filter((s) => s === 'etage' || s === 'drapeau' || s === 'bache');
+    ordres.add([...new Set(ordre)].join(','));
+  });
+  assert.ok(ordres.size >= 4, `ordres : ${[...ordres].join(' | ')}`);
+  // Un drapeau par niveau, vers le milieu ; deux au château (le second à l'entrée de l'arène).
+  for (let n = 1; n <= 12; n += 1) {
+    const niv = genererNiveau(n, 9 * n);
+    assert.equal(niv.drapeaux.length, n % 4 === 0 ? 2 : 1, `niveau ${n} : drapeaux`);
+    const d = niv.drapeaux[0];
+    assert.ok(d.x > niv.longueur * 0.2 && d.x < niv.longueur * 0.85, `niveau ${n} : drapeau à ${d.x} sur ${niv.longueur}`);
+  }
+});
+
+test('3 colis dorés par niveau, tous atteignables (cachette rejouée par peutRebondir et peutRedescendre)', () => {
+  let cachettes = 0;
+  for (let n = 1; n <= 48; n += 1) [3, 77, 2026].forEach((g) => {
+    const niv = genererNiveau(n, g * 131 + n);
+    const ctx = `niveau ${n} graine ${g}`;
+    assert.equal(niv.speciaux.length, 3, `${ctx} : ${niv.speciaux.length} colis dorés`);
+    const P = niv.plateformes;
+    const S = TAILLES.special;
+    niv.speciaux.forEach((c) => {
+      const cx = c.x + S / 2;
+      const dans = (p, marge = 0) => cx >= p.x - marge && cx <= p.x + p.w + marge;
+      // Cachette : passerelle cachée au-dessus d'une bâche, montée par le rebond, redescente sur le toit.
+      const cache = niv.etages.find((e) => e.cachee && dans(e) && c.y >= e.y && c.y - e.y <= 60);
+      if (cache) {
+        const toit = P.find((p) => p.cachette && cache.x >= p.x && cache.x + cache.w <= p.x + p.w);
+        const bache = niv.baches.find((b) => b.x >= toit.x && b.x + b.w <= toit.x + toit.w);
+        assert.ok(peutRebondir(toit, bache, cache) && peutRedescendre(cache, toit), `${ctx} : cachette inatteignable`);
+        cachettes += 1;
+        return;
+      }
+      // Sous l'eau d'une plongée.
+      if (niv.plongees.some((pl) => dans(pl) && c.y > pl.fond && c.y < pl.eau)) return;
+      // Au sommet du rebond d'une bâche.
+      if (niv.baches.some((b) => dans(b, 20) && c.y - b.y <= HAUT_COLIS_BACHE + 2 && c.y > b.y)) return;
+      // À portée de saut au-dessus d'un toit ou d'une passerelle.
+      const appuis = P.filter((p) => !p.mobile).concat(niv.etages);
+      if (appuis.some((p) => dans(p, 10) && c.y >= hautDe(p) && c.y - hautDe(p) <= SAUT_MESURE.hauteur)) return;
+      // Au sommet d'un arc, au-dessus d'un trou entre deux toits.
+      const arc = P.some((p, i) => {
+        const q = P[i + 1];
+        return q && cx > p.x + p.w && cx < q.x && c.y - Math.max(hautDe(p), q.y) <= SAUT_MESURE.hauteur;
+      });
+      assert.ok(arc, `${ctx} : colis doré hors de portée à x ${c.x}, y ${c.y}`);
+    });
+  });
+  assert.ok(cachettes >= 5, `${cachettes} cachettes seulement`);
+});
+
+test('colis doré ramassé : compté et annoncé (n/3)', () => {
+  const m = creerMonde(2, {}, 11);
+  const c = m.speciaux[0];
+  m.invul = 99;
+  m.joueur = nouveauJoueur(c.x - 2, c.y - 10);
+  const ev = pas(m, 1 / 60, {});
+  assert.ok(ev.some((e) => e.type === 'special'));
+  assert.equal(m.speciauxPris, 1);
+  assert.equal(m.annonce.cle, 'colisSpecial');
+  assert.equal(m.annonce.n, 1);
+});
+
+test('drapeau : après une chute, reprise au drapeau avec le chrono du moment', () => {
+  const m = creerMonde(3, {}, 21);
+  const d = m.drapeaux[0];
+  const sol = m.plateformes.find((p) => p.id === d.sol);
+  m.joueur = nouveauJoueur(d.x - LARGEUR / 2 + 2, hautDe(sol));
+  m.joueur.sol = sol;
+  m.reste = 30;
+  m.geneurs.forEach((e) => { e.actif = false; });
+  const ev = pas(m, 1 / 60, {});
+  assert.ok(ev.some((e) => e.type === 'drapeau'), 'drapeau non pris');
+  assert.equal(m.annonce.cle, 'drapeau');
+  assert.ok(m.reprise && m.reprise.sol === d.sol);
+  // Chute bien plus loin : on repart du toit du drapeau, pas du départ.
+  m.joueur = nouveauJoueur(d.x + 600, -400);
+  m.reste = 5;
+  const ev2 = pas(m, 1 / 60, {});
+  assert.ok(ev2.some((e) => e.type === 'chute'));
+  assert.equal(m.vies, VIES - 1);
+  assert.equal(m.viesPerduesNiveau, 1);
+  assert.ok(m.joueur.x >= sol.x && m.joueur.x <= d.x + LARGEUR, `reprise à ${m.joueur.x}, drapeau à ${d.x}`);
+  assert.ok(m.reste >= 29, `chrono ${m.reste}`);
+  // Chute avant le drapeau : reprise près du départ.
+  const m2 = creerMonde(3, {}, 21);
+  m2.joueur = nouveauJoueur(d.x - 300, -400);
+  pas(m2, 1 / 60, {});
+  assert.ok(m2.joueur.x < d.x - 200, 'reprise au drapeau sans l\'avoir pris');
+});
+
+test('château : drone annoncé, porte fermée, battu en lui sautant dessus, puis porte ouverte et livraison', () => {
+  [4, 8, 16].forEach((n) => {
+    const m = creerMonde(n, {}, 5 + n);
+    const b = m.boss;
+    const fin = m.plateformes.find((p) => p.arene);
+    assert.ok(b && fin && m.porte.fermee, `niveau ${n} : château incomplet`);
+    assert.equal(b.pv, reglagesNiveau(n).pvBoss);
+    m.invul = 999;
+    m.geneurs.forEach((e) => { e.actif = false; });
+    // Entrée dans l'arène : le drone se réveille.
+    m.joueur = nouveauJoueur(b.arene.x1 + 40, fin.y);
+    m.joueur.sol = fin;
+    pas(m, 1 / 60, {});
+    assert.notEqual(b.etat, 'veille');
+    assert.equal(m.annonce.cle, 'bossArrive');
+    // Porte fermée tant qu'il vole : bloqué devant, annoncé, pas livré.
+    m.joueur = nouveauJoueur(m.porte.x - LARGEUR + 5, fin.y);
+    m.joueur.sol = fin;
+    for (let k = 0; k < 20; k += 1) pas(m, 1 / 60, { droite: true });
+    assert.equal(m.etat, 'jeu');
+    assert.ok(m.joueur.x + LARGEUR <= m.porte.x + 10);
+    assert.equal(m.annonce.cle, 'porteFermee');
+    // Sauts sur sa tête quand il est en bas : un coup chacun, jusqu'à la victoire.
+    const pv = b.pv;
+    for (let k = 0; k < pv; k += 1) {
+      b.etat = 'bas';
+      b.age = 0;
+      b.x = Math.round((b.arene.x1 + b.arene.x2) / 2);
+      b.y = b.arene.y + BAS_BOSS;
+      m.projectiles.length = 0;
+      m.joueur = nouveauJoueur(b.x + b.w / 2 - LARGEUR / 2, b.y + b.h + 3);
+      m.joueur.vy = -250;
+      let ev = [];
+      for (let q = 0; q < 6 && b.pv === pv - k; q += 1) ev = ev.concat(pas(m, 1 / 120, {}));
+      assert.equal(b.pv, pv - k - 1, `niveau ${n} : saut ${k + 1} sans effet`);
+      assert.ok(ev.some((e) => e.type === (k + 1 === pv ? 'bossVaincu' : 'bossTouche')));
+      assert.ok(m.joueur.vy > 0, 'pas de rebond sur le drone');
+    }
+    assert.equal(b.etat, 'vaincu');
+    assert.equal(m.porte.fermee, false);
+    assert.equal(m.annonce.cle, 'bossVaincu');
+    m.joueur = nouveauJoueur(m.porte.x - LARGEUR + 5, fin.y);
+    m.joueur.sol = fin;
+    let livre = false;
+    for (let k = 0; k < 60 && !livre; k += 1) livre = pas(m, 1 / 60, { droite: true }).some((e) => e.type === 'livre');
+    assert.ok(livre, `niveau ${n} : porte toujours fermée`);
+  });
+  // De côté, le drone en bas blesse.
+  const m = creerMonde(4, {}, 9);
+  const b = m.boss;
+  b.etat = 'bas';
+  b.x = Math.round((b.arene.x1 + b.arene.x2) / 2);
+  b.y = b.arene.y + BAS_BOSS;
+  m.geneurs.forEach((e) => { e.actif = false; });
+  m.joueur = nouveauJoueur(b.x - LARGEUR + 16, b.arene.y);
+  m.joueur.sol = m.plateformes.find((p) => p.arene);
+  const ev = pas(m, 1 / 60, {});
+  assert.ok(ev.some((e) => e.type === 'touche'), 'drone sans danger de côté');
+  assert.equal(m.vies, VIES - 1);
+});
+
+const borner = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function trouverGeneur(type, depuis) {
+  for (let n = depuis; n <= 48; n += 1) {
+    for (let g = 1; g <= 6; g += 1) {
+      const m = creerMonde(n, {}, g);
+      const e = m.geneurs.find((x) => x.type === type);
+      if (e) return { m, e, n };
+    }
+  }
+  return null;
+}
+
+test('rival : il prévient (« ! ») puis fonce, plus vite qu\'en patrouille, puis se repose', () => {
+  const t = trouverGeneur('rival', 10);
+  assert.ok(t, 'aucun rival');
+  const { m, e } = t;
+  m.geneurs.forEach((x) => { if (x !== e) x.actif = false; });
+  m.invul = 999;
+  e.x = e.x1;
+  e.vx = Math.abs(e.vx);
+  const sol = m.plateformes.find((p) => !p.flottante && e.x >= p.x && e.x <= p.x + p.w && Math.abs(p.y - e.base) < 1);
+  const placer = () => {
+    m.joueur = nouveauJoueur(Math.min(e.x2 + e.w, e.x + e.w + 120), e.base);
+    m.joueur.sol = sol;
+  };
+  placer();
+  const ev = pas(m, 1 / 60, {});
+  assert.ok(ev.some((x) => x.type === 'charge'), 'pas d\'alerte');
+  assert.equal(e.etat, 'alerte');
+  const x0 = e.x;
+  for (let k = 0; k < 20; k += 1) { placer(); pas(m, 1 / 60, {}); }
+  assert.equal(e.etat, 'alerte', 'charge sans laisser le temps de réagir');
+  assert.ok(Math.abs(e.x - x0) < 1, 'il bouge pendant l\'alerte');
+  for (let k = 0; k < 20 && e.etat === 'alerte'; k += 1) { placer(); pas(m, 1 / 60, {}); }
+  assert.equal(e.etat, 'charge');
+  assert.ok(e.vCharge > e.vBase * 1.5);
+  for (let k = 0; k < 600 && e.etat === 'charge'; k += 1) { placer(); pas(m, 1 / 60, {}); }
+  assert.equal(e.etat, 'repos');
+  assert.ok(e.x >= e.x1 - 0.5 && e.x <= e.x2 + 0.5, 'sorti de son toit');
+});
+
+test('arroseur : il se tourne vers le livreur et lance une bombe à eau, puis recharge', () => {
+  const t = trouverGeneur('arroseur', 22);
+  assert.ok(t, 'aucun arroseur');
+  const { m, e } = t;
+  m.geneurs.forEach((x) => { if (x !== e) x.actif = false; });
+  m.invul = 999;
+  e.recharge = 0;
+  m.joueur = nouveauJoueur(e.x - 150, e.base);
+  const ev = pas(m, 1 / 60, {});
+  assert.ok(ev.some((x) => x.type === 'lance'), 'pas de lancer');
+  assert.equal(e.dir, -1);
+  assert.equal(m.projectiles.filter((p) => p.type === 'ballon').length, 1);
+  assert.ok(m.projectiles[0].vx < 0, 'lancé du mauvais côté');
+  const ev2 = pas(m, 1 / 60, {});
+  assert.ok(!ev2.some((x) => x.type === 'lance'), 'lance sans recharger');
+});
+
+test('vent : il pousse sur les toits venteux, jamais hors du toit ni dans le vide', () => {
+  let vus = 0;
+  [21, 22, 23, 24].forEach((n) => [1, 2, 3].forEach((g) => {
+    const niv = genererNiveau(n, g);
+    assert.ok(niv.vents.length >= 1, `niveau ${n} graine ${g} : pas de vent`);
+    niv.vents.forEach((v0, k) => {
+      [0.1, 0.5, 0.9].forEach((u) => {
+        vus += 1;
+        const m = creerMonde(n, {}, g);
+        const v = m.vents[k];
+        const toit = m.plateformes.find((p) => p.id === v.sol);
+        m.geneurs.forEach((e) => { e.actif = false; });
+        m.tornades.forEach((t) => { t.etat = 'finie'; });
+        m.invul = 9999;
+        m.joueur = nouveauJoueur(borner(toit.x + toit.w * u, toit.x + 6, toit.x + toit.w - LARGEUR - 6), hautDe(toit));
+        m.joueur.sol = toit;
+        let pousse = false;
+        let annonce = false;
+        for (let q = 0; q < 60 * v.periode * 2.2; q += 1) {
+          const avant = m.joueur.x;
+          const ev = pas(m, 1 / 60, {});
+          if (ev.some((e) => e.type === 'rafale')) annonce = true;
+          if (Math.abs(m.joueur.x - avant) > 0.01) pousse = true;
+          assert.ok(!ev.some((e) => e.type === 'chute'), `niveau ${n} graine ${g} : chute au vent`);
+          assert.equal(m.joueur.sol, toit, `niveau ${n} graine ${g} : soufflé hors du toit`);
+        }
+        assert.ok(annonce && pousse, `niveau ${n} graine ${g} : vent sans effet`);
+        assert.ok(m.joueur.x >= toit.x + 5 && m.joueur.x + LARGEUR <= toit.x + toit.w - 5);
+      });
+    });
+  }));
+  assert.ok(vus >= 12);
+  const v = { periode: 3, phase: 0 };
+  assert.equal(ventSouffle(v, 2), 0);
+  assert.ok(ventSouffle(v, 0.75) > 0.99);
+});
+
+test('étoiles : livré, les 3 colis dorés, aucune vie perdue', () => {
+  const livrer = (prep) => {
+    const m = creerMonde(1, {}, 3);
+    prep(m);
+    const fin = m.plateformes.find((p) => p.arrivee);
+    m.joueur = nouveauJoueur(m.porte.x - LARGEUR + 5, fin.y);
+    m.joueur.sol = fin;
+    for (let k = 0; k < 60 && m.etat === 'jeu'; k += 1) pas(m, 1 / 60, { droite: true });
+    assert.equal(m.etat, 'livre');
+    return m.etoilesNiveau;
+  };
+  assert.equal(livrer((m) => { m.speciauxPris = 3; }), 3);
+  assert.equal(livrer((m) => { m.speciauxPris = 3; m.viesPerduesNiveau = 1; }), 2);
+  assert.equal(livrer((m) => { m.speciauxPris = 2; }), 2);
+  assert.equal(livrer((m) => { m.speciauxPris = 1; m.viesPerduesNiveau = 2; }), 1);
+  // Chaque étoile en plus rapporte des points.
+  const score = (prep) => {
+    const m = creerMonde(1, {}, 3);
+    prep(m);
+    const fin = m.plateformes.find((p) => p.arrivee);
+    m.joueur = nouveauJoueur(m.porte.x - LARGEUR + 5, fin.y);
+    m.joueur.sol = fin;
+    m.reste = 10;
+    for (let k = 0; k < 60 && m.etat === 'jeu'; k += 1) pas(m, 1 / 60, { droite: true });
+    return m.score;
+  };
+  assert.ok(score((m) => { m.speciauxPris = 3; }) > score((m) => { m.speciauxPris = 0; }));
+});
+
+// ---- Planchers de gêneurs et de récompenses (13/12) ----
+const GRAINES_PLANCHER = [1, 7, 42, 999, 31337, 2026];
+const NIVEAUX_48 = Array.from({ length: 48 }, (_, i) => i + 1);
+const toitDe = (niv, o) => niv.plateformes.find((q) => !q.flottante && o.y >= q.y - 0.5 && o.y < q.y + 120 && o.x >= q.x && o.x <= q.x + q.w);
+const caisseDepart = (b) => b.bonus && b.x === 130 && b.y === 66;
+
+test('plancher de gêneurs : 2 au niveau 1, il monte et ne redescend jamais ; densité visée plus forte en avançant dans un monde', () => {
+  assert.equal(plancherGeneurs(1), 2);
+  NIVEAUX_48.slice(1).forEach((n) => assert.ok(plancherGeneurs(n) >= plancherGeneurs(n - 1), `plancher ${n}`));
+  assert.ok(plancherGeneurs(48) > plancherGeneurs(12) && plancherGeneurs(12) > plancherGeneurs(1));
+  NIVEAUX_48.forEach((n) => {
+    assert.ok(cibleGeneurs(n) >= plancherGeneurs(n), `cible ${n}`);
+    if (chapitreNiveau(n).niveauDansMonde > 1) assert.ok(cibleGeneurs(n) > cibleGeneurs(n - 1), `cible ${n} : monte dans le monde`);
+  });
+});
+
+test('48 niveaux x 6 graines : jamais sous le plancher de gêneurs, gêneurs débloqués et bien posés', () => {
+  NIVEAUX_48.forEach((n) => GRAINES_PLANCHER.forEach((g) => {
+    const niv = genererNiveau(n, g * 131 + n);
+    const ctx = `niveau ${n} graine ${g}`;
+    assert.ok(niv.geneurs.length >= plancherGeneurs(n), `${ctx} : ${niv.geneurs.length} gêneur(s), plancher ${plancherGeneurs(n)}`);
+    const permis = geneursNiveau(n);
+    niv.geneurs.forEach((e) => {
+      assert.ok(permis.includes(e.type), `${ctx} : ${e.type} pas encore débloqué`);
+      const p = toitDe(niv, e);
+      assert.ok(p && p.id !== 0 && !p.fragile && !p.arrivee && !p.etage && !p.bache && !p.calme && !p.mobile, `${ctx} : gêneur mal placé`);
+      assert.ok(p.w >= 170, `${ctx} : gêneur sur un toit de ${p.w}`);
+      assert.ok(zoneGeneur(e)[0] >= p.x + DEGAGEMENT_ATTERRISSAGE - 0.5, `${ctx} : gêneur à l'atterrissage`);
+    });
+  }));
+});
+
+test('48 niveaux x 6 graines : au moins 3 caisses et 1 boîte aux lettres hors départ, loin des bords, sauts libres', () => {
+  NIVEAUX_48.forEach((n) => GRAINES_PLANCHER.forEach((g) => {
+    const niv = genererNiveau(n, g * 131 + n);
+    const ctx = `niveau ${n} graine ${g}`;
+    const caisses = niv.boites.filter((b) => b.bonus && !caisseDepart(b));
+    const boites = niv.boites.filter((b) => b.recompense);
+    assert.ok(caisses.length >= PLANCHER_CAISSES, `${ctx} : ${caisses.length} caisse(s) hors départ`);
+    assert.ok(boites.length >= PLANCHER_BOITES, `${ctx} : aucune boîte aux lettres`);
+    niv.boites.filter((b) => !caisseDepart(b)).forEach((b) => {
+      const p = toitDe(niv, b);
+      assert.ok(p && p.id !== 0 && !p.fragile && !p.bache && !p.etage && !p.calme && !p.mobile, `${ctx} : boîte mal placée`);
+      assert.ok(b.x >= p.x + 60 && b.x + b.w <= p.x + p.w - 60, `${ctx} : boîte trop près du bord`);
+    });
+    // Aucune boîte ne gêne un saut obligatoire.
+    const P = niv.plateformes;
+    for (let i = 0; i + 1 < P.length; i += 1) {
+      if (P[i + 1].gouttiere || P[i + 1].plongee) continue;
+      etatsSortie(P[i]).forEach((a) => etatsEntree(P[i + 1]).forEach((b) => {
+        assert.ok(simulerSaut(a, b, MARGE_SAUT, null, niv.boites), `${ctx} plateforme ${i} : saut gêné par une boîte`);
+      }));
+    }
+  }));
+});
+
+// ---- Cadrage de la vue et départ sûr ----
+const {
+  cadrageVue, cibleCamera, LARGEUR_VUE_MIN, HAUTEUR_VUE_CIBLE, TROU_DEPART, SOL_ECRAN,
+} = await import('../jeux/toits.js');
+
+test('cadrage : téléphone en portrait, livreur en grand, minimums tenus sur écrans larges et petits', () => {
+  // iPhone 16 Pro en portrait (zone de jeu ~330 x 580 points) : l'ancienne vue (300 unités) laissait un livreur de 33 points.
+  const p = cadrageVue(330, 580);
+  assert.ok(p.s * HAUTEUR >= 50, `livreur de ${p.s * HAUTEUR} points`);
+  assert.ok(p.visH <= 340, `hauteur visible ${p.visH} : trop de ciel`);
+  [[330, 580], [300, 420], [280, 640], [1000, 420], [740, 820], [2000, 900]].forEach(([l, h]) => {
+    const v = cadrageVue(l, h);
+    assert.ok(v.visW >= LARGEUR_VUE_MIN - 1e-6 && v.visH >= HAUTEUR_VUE_CIBLE - 1e-6, `${l}x${h} : ${v.visW} x ${v.visH}`);
+    assert.ok(Math.abs(v.visW * v.s - l) < 1e-6 && Math.abs(v.visH * v.s - h) < 1e-6);
+  });
+  assert.equal(cadrageVue(0, 500), null);
+});
+
+test('caméra : regard devant le livreur, suit les étages, livreur toujours entier à l\'écran', () => {
+  const v = { visW: LARGEUR_VUE_MIN, visH: HAUTEUR_VUE_CIBLE };
+  const m = { longueur: 5000, joueur: nouveauJoueur(1000, 0) };
+  const droite = cibleCamera(m, v, 1, 0);
+  const gauche = cibleCamera(m, v, -1, 0);
+  assert.ok(1000 - droite.x < v.visW * 0.35, 'course à droite : la vue s\'ouvre devant');
+  assert.ok(1000 - gauche.x > v.visW * 0.6, 'course à gauche : la vue s\'ouvre devant');
+  assert.equal(droite.y, 0);
+  // Sur un étage à 200 : la caméra monte, le toit reste dans le tiers bas.
+  m.joueur = nouveauJoueur(1000, 200);
+  const haut = cibleCamera(m, v, 1, 200);
+  const bas = haut.y - SOL_ECRAN;
+  assert.ok(200 - bas > 60 && 200 - bas < v.visH * 0.4, `toit à ${200 - bas} du bas`);
+  // Au sommet d'un saut maintenu ou d'un ressort : tête visible.
+  m.joueur = nouveauJoueur(1000, 200 + SAUT_MESURE.hauteur + 120);
+  const c = cibleCamera(m, v, 1, 200);
+  assert.ok(m.joueur.y + HAUTEUR <= c.y - SOL_ECRAN + v.visH, 'tête coupée');
+});
+
+test('départ sûr : trottoir continu, premier trou court, premier toit fixe presque à niveau', () => {
+  NIVEAUX.concat([16, 24, 33, 48]).forEach((n) => GRAINES.forEach((g) => {
+    const niv = genererNiveau(n, g * 97 + n);
+    const [d, p1] = niv.plateformes;
+    const ctx = `niveau ${n} graine ${g}`;
+    assert.ok(d.x + d.w - (niv.depart.x + LARGEUR) >= 200, `${ctx} : trottoir de départ trop court`);
+    const trou = p1.x - (d.x + d.w);
+    const maxi = n === 1 ? TROU_DEPART.min + 6 : TROU_DEPART.max;
+    assert.ok(trou >= 0 && trou <= maxi + 0.5, `${ctx} : premier trou ${trou}`);
+    assert.ok(!p1.flottante && !p1.mobile && !p1.fragile && !p1.gouttiere && !p1.plongee, `${ctx} : premier toit piégé`);
+    assert.ok(Math.abs(p1.y - d.y) <= 24, `${ctx} : premier toit à ${p1.y}`);
+    assert.ok(p1.w >= 200, `${ctx} : premier toit étroit`);
+    assert.ok(!niv.geneurs.some((e) => e.x < p1.x + p1.w), `${ctx} : gêneur dans la zone de départ`);
+    assert.ok(peutSauter(d, p1), `${ctx} : premier saut impossible`);
+  }));
+});
+
+test('jamais de saut à l\'aveugle : au bord du toit, le toit d\'arrivée est à l\'écran (vue la plus étroite)', () => {
+  const v = { visW: LARGEUR_VUE_MIN, visH: HAUTEUR_VUE_CIBLE };
+  chaqueNiveau((niv, n, g) => {
+    const P = niv.plateformes;
+    for (let i = 0; i + 1 < P.length; i += 1) {
+      if (P[i + 1].plongee) continue;
+      etatsSortie(P[i]).forEach((a) => etatsEntree(P[i + 1]).forEach((b) => {
+        const ctx = `niveau ${n} graine ${g} plateforme ${i}`;
+        const m = { longueur: niv.longueur, joueur: nouveauJoueur(a.x + a.w - LARGEUR, hautDe(a)) };
+        const cam = cibleCamera(m, v, 1, hautDe(a));
+        // Bord proche du toit d'arrivée plus une largeur de livreur (où se poser), en largeur et en hauteur.
+        assert.ok(b.x + LARGEUR <= cam.x + v.visW, `${ctx} : arrivée hors champ (${b.x + LARGEUR - cam.x - v.visW})`);
+        const bas = cam.y - SOL_ECRAN;
+        assert.ok(b.y >= bas && b.y <= bas + v.visH - HAUTEUR, `${ctx} : arrivée à ${b.y} hors champ vertical`);
+      }));
+    }
+  });
+});
+
+test('niveau 1-1 : course à droite sans sauter, la chute vient au premier trou, visible dès le départ', () => {
+  const m = creerMonde(1, {}, 3);
+  const v = cadrageVue(330, 580);
+  const [d, p1] = m.plateformes;
+  const cam = cibleCamera(m, v, 1, 0);
+  // Le bord du premier trou est vu depuis le départ, et l'autre bord dès les premiers pas.
+  assert.ok(d.x + d.w <= cam.x + v.visW + 140, 'premier trou trop loin');
+  m.joueur.x = d.x + d.w - LARGEUR - 30;
+  const cam2 = cibleCamera(m, v, 1, 0);
+  assert.ok(p1.x + 40 <= cam2.x + v.visW, 'autre bord du premier trou invisible');
 });

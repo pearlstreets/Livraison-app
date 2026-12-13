@@ -35,6 +35,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Nouveau record !",
     "jeuxRecompenses.palier": "Palier {n} points !",
     "jeuxRecompenses.serieParfaite": "Série parfaite x{n} !",
+    "jeuPile.regleVariantes": "Dès le niveau 3, certains colis prennent de l'élan au centre. Colis doré posé pile : une vie rendue.",
+    "jeuPile.vieGagnee": "+1 vie",
   },
   en: {
     "jeuPile.regleCourte": 'Tap the screen to drop the parcel on the stack.',
@@ -70,6 +72,8 @@ export default {
     "jeuxSocle.nouveauRecord": "New record!",
     "jeuxRecompenses.palier": "{n} points milestone!",
     "jeuxRecompenses.serieParfaite": "Perfect streak x{n}!",
+    "jeuPile.regleVariantes": "From level 3, some parcels speed up in the middle. Golden parcel placed perfectly: one life back.",
+    "jeuPile.vieGagnee": "+1 life",
   },
   es: {
     "jeuPile.regleCourte": 'Toque la pantalla para soltar el paquete sobre la pila.',
@@ -105,6 +109,8 @@ export default {
     "jeuxSocle.nouveauRecord": "¡Nuevo récord!",
     "jeuxRecompenses.palier": "¡Hito de {n} puntos!",
     "jeuxRecompenses.serieParfaite": "¡Racha perfecta x{n}!",
+    "jeuPile.regleVariantes": "Desde el nivel 3, algunos paquetes aceleran en el centro. Paquete dorado colocado justo: recuperas una vida.",
+    "jeuPile.vieGagnee": "+1 vida",
   },
   zh: {
     "jeuPile.regleCourte": '点击屏幕，把包裹放到堆上。',
@@ -140,6 +146,8 @@ export default {
     "jeuxSocle.nouveauRecord": "新纪录！",
     "jeuxRecompenses.palier": "达成{n}分！",
     "jeuxRecompenses.serieParfaite": "完美连击 x{n}！",
+    "jeuPile.regleVariantes": "从第 3 关起，部分包裹会在中间加速。金色包裹放得正好：恢复一条命。",
+    "jeuPile.vieGagnee": "+1 条命",
   },
   ar: {
     "jeuPile.regleCourte": 'المس الشاشة لإسقاط الطرد على الكومة.',
@@ -175,6 +183,8 @@ export default {
     "jeuxSocle.nouveauRecord": "رقم قياسي جديد!",
     "jeuxRecompenses.palier": "إنجاز {n} نقطة!",
     "jeuxRecompenses.serieParfaite": "سلسلة مثالية x{n}!",
+    "jeuPile.regleVariantes": "من المستوى 3، تتسارع بعض الطرود في المنتصف. الطرد الذهبي الموضوع بدقة: تستعيد حياة واحدة.",
+    "jeuPile.vieGagnee": "+1 حياة",
   },
   de: {
     "jeuPile.regleCourte": 'Tippen Sie auf den Bildschirm, um das Paket auf den Stapel fallen zu lassen.',
@@ -210,6 +220,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Neuer Rekord!",
     "jeuxRecompenses.palier": "Meilenstein {n} Punkte!",
     "jeuxRecompenses.serieParfaite": "Perfekte Serie x{n}!",
+    "jeuPile.regleVariantes": "Ab Level 3 werden manche Pakete in der Mitte schneller. Goldenes Paket genau gestapelt: ein Leben zurück.",
+    "jeuPile.vieGagnee": "+1 Leben",
   },
   nl: {
     "jeuPile.regleCourte": 'Tik op het scherm om het pakketje op de stapel te laten vallen.',
@@ -245,6 +257,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Nieuw record!",
     "jeuxRecompenses.palier": "Mijlpaal {n} punten!",
     "jeuxRecompenses.serieParfaite": "Perfecte reeks x{n}!",
+    "jeuPile.regleVariantes": "Vanaf level 3 versnellen sommige pakketten in het midden. Gouden pakket precies geplaatst: één leven terug.",
+    "jeuPile.vieGagnee": "+1 leven",
   },
   it: {
     "jeuPile.regleCourte": 'Tocchi lo schermo per lasciar cadere il pacco sulla pila.',
@@ -280,6 +294,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Nuovo record!",
     "jeuxRecompenses.palier": "Traguardo {n} punti!",
     "jeuxRecompenses.serieParfaite": "Serie perfetta x{n}!",
+    "jeuPile.regleVariantes": "Dal livello 3, alcuni pacchi accelerano al centro. Pacco dorato posato alla perfezione: una vita in più.",
+    "jeuPile.vieGagnee": "+1 vita",
   },
   pt: {
     "jeuPile.regleCourte": 'Toque no ecrã para largar a encomenda na pilha.',
@@ -315,6 +331,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Novo recorde!",
     "jeuxRecompenses.palier": "Marco de {n} pontos!",
     "jeuxRecompenses.serieParfaite": "Sequência perfeita x{n}!",
+    "jeuPile.regleVariantes": "A partir do nível 3, alguns pacotes aceleram no centro. Pacote dourado colocado na perfeição: recupera uma vida.",
+    "jeuPile.vieGagnee": "+1 vida",
   },
   ja: {
     "jeuPile.regleCourte": '画面をタップして荷物を積み上げます。',
@@ -350,6 +368,8 @@ export default {
     "jeuxSocle.nouveauRecord": "新記録！",
     "jeuxRecompenses.palier": "{n}ポイント達成！",
     "jeuxRecompenses.serieParfaite": "パーフェクト連続 x{n}！",
+    "jeuPile.regleVariantes": "レベル3から、一部の荷物は中央で加速します。金の荷物をぴったり置くと、ライフが1つ戻ります。",
+    "jeuPile.vieGagnee": "ライフ+1",
   },
   th: {
     "jeuPile.regleCourte": 'แตะหน้าจอเพื่อปล่อยพัสดุลงบนกอง',
@@ -385,6 +405,8 @@ export default {
     "jeuxSocle.nouveauRecord": "สถิติใหม่!",
     "jeuxRecompenses.palier": "ถึง {n} คะแนนแล้ว!",
     "jeuxRecompenses.serieParfaite": "ต่อเนื่องสมบูรณ์แบบ x{n}!",
+    "jeuPile.regleVariantes": "ตั้งแต่ด่าน 3 พัสดุบางชิ้นจะเร่งความเร็วตรงกลาง วางพัสดุสีทองได้พอดี: ได้ชีวิตคืน 1 ชีวิต",
+    "jeuPile.vieGagnee": "+1 ชีวิต",
   },
   sv: {
     "jeuPile.regleCourte": 'Tryck på skärmen för att släppa paketet på högen.',
@@ -420,6 +442,8 @@ export default {
     "jeuxSocle.nouveauRecord": "Nytt rekord!",
     "jeuxRecompenses.palier": "Milstolpe {n} poäng!",
     "jeuxRecompenses.serieParfaite": "Perfekt svit x{n}!",
+    "jeuPile.regleVariantes": "Från nivå 3 får vissa paket fart i mitten. Gyllene paket som hamnar exakt: ett liv tillbaka.",
+    "jeuPile.vieGagnee": "+1 liv",
   },
   ru: {
     "jeuPile.regleCourte": 'Коснитесь экрана, чтобы опустить посылку на стопку.',
@@ -455,5 +479,7 @@ export default {
     "jeuxSocle.nouveauRecord": "Новый рекорд!",
     "jeuxRecompenses.palier": "Рубеж {n} очков!",
     "jeuxRecompenses.serieParfaite": "Идеальная серия x{n}!",
+    "jeuPile.regleVariantes": "С 3-го уровня некоторые посылки ускоряются в центре. Золотая посылка, поставленная точно: одна жизнь возвращается.",
+    "jeuPile.vieGagnee": "+1 жизнь",
   },
 };

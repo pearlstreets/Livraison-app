@@ -7,10 +7,14 @@
  * bord festonné, petite enseigne Pearl Streets suspendue (discrète) et
  * cagettes de l'étal du primeur en bas. Mesure sa propre taille, aucun état
  * de jeu, aucun toucher. Fond clair, jamais de fond noir.
+ *
+ * Profondeur (13/12/2026) : ombre douce de la banne sur la planche, bords de
+ * la planche assombris (dégradés), cagettes éclairées par le haut.
  */
 import React, {memo, useCallback, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {PlaqueLogo} from './FondJeu';
+import {Degrade} from './Relief';
 
 export const FOND_PLANCHE = '#F1DEC0';
 const LATTE_PLANCHE = '#E6CDA6';
@@ -37,6 +41,19 @@ const Marche = memo(function Marche({l, h, haut}) {
       {Array.from({length: nbLattes}).map((_, i) => (
         <View key={`l${i}`} style={[styles.latte, {top: i * 90 + 88}]} />
       ))}
+      {/* Relief de la planche : bords plus sombres, centre éclairé */}
+      <Degrade
+        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.22)', 'rgba(110,64,20,0)', 'rgba(110,64,20,0.2)']}
+        locations={[0, 0.45, 0.7, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <Degrade
+        colors={['rgba(110,64,20,0.16)', 'rgba(110,64,20,0)', 'rgba(110,64,20,0)', 'rgba(110,64,20,0.16)']}
+        locations={[0, 0.12, 0.88, 1]}
+        start={{x: 0, y: 0.5}}
+        end={{x: 1, y: 0.5}}
+        style={StyleSheet.absoluteFill}
+      />
       {/* Banne rayée et son bord festonné */}
       <View style={[styles.rangee, {top: 0, height: hBanne}]}>
         {Array.from({length: nb}).map((_, i) => (
@@ -65,7 +82,10 @@ const Marche = memo(function Marche({l, h, haut}) {
           />
         ))}
       </View>
-      <View style={[styles.ombreBanne, {top: hBanne + LARGEUR_RAYURE / 2}]} />
+      <Degrade
+        colors={['rgba(60,35,10,0.2)', 'rgba(60,35,10,0)']}
+        style={[styles.ombreBanne, {top: hBanne + LARGEUR_RAYURE / 2}]}
+      />
       {/* Petite enseigne suspendue sous la banne */}
       <View style={[styles.enseigne, {top: topEnseigne}]}>
         <View style={styles.cordons}>
@@ -80,6 +100,10 @@ const Marche = memo(function Marche({l, h, haut}) {
           <View
             key={i}
             style={[styles.cagette, {width: lCagette - 6, height: hCagette}]}>
+            <Degrade
+              colors={['rgba(255,255,255,0.3)', 'rgba(255,255,255,0)', 'rgba(60,35,10,0.25)']}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={styles.latteCagette} />
             <View style={styles.latteCagette} />
           </View>
@@ -140,8 +164,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 10,
-    backgroundColor: 'rgba(0,0,0,0.06)',
+    height: 26,
   },
   enseigne: {
     position: 'absolute',
@@ -158,6 +181,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
     justifyContent: 'space-evenly',
+    overflow: 'hidden',
   },
   latteCagette: {height: 3, backgroundColor: LATTE},
 });
