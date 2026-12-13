@@ -1220,6 +1220,9 @@ export default function LoginScreen() {
                 })}
               </View>
               {!isPro && <Text style={p.hintSous}>{t('particulierCarOnly')}</Text>}
+              {/* Envois de documents et colis : tailles reçues selon le véhicule
+                  (miroir de TAILLES_PAR_VEHICULE côté serveur). */}
+              <Text style={p.hint}>{t(`courierSizesFor_${vehicle}`)}</Text>
 
               {section('card-outline', t('sectionPayouts'))}
               <Text style={p.hint}>{t('payoutSetupIntro')}</Text>
