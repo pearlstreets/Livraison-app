@@ -272,11 +272,8 @@ export default function JeuMemoireScreen({navigation}) {
     bruit(res.score > 0 ? 'perdu' : 'choc');
     if (!termineRef.current) {
       termineRef.current = true;
-      if (compterRecord(res.score, res.niveau)) {
-        setTimeout(() => {
-          if (monteRef.current) bruit('record');
-        }, 600);
-      }
+      // Son du nouveau record : joué par FinPartie, avec le badge.
+      compterRecord(res.score, res.niveau);
     }
   }, [afficherChrono, annulerErreurEnCours, arreterChrono, changerPhase, compterRecord]);
 

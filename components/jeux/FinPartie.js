@@ -17,7 +17,10 @@
  *
  * Ne monte qu'à la fin d'une partie : aucun coût pendant le jeu. Animations
  * Reanimated sur le fil d'interface (compteur du score, étoiles une à une,
- * badge du record). Rien ne passe sous la barre système (marges mesurées).
+ * badge du record), tout affiché en 0,8 s environ. Petit « tic » à chaque
+ * étoile pleine et fanfare au badge du record (bruitages synthétisés du moteur
+ * des jeux, aucun son si « Bruitages » est coupé ou sans <SonJeux /> monté).
+ * Rien ne passe sous la barre système (marges mesurées).
  * Boutons : principal noir texte blanc, secondaires blancs bordés.
  * Logique pure (ligne du classement, durée du compteur) : utils/jeux/finPartie.js.
  */
@@ -39,12 +42,34 @@ import {Ionicons} from '@expo/vector-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useLanguage} from '../../contexts/LanguageContext';
 import {COULEURS_JEUX as C, entierJeu, useCompteJeu} from '../../utils/jeux/commun';
-import {dureeCompteur, etoilesFin, ligneClassement, texteLigneClassement} from '../../utils/jeux/finPartie';
+import {
+  DEBUT_COMPTEUR,
+  bruitsFin,
+  delaiBadgeRecord,
+  delaiEtoile,
+  dureeCompteur,
+  etoilesFin,
+  ligneClassement,
+  texteLigneClassement,
+} from '../../utils/jeux/finPartie';
+import {reglagesSon} from '../../utils/jeux/sonJeux';
 import {formaterNombre} from './BandeauClassement';
+import {bruit} from './SonJeux';
 
 export const NOIR = '#111111';
 const OR_FONCE = '#D99A00';
-const DEBUT_COMPTEUR = 250;
+
+/** Bruitage synchronisé avec une animation : rend la fonction d'annulation. */
+function bruitDans(nom, delai) {
+  const id = setTimeout(() => {
+    try {
+      if (reglagesSon()?.bruitages) bruit(nom);
+    } catch (e) {
+      // Sans son.
+    }
+  }, delai);
+  return () => clearTimeout(id);
+}
 
 const TexteAnime = Animated.createAnimatedComponent(TextInput);
 
@@ -63,7 +88,7 @@ function grouperChiffres(n) {
 const Etoile = memo(function Etoile({k, pleine}) {
   const v = useSharedValue(0);
   useEffect(() => {
-    v.value = withDelay(DEBUT_COMPTEUR + 300 + k * 220, withSpring(1, {damping: 8, stiffness: 180}));
+    v.value = withDelay(delaiEtoile(k), withSpring(1, {damping: 10, stiffness: 340}));
   }, [k, v]);
   const style = useAnimatedStyle(() => ({
     opacity: v.value > 0.05 ? 1 : 0,
@@ -98,14 +123,15 @@ function Compteur({score}) {
   );
 }
 
-function BadgeRecord({texte}) {
+function BadgeRecord({texte, score}) {
   const v = useSharedValue(0);
   useEffect(() => {
+    // Juste après le compteur.
     v.value = withDelay(
-      DEBUT_COMPTEUR + 700,
-      withSequence(withSpring(1.18, {damping: 6, stiffness: 220}), withSpring(1, {damping: 10})),
+      delaiBadgeRecord(score),
+      withSequence(withSpring(1.18, {damping: 7, stiffness: 420}), withSpring(1, {damping: 12, stiffness: 320})),
     );
-  }, [v]);
+  }, [v, score]);
   const style = useAnimatedStyle(() => ({
     opacity: v.value > 0.05 ? 1 : 0,
     transform: [{scale: v.value}, {rotate: `${(1 - Math.min(1, v.value)) * 12}deg`}],
@@ -167,6 +193,18 @@ function FinPartie({
   const insets = useSafeAreaInsets();
   const n = etoilesFin(etoiles);
 
+  // Bruitages de fin (tics des étoiles pleines, fanfare du record), annulés si la fenêtre se ferme.
+  useEffect(() => {
+    let sons = [];
+    try {
+      sons = bruitsFin({score, etoiles, record, sonActif: reglagesSon()?.bruitages});
+    } catch (e) {
+      // Sans son.
+    }
+    const annuler = sons.map(s => bruitDans(s.nom, s.delai));
+    return () => annuler.forEach(f => f());
+  }, [score, etoiles, record]);
+
   const principal = onNiveauSuivant
     ? {texte: t('jeuNiveauSuivant'), icone: 'arrow-forward', onPress: onNiveauSuivant}
     : {texte: texteRejouer || t('jeuxFinRejouer'), icone: 'refresh', onPress: onRejouer};
@@ -199,7 +237,7 @@ function FinPartie({
 
         <View style={styles.zoneRecord}>
           {record ? (
-            <BadgeRecord texte={t('jeuxBandeauNouveauRecord')} />
+            <BadgeRecord texte={t('jeuxBandeauNouveauRecord')} score={score} />
           ) : (
             entierJeu(meilleurScore) > 0 && (
               <Text style={styles.record} testID="fin-record">
