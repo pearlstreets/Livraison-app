@@ -44,9 +44,10 @@ export function visibilite(zr, zFin = zr) {
  * points de l'écran. `rect` : coins haut-gauche, haut-droit, bas-gauche du
  * rectangle vers (x0, y0), (x1, y1), (x2, y2). Sinon, triangle de base
  * (0, 0), (0, BASE), (BASE, BASE) vers les trois points. Renvoie null pour
- * une forme écrasée (rien à dessiner).
+ * une forme écrasée (rien à dessiner). `bh` : hauteur (px) d'un rectangle
+ * de base moins haut que BASE (bande de façade), largeur toujours BASE.
  */
-export function affine(rect, x0, y0, x1, y1, x2, y2) {
+export function affine(rect, x0, y0, x1, y1, x2, y2, bh = BASE) {
   'worklet';
   const w1x = x1 - x0;
   const w1y = y1 - y0;
@@ -59,8 +60,8 @@ export function affine(rect, x0, y0, x1, y1, x2, y2) {
   if (rect) {
     a = w1x / BASE;
     b = w1y / BASE;
-    c = w2x / BASE;
-    d = w2y / BASE;
+    c = w2x / bh;
+    d = w2y / bh;
   } else {
     a = (w2x - w1x) / BASE;
     b = (w2y - w1y) / BASE;
@@ -74,9 +75,10 @@ export function affine(rect, x0, y0, x1, y1, x2, y2) {
   const th = Math.atan2(b, a);
   const sy = det / sx;
   const phi = Math.atan((a * c + b * d) / det);
+  const dv = rect ? bh / 2 : DEMI;
   return [
-    {translateX: x0 - DEMI + a * DEMI + c * DEMI},
-    {translateY: y0 - DEMI + b * DEMI + d * DEMI},
+    {translateX: x0 - DEMI + a * DEMI + c * dv},
+    {translateY: y0 - dv + b * DEMI + d * dv},
     {rotate: `${th}rad`},
     {skewX: `${phi}rad`},
     {scaleX: sx},
@@ -160,9 +162,11 @@ export function quadHorizontal(g, Xg, Xd, zn, zf, yn, yf) {
  * Parallélogramme sur un mur vertical parallèle à la route (vitrine, auvent,
  * fenêtres d'un flanc) : X fixe de zn à zf, de yb à yh. La ligne du milieu
  * est exacte, les deux bords prennent la hauteur moyenne (petit élément :
- * l'écart ne se voit pas).
+ * l'écart ne se voit pas ; une façade haute se pose en plusieurs bandes,
+ * chacune avec sa propre pente vers le point de fuite). `bh` : hauteur (px)
+ * de la View de base (largeur BASE).
  */
-export function paraMur(g, X, zn, zf, yb, yh) {
+export function paraMur(g, X, zn, zf, yb, yh, bh = BASE) {
   'worklet';
   const z1 = Math.max(zn, -g.recul + PLAN_PROCHE);
   if (zf <= z1) return null;
@@ -174,7 +178,7 @@ export function paraMur(g, X, zn, zf, yb, yh) {
   const xf = g.cx + X * sf;
   const mn = g.hy + (g.camH - ym) * sn;
   const mf = g.hy + (g.camH - ym) * sf;
-  return affine(true, xf, mf - h, xn, mn - h, xf, mf + h);
+  return affine(true, xf, mf - h, xn, mn - h, xf, mf + h, bh);
 }
 
 /**

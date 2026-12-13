@@ -12,13 +12,16 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
 // utils/jeux/slalom.js importe AsyncStorage (sauvegarde de partie) : sous
-// node, ce module React Native est remplacé par un faux stockage vide.
+// node, ce module React Native est remplacé par un faux stockage vide ; les
+// imports sans extension (à la façon de Metro, components/slalom/projection.js)
+// reçoivent leur .js.
 const FAUX_STOCKAGE = 'export default { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} };';
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(specifier, context, next) {
   if (specifier === '@react-native-async-storage/async-storage') {
     return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(${JSON.stringify(FAUX_STOCKAGE)}) };
   }
+  if (specifier.startsWith('.') && !/\\.[cm]?js$/.test(specifier)) return next(specifier + '.js', context);
   return next(specifier, context);
 }`));
 
@@ -284,4 +287,71 @@ test('chaque minute est plus dure que la précédente (6 premières minutes)', (
   for (let m = 1; m < 6; m += 1) assert.ok(parMinute[m].v > parMinute[m - 1].v);
   // Les minutes mesurées par le parcours généré (jusqu'au niveau 9) se chargent aussi.
   for (let m = 1; m < 3; m += 1) assert.ok(parMinute[m].charge > parMinute[m - 1].charge);
+});
+
+// Départ équitable -------------------------------------------------------
+
+const S = await import('../jeux/slalom.js');
+const { visibilite } = await import('../../components/slalom/projection.js');
+const SIMPLES = ['plot', 'barriere', 'voiture', 'mamie'];
+const GRAINES_DEPART = Array.from({ length: 300 }, (_, i) => i * 7919 + 3);
+
+test('100 premiers mètres sans aucun obstacle, puis des rangées simples', () => {
+  GRAINES_DEPART.forEach(g => {
+    const gen = creerGenerateur(g);
+    const sortie = [];
+    while (gen.z < S.DEPART + 60) genererRangee(gen, sortie);
+    const obs = sortie.filter(o => o.genre === 'obstacle');
+    obs.forEach(o => assert.ok(o.z >= 100, `graine ${g} : obstacle à ${o.z} m`));
+    // Première rangée après l'échauffement : un seul obstacle simple.
+    const premiere = obs.filter(o => o.z === obs[0].z);
+    assert.equal(premiere.length, 1);
+    assert.ok(SIMPLES.includes(premiere[0].type), premiere[0].type);
+  });
+});
+
+test('sans toucher, ou avec un balayage tout de suite : aucun choc pendant l\'échauffement (au moins 3 s)', () => {
+  GRAINES_DEPART.forEach(g => {
+    [0, -1, 1].forEach(sens => {
+      const e = nouvelleCourse(g);
+      if (sens) S.changerVoie(e, sens);
+      let choc = false;
+      while (e.d < S.DEPART - 1) {
+        const ev = avancer(e, 1 / 60);
+        if (ev.choc || ev.fin || ev.casqueAbsorbe) choc = true;
+      }
+      assert.equal(choc, false);
+      assert.equal(e.chocs, 0);
+      assert.equal(e.police, 0);
+      assert.ok(e.t > 3);
+    });
+  });
+});
+
+test('un choc vient toujours d\'un obstacle dessiné, dans la voie et à la hauteur du coureur', () => {
+  let vus = 0;
+  GRAINES_DEPART.slice(0, 80).forEach(g => {
+    const e = nouvelleCourse(g);
+    let k = 0;
+    while (!e.fini && e.d < 900) {
+      k += 1;
+      // Un balayage de temps en temps, pour croiser aussi les obstacles des autres voies.
+      if (k % 47 === 0) S.changerVoie(e, k % 94 === 0 ? -1 : 1);
+      const avant = e.objets;
+      const ev = avancer(e, 1 / 60);
+      if (!ev.choc && !ev.arrete) continue;
+      const touche = e.objets.find(o => o.ej && avant.some(a => a.id === o.id && !a.ej)) || null;
+      // Déjà dans la liste dessinée avant le choc.
+      assert.notEqual(touche, null);
+      vus += 1;
+      const zr = S.zRelatif(touche, e.d);
+      assert.ok(visibilite(zr, zr + touche.longueur) > 0);
+      assert.ok(zr < S.DEMI_JOUEUR + 0.3);
+      assert.ok(zr + touche.longueur > -S.DEMI_JOUEUR - 0.3);
+      const x = touche.mobile ? S.xMobile(touche, e.d) : touche.voie;
+      const tolerance = touche.mobile ? (touche.demi + S.DEMI_LARGE_JOUEUR) / S.LARGEUR_VOIE + 0.05 : 0.51;
+      assert.ok(Math.abs(x - e.x) < tolerance);
+    }
+  });
+  assert.ok(vus > 80, `${vus} chocs vus`);
 });

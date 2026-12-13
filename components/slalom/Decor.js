@@ -16,15 +16,16 @@
  *   selon la seule distance parcourue. Les devantures d'un quartier ne sont
  *   montées que quand ce quartier est en vue (prop `quartiers`).
  *
- * Brume : bande de la couleur du ciel posée au-dessus des objets, au ras de
- * l'horizon, qui éclaircit tout ce qui est loin (composant Brume).
+ * Brume : voile rond de la couleur de l'horizon, posé au-dessus des objets
+ * autour du point de fuite, qui éclaircit seulement ce qui est très loin
+ * (composant Brume) ; les façades proches ne sont jamais voilées.
  */
 import React, {memo} from 'react';
 import {View, StyleSheet} from 'react-native';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 import {PlaqueLogo, mesurePlaque, OPACITE_LOGO_DISCRET} from '../jeux/FondJeu';
 import {LARGEUR_VOIE, VOIES, LONGUEUR_QUARTIER, QUARTIERS} from '../../utils/jeux/slalom';
-import {BASE, affine, echelle, visibilite, paraMur, opaciteQuartier, quartierA, para3} from './projection';
+import {BASE, affine, echelle, visibilite, paraMur, quadVertical, opaciteQuartier, quartierA, para3} from './projection';
 
 export const U = 40; // px par mètre des dessins de base (mis à l'échelle ensuite)
 export const DEMI_ROUTE = (VOIES * LARGEUR_VOIE) / 2;
@@ -367,23 +368,24 @@ const Couche = memo(function Couche({g, q, monde, bandeaux = false}) {
 });
 
 /**
- * Brume : bande de la couleur de l'horizon, au-dessus des objets, qui
- * éclaircit tout ce qui est au loin (un quartier par couche, en fondu).
+ * Brume : voile rond de la couleur de l'horizon centré sur le point de fuite,
+ * au-dessus des objets : il éclaircit le fond de la rue (là où les objets
+ * apparaissent) et s'efface bien avant les façades proches (un quartier par
+ * couche, en fondu).
  */
+// Rayon du voile (part du petit côté de la zone de jeu) : à cette distance du
+// point de fuite, une façade est à ~18 m devant le livreur et n'est plus voilée.
+const RAYON_BRUME = 0.24;
 const BrumeQuartier = memo(function BrumeQuartier({g, q, monde}) {
   const style = useAnimatedStyle(() => {
     const o = opaciteQuartier(q, monde.value.d, LONGUEUR_QUARTIER, NB_Q);
     return o >= 1 ? OPAQUE : o <= 0 ? INVISIBLE : {opacity: o};
   });
-  const haut = Math.round(g.hy * 0.3);
-  const bas = Math.round((g.H - g.hy) * 0.26);
-  const total = haut + bas;
+  const r = Math.round(Math.min(g.W, g.H) * RAYON_BRUME);
   const c = PALETTES[q].brume;
-  const p1 = ((100 * haut) / total).toFixed(1);
-  const p2 = ((100 * (haut + bas * 0.35)) / total).toFixed(1);
-  const degrade = `linear-gradient(to bottom, ${rgba(c, 0)} 0%, ${rgba(c, 0.9)} ${p1}%, ${rgba(c, 0.45)} ${p2}%, ${rgba(c, 0)} 100%)`;
+  const degrade = `radial-gradient(circle closest-side, ${rgba(c, 0.9)} 0%, ${rgba(c, 0.65)} 30%, ${rgba(c, 0.22)} 65%, ${rgba(c, 0)} 100%)`;
   return (
-    <Animated.View pointerEvents="none" style={[styles.brume, {top: g.hy - haut, height: total}, style]}>
+    <Animated.View pointerEvents="none" style={[styles.brume, {left: g.cx - r, top: g.hy - r, width: 2 * r, height: 2 * r}, style]}>
       <View style={[StyleSheet.absoluteFill, {experimental_backgroundImage: degrade}]} />
     </Animated.View>
   );
@@ -577,12 +579,26 @@ const PERIODE_BAIE = 3.0; // m entre deux devantures
 const LONG_BAIE = 2.7; // m de devanture (l'écart laisse voir le pilastre du mur)
 const NB_BAIES = 27;
 
+// Une baie couvre le mur de BAIE_BAS à BAIE_HAUT ; son dessin de base fait
+// BASE x BASE px (1 px = M_PX m en hauteur).
+const BAIE_BAS = 0.4;
+const BAIE_HAUT = 13.9;
+const M_PX = (BAIE_HAUT - BAIE_BAS) / BASE;
+// Détails (fenêtres, vitrines) posés seulement si la baie fait au moins
+// cette hauteur à l'écran (px) : au loin, le mur seul suffit.
+const DETAIL_MIN_PX = 16;
+
 /**
- * Baie de façade du quartier q (devanture et étages) : parallélogramme posé
- * sur le mur, cachée hors de son quartier. Le soubassement et les corniches
- * des couches fixes recouvrent ses bords en haut et en bas.
+ * Pièce d'une baie de façade du quartier q, cachée hors de son quartier :
+ * - 'murP' / 'murT' : le mur entier en vrai trapèze (parallélogramme et
+ *   triangle, bords haut et bas exacts vers le point de fuite) ;
+ * - 'bande' : une tranche horizontale du dessin de base (de `haut` sur
+ *   `hauteur` px : rangée de fenêtres, vitrine), posée avec sa propre pente.
+ * Ainsi fenêtres, vitrines et corniches fuient ensemble vers le point de
+ * fuite. Le soubassement et les corniches des couches fixes recouvrent les
+ * bords en haut et en bas. Baies hors écran et détails lointains : rien posé.
  */
-function useBaie(geo, monde, q, cote, j, yb, yh) {
+function useBaie(geo, monde, q, cote, j, mode, haut = 0, hauteur = BASE) {
   return useAnimatedStyle(() => {
     const g = geo.value;
     const m = monde.value;
@@ -590,11 +606,51 @@ function useBaie(geo, monde, q, cote, j, yb, yh) {
     if (quartierA(m.d + zr + LONG_BAIE / 2, LONGUEUR_QUARTIER, NB_Q) !== q) return CACHE;
     const vis = visibilite(zr);
     if (vis <= 0) return CACHE;
-    const t = paraMur(g, cote * (FACADE - 0.02), zr, zr + LONG_BAIE, yb, yh);
+    const X = cote * (FACADE - 0.02);
+    // Baie entièrement hors de l'écran (sur le côté, tout près) : rien à poser.
+    const sLoin = echelle(g, zr + LONG_BAIE);
+    if (FACADE * sLoin > g.W / 2 + 2) return CACHE;
+    let t = null;
+    if (mode === 'bande') {
+      // Détail trop petit à l'écran (baie lointaine) : le mur seul suffit.
+      if ((BAIE_HAUT - BAIE_BAS) * echelle(g, zr) < DETAIL_MIN_PX) return CACHE;
+      const yh = BAIE_HAUT - haut * M_PX;
+      t = paraMur(g, X, zr, zr + LONG_BAIE, yh - hauteur * M_PX, yh, hauteur);
+    } else {
+      const quad = quadVertical(g, X, zr, zr + LONG_BAIE, BAIE_BAS, BAIE_HAUT, BAIE_BAS, BAIE_HAUT);
+      if (quad) t = mode === 'murP' ? quad.para : quad.tri;
+    }
     if (!t) return CACHE;
     return {opacity: vis, transform: t};
   });
 }
+
+/** Mur d'une baie (couleur pleine, en trapèze) ; `children` : motif du mur. */
+const MurBaie = memo(function MurBaie({geo, monde, q, cote, j, couleur, style, children}) {
+  const para = useBaie(geo, monde, q, cote, j, 'murP');
+  const tri = useBaie(geo, monde, q, cote, j, 'murT');
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[styles.baie, {backgroundColor: couleur}, style, para]}>
+        {children}
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.triangle, {borderBottomColor: couleur}, tri]} />
+    </>
+  );
+});
+
+/**
+ * Tranche horizontale d'une baie (`haut`, `hauteur` en px du dessin de base) :
+ * ses enfants gardent leurs positions dans le dessin de base entier.
+ */
+const Tranche = memo(function Tranche({geo, monde, q, cote, j, haut, hauteur, children}) {
+  const style = useBaie(geo, monde, q, cote, j, 'bande', haut, hauteur);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.baie, {height: hauteur}, style]}>
+      <View style={[styles.dessinBaie, {top: -haut}]}>{children}</View>
+    </Animated.View>
+  );
+});
 
 // Rangées de fenêtres (haut, hauteur en px de base sur 100) : entre les
 // corniches des couches fixes (baie de 0,4 à 13,9 m).
@@ -609,34 +665,39 @@ const AUVENTS = ['#E74C3C', '#09A88A', '#F2B705', '#8E6CEF', '#FF6A13', '#2F80ED
 
 /** Rue commerçante : vitrine éclairée, auvent rayé, enseigne, deux étages de fenêtres. */
 const Boutique = memo(function Boutique({geo, monde, cote, j}) {
-  const style = useBaie(geo, monde, 0, cote, j, 0.4, 13.9);
   const v = (j * 7 + (cote > 0 ? 3 : 0)) % 6;
   const auvent = AUVENTS[(j + v) % AUVENTS.length];
+  const p = {geo, monde, q: 0, cote, j};
   return (
-    <Animated.View pointerEvents="none" style={[styles.baie, {backgroundColor: MURS_BOUTIQUE[v]}, style]}>
+    <>
+      <MurBaie {...p} couleur={MURS_BOUTIQUE[v]} />
       {RANGS.map(([y, h]) => (
-        <View key={y} style={[styles.rangFenetres, {top: y, height: h}]}>
-          <View style={styles.fenetre}>
-            <View style={styles.fenetreReflet} />
+        <Tranche key={y} {...p} haut={y} hauteur={h}>
+          <View style={[styles.rangFenetres, {top: y, height: h}]}>
+            <View style={styles.fenetre}>
+              <View style={styles.fenetreReflet} />
+            </View>
+            <View style={styles.fenetre}>
+              <View style={styles.fenetreReflet} />
+            </View>
+            <View style={styles.appui} />
           </View>
-          <View style={styles.fenetre}>
-            <View style={styles.fenetreReflet} />
-          </View>
-          <View style={styles.appui} />
-        </View>
+        </Tranche>
       ))}
-      <View style={[styles.enseigneBoutique, {backgroundColor: ENSEIGNES[v]}]} />
-      <View style={styles.devanture}>
-        <View style={styles.vitrineLumiere} />
-        <View style={[styles.porte, j % 2 ? {right: '8%'} : {left: '8%'}]} />
-      </View>
-      <View style={[styles.auvent, {backgroundColor: auvent}]}>
-        {[0, 1, 2, 3, 4].map(k => (
-          <View key={k} style={[styles.auventRayure, k % 2 === 1 && styles.transparent]} />
-        ))}
-      </View>
-      <View style={styles.auventOmbre} />
-    </Animated.View>
+      <Tranche {...p} haut={69} hauteur={29}>
+        <View style={[styles.enseigneBoutique, {backgroundColor: ENSEIGNES[v]}]} />
+        <View style={styles.devanture}>
+          <View style={styles.vitrineLumiere} />
+          <View style={[styles.porte, j % 2 ? {right: '8%'} : {left: '8%'}]} />
+        </View>
+        <View style={[styles.auvent, {backgroundColor: auvent}]}>
+          {[0, 1, 2, 3, 4].map(k => (
+            <View key={k} style={[styles.auventRayure, k % 2 === 1 && styles.transparent]} />
+          ))}
+        </View>
+        <View style={styles.auventOmbre} />
+      </Tranche>
+    </>
   );
 });
 
@@ -644,25 +705,33 @@ const ENTREPOTS = ['#9A4A35', '#3E6A88', '#7A3B2C', '#4F7C5A', '#A5683A'];
 
 /** Port : entrepôt en tôle ondulée, grande porte, numéro de dock. */
 const Entrepot = memo(function Entrepot({geo, monde, cote, j}) {
-  const style = useBaie(geo, monde, 1, cote, j, 0.4, 13.9);
   const c = ENTREPOTS[(j * 3 + (cote > 0 ? 1 : 0)) % ENTREPOTS.length];
+  const p = {geo, monde, q: 1, cote, j};
   return (
-    <Animated.View pointerEvents="none" style={[styles.baie, styles.ondule, {backgroundColor: c}, style]}>
-      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => (
-        <View key={k} style={styles.onde} />
-      ))}
-      <View style={styles.hublots}>
-        <View style={styles.hublot} />
-        <View style={styles.hublot} />
-        <View style={styles.hublot} />
-      </View>
-      <View style={styles.porteQuai}>
-        {[0, 1, 2, 3, 4, 5].map(k => (
-          <View key={k} style={styles.lattePorte} />
+    <>
+      <MurBaie {...p} couleur={c} style={styles.ondule}>
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => (
+          <View key={k} style={styles.onde} />
         ))}
-      </View>
-      <View style={styles.bandeDock} />
-    </Animated.View>
+      </MurBaie>
+      <Tranche {...p} haut={18} hauteur={10}>
+        <View style={styles.hublots}>
+          <View style={styles.hublot} />
+          <View style={styles.hublot} />
+          <View style={styles.hublot} />
+        </View>
+      </Tranche>
+      <Tranche {...p} haut={58} hauteur={39}>
+        <View style={styles.porteQuai}>
+          {[0, 1, 2, 3, 4, 5].map(k => (
+            <View key={k} style={styles.lattePorte} />
+          ))}
+        </View>
+      </Tranche>
+      <Tranche {...p} haut={52} hauteur={3}>
+        <View style={styles.bandeDock} />
+      </Tranche>
+    </>
   );
 });
 
@@ -670,25 +739,32 @@ const NEONS = ['#FF3EA5', '#28E7FF', '#B46BFF', '#FFE14D', '#FF6A13'];
 
 /** Nuit : façade sombre, fenêtres allumées au hasard, enseigne néon qui luit. */
 const FacadeNeon = memo(function FacadeNeon({geo, monde, cote, j}) {
-  const style = useBaie(geo, monde, 3, cote, j, 0.4, 13.9);
   const neon = NEONS[(j * 5 + (cote > 0 ? 2 : 0)) % NEONS.length];
   const allume = k => ((j * 13 + k * 7 + (cote > 0 ? 5 : 0)) % 10) < 5;
+  const p = {geo, monde, q: 3, cote, j};
   return (
-    <Animated.View pointerEvents="none" style={[styles.baie, {backgroundColor: '#25233F'}, style]}>
+    <>
+      <MurBaie {...p} couleur="#25233F" />
       {RANGS.map(([y, h], r) => (
-        <View key={y} style={[styles.rangFenetres, {top: y, height: h}]}>
-          <View style={[styles.fenetre, styles.fenetreNuit, allume(r * 2) && styles.fenetreAllumee]} />
-          <View style={[styles.fenetre, styles.fenetreNuit, allume(r * 2 + 1) && styles.fenetreAllumee]} />
-        </View>
+        <Tranche key={y} {...p} haut={y} hauteur={h}>
+          <View style={[styles.rangFenetres, {top: y, height: h}]}>
+            <View style={[styles.fenetre, styles.fenetreNuit, allume(r * 2) && styles.fenetreAllumee]} />
+            <View style={[styles.fenetre, styles.fenetreNuit, allume(r * 2 + 1) && styles.fenetreAllumee]} />
+          </View>
+        </Tranche>
       ))}
-      <View style={[styles.neonHalo, {backgroundColor: neon}]} />
-      <View style={[styles.neon, {borderColor: neon}]}>
-        <View style={[styles.neonTrait, {backgroundColor: neon}]} />
-      </View>
-      <View style={[styles.devanture, styles.devantureNuit]}>
-        <View style={[styles.vitrineLumiere, styles.vitrineNuit, {backgroundColor: neon}]} />
-      </View>
-    </Animated.View>
+      <Tranche {...p} haut={61} hauteur={13}>
+        <View style={[styles.neonHalo, {backgroundColor: neon}]} />
+        <View style={[styles.neon, {borderColor: neon}]}>
+          <View style={[styles.neonTrait, {backgroundColor: neon}]} />
+        </View>
+      </Tranche>
+      <Tranche {...p} haut={77} hauteur={21}>
+        <View style={[styles.devanture, styles.devantureNuit]}>
+          <View style={[styles.vitrineLumiere, styles.vitrineNuit, {backgroundColor: neon}]} />
+        </View>
+      </Tranche>
+    </>
   );
 });
 
@@ -902,13 +978,15 @@ const styles = StyleSheet.create({
     borderRightColor: 'transparent',
     borderBottomColor: '#888888',
   },
-  brume: {position: 'absolute', left: 0, right: 0},
+  brume: {position: 'absolute'},
   joint: {position: 'absolute', left: 0, top: 0, width: 100, height: 1, backgroundColor: 'rgba(20,22,40,0.16)'},
   tiret: {position: 'absolute', left: 0, top: 0, width: 10, height: 100, borderRadius: 2, backgroundColor: '#FFFFFF'},
   zebra: {position: 'absolute', left: 0, top: 0, width: 100, height: 100, flexDirection: 'row'},
   zebraBande: {flex: 1, backgroundColor: 'rgba(255,255,255,0.9)'},
   forme: {position: 'absolute', left: 0, top: 0, width: BASE, height: BASE, overflow: 'hidden'},
   baie: {position: 'absolute', left: 0, top: 0, width: BASE, height: BASE, overflow: 'hidden'},
+  // Dessin de base entier d'une baie, décalé dans sa tranche.
+  dessinBaie: {position: 'absolute', left: 0, width: BASE, height: BASE},
   rangFenetres: {position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-evenly'},
   fenetre: {width: '30%', height: '100%', backgroundColor: '#8FB8D8', borderWidth: 1.5, borderColor: '#F7F3EA', overflow: 'hidden'},
   fenetreReflet: {position: 'absolute', left: 0, top: 0, width: '45%', height: '100%', backgroundColor: 'rgba(255,255,255,0.28)'},

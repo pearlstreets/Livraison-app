@@ -62,7 +62,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const VERSION = 3;
+export const VERSION = 4; // 4 : échauffement de 100 m (le parcours d'une graine a changé)
 export const VOIES = 3;
 export const LARGEUR_VOIE = 2.2; // m
 export const VUE = 80; // m visibles devant le coureur
@@ -93,7 +93,9 @@ export const DUREES_BONUS = {turbo: 6, superSaut: 12, double: 12, aimant: 10, ca
 export const FACTEUR_TURBO = 1.35;
 export const PORTEE_AIMANT = 14; // m (rendu : les objets glissent vers le coureur)
 export const BONUS = ['turbo', 'superSaut', 'double', 'aimant', 'casque'];
-const DEPART = 45; // premiers mètres sans obstacle
+// Échauffement : les 100 premiers mètres (plus de 6 s) sans aucun obstacle,
+// sur aucune voie ; la difficulté part de là (premières rangées simples).
+export const DEPART = 100;
 const PROBA_ETOILE = 0.3; // part des files d'objets qui contiennent une étoile (une seule par file)
 
 const V0 = 13;
@@ -318,12 +320,12 @@ export function gravitePour(v, hauteur = HAUTEUR_SAUT) {
 
 /**
  * Difficulté de 0 à 1 selon la distance : elle ouvre les motifs de base.
- * Niveau 1 : de 0 à 0,36, déjà des combinaisons à deux voies. Niveau 2 :
- * jusqu'à 0,76, véhicules en face et camionnettes. Au maximum vers 1,3 km
+ * Niveau 1 : de 0 (après l'échauffement) à 0,33, déjà des combinaisons à deux voies. Niveau 2 :
+ * jusqu'à 0,75, véhicules en face et camionnettes. Au maximum vers 1,3 km
  * (début du niveau 3). La suite passe par pression().
  */
 export function difficulte(d) {
-  return Math.max(0, Math.min(1, (d - DEPART) / 1255));
+  return Math.max(0, Math.min(1, (d - DEPART) / 1200));
 }
 
 /**

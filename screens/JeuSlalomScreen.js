@@ -46,6 +46,7 @@ import useBalayage from '../utils/jeux/gestes';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import HudJeu from '../components/jeux/HudJeu';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
@@ -743,8 +744,7 @@ export default function SlalomScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation?.canGoBack?.()) navigation.goBack();
-    else navigation?.navigate?.('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // Fiche de la course annoncée : « Voir la course » quitte le jeu (en pause).
