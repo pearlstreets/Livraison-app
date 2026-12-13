@@ -4,7 +4,7 @@ import * as Location from 'expo-location';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
-  BATTEMENT_MS, arreterSuivi, demarrerSuivi, envoyerPosition, positionPrecise, surRetourHorsLigne,
+  BATTEMENT_MS, arreterSuivi, demarrerSuivi, derniereMesureTache, envoyerPosition, positionPrecise, surRetourHorsLigne,
 } from '../services/positionLivreur';
 
 // Suit la position tant que le livreur est en ligne ou en course, y compris
@@ -12,7 +12,11 @@ import {
 // (100 m parcourus ou 4 min sur place).
 export function useLocationTracking(enabled) {
   const { isOnline, setIsOnline } = useAuth();
+  // Traductions lues par référence : un changement de langue ne relance pas
+  // le suivi (textes de la notification Android lus au démarrage).
   const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const enLigneRef = useRef(isOnline);
   enLigneRef.current = isOnline;
 
@@ -43,14 +47,18 @@ export function useLocationTracking(enabled) {
           if (enLigneRef.current) setIsOnline(false);
           return;
         }
-        await demarrerSuivi(t);
+        await demarrerSuivi(tRef.current);
       } catch {
         // Service non démarré : le battement ci-dessous continue d'envoyer.
       }
     }
 
-    // Battement : garde la position fraîche quand le livreur reste sur place.
+    // Battement : garde la position fraîche quand le livreur reste sur place
+    // (iOS ne réveille pas la tâche de fond sans mouvement) ou si la tâche n'a
+    // pas démarré. Tâche de fond active (mesure récente) : pas de second
+    // relevé GPS.
     async function battement() {
+      if (Date.now() - derniereMesureTache() < BATTEMENT_MS / 2) return;
       try {
         const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         await envoyerPosition(loc.coords.latitude, loc.coords.longitude, { mocked: loc.mocked });
@@ -73,5 +81,5 @@ export function useLocationTracking(enabled) {
       abonnement.remove();
       arreterSuivi();
     };
-  }, [enabled, t, setIsOnline]);
+  }, [enabled, setIsOnline]);
 }
