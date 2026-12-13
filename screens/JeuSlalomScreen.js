@@ -50,8 +50,10 @@ import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import HudJeu from '../components/jeux/HudJeu';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
-import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
+import {CouchePopups, BanniereRecompense, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import {
   LARGEUR_VOIE,
@@ -179,7 +181,6 @@ function avancerRattrape(e, dt) {
 }
 const PALIER_OBJETS = 50; // le compteur d'objets avance par paliers (course sans fin)
 const VIOLET = '#8E6CEF';
-const OR = '#F2B33D';
 
 // Icône et couleur de chaque booster dans la jauge du HUD.
 const BOOSTERS = {
@@ -214,7 +215,7 @@ function bandeauDe(e) {
 export default function SlalomScreen({navigation}) {
   const insets = useSafeAreaInsets();
   const {t} = useLanguage();
-  const {idUser, connecte} = useCompteJeu();
+  const {idUser} = useCompteJeu();
   const cle = useMemo(() => cleSauvegardeJeu('slalom', idUser), [idUser]);
 
   const [etat, setEtat] = useState(null); // sauvegarde ; phase : accueil | jeu | pause | fin
@@ -823,7 +824,8 @@ export default function SlalomScreen({navigation}) {
   }
 
   const enCourse = etat.phase === 'jeu' || compte > 0;
-  const fenetre = !enCourse && !reprise.proposition;
+  // Rien tant que la sauvegarde n'est pas lue (pas de pause qui clignote avant la reprise).
+  const fenetre = !enCourse && !reprise.proposition && !reprise.enVerification;
   const nObjets = bandeau.sacs + bandeau.etoiles;
   const objets = {
     n: nObjets,
@@ -874,57 +876,48 @@ export default function SlalomScreen({navigation}) {
         )}
       </View>
 
-      {/* Fenêtres : accueil, pause, fin de course */}
-      {fenetre && (
+      {/* Fenêtres : accueil (AccueilJeu), pause, fin de course (FinPartie) */}
+      {fenetre && etat.phase === 'accueil' && (
+        <AccueilJeu
+          jeu="slalom"
+          titre={t('jeuxSlalomTitre')}
+          consigne={t('jeuxConsigneSlalom')}
+          geste="gesture-swipe"
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeauClassement}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          onMenu={quitter}
+        />
+      )}
+      {fenetre && etat.phase === 'pause' && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {etat.phase === 'accueil' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name="walk" size={42} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxSlalomTitre')}</Text>
-                <Text style={styles.texte}>{t('jeuxSlalomRegleCourte')}</Text>
-                <Legende t={t} />
-                <Text style={styles.texteDiscret}>{t('jeuxSlalomResume')}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuJouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuxSlalomQuitterJeu')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'pause' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name="pause-circle" size={44} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuEnPause')}</Text>
-                <Text style={styles.texte}>{t('jeuSauvegarde')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuScore', {n: bandeau.score})}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
-                <Bouton secondaire texte={t('jeuxSlalomRejouer')} onPress={confirmerNouvellePartie} />
-                <Bouton secondaire texte={t('jeuxSlalomQuitterJeu')} onPress={quitter} />
-              </>
-            )}
-            {etat.phase === 'fin' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name={fin?.record ? 'trophy' : 'alert-circle'} size={44} color={fin?.record ? C.or : C.danger} />
-                <Text style={styles.titre}>{t('jeuxSlalomFinTitre')}</Text>
-                {fin?.record && <Text style={[styles.texte, styles.record]}>{t('jeuxSlalomNouveauRecord')}</Text>}
-                <Text style={styles.texte}>{t('jeuScore', {n: fin ? fin.score : bandeau.score})}</Text>
-                {fin && <Text style={styles.texteDiscret}>{t('jeuxSlalomDistance', {n: fin.d})}</Text>}
-                {fin && <Text style={styles.texteDiscret}>{t('jeuxSlalomSacs', {n: fin.sacs})}</Text>}
-                {fin && <Text style={styles.texteDiscret}>{t('jeuxSlalomEtoiles', {n: fin.etoiles})}</Text>}
-                {fin && <RecapRecompenses {...recompenses.recap(fin.score)} record={false} points={fin.score} connecte={connecte} />}
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuxSlalomRejouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuxSlalomQuitterJeu')} onPress={quitter} />
-              </>
-            )}
+            <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
+            <ReglagesSon />
+            <Ionicons name="pause-circle" size={44} color={C.marque} />
+            <Text style={styles.titre}>{t('jeuEnPause')}</Text>
+            <Text style={styles.texte}>{t('jeuSauvegarde')}</Text>
+            <Text style={styles.texteDiscret}>{t('jeuScore', {n: bandeau.score})}</Text>
+            <Records etat={etat} t={t} />
+            <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
+            <Bouton secondaire texte={t('jeuxSlalomRejouer')} onPress={confirmerNouvellePartie} />
+            <Bouton secondaire texte={t('jeuxSlalomQuitterJeu')} onPress={quitter} />
           </View>
         </View>
+      )}
+      {fenetre && etat.phase === 'fin' && (
+        <FinPartie
+          cause={t('jeuxSlalomFinTitre')}
+          score={fin ? fin.score : bandeau.score}
+          etoiles={fin ? recompenses.recap(fin.score).etoiles : null}
+          record={!!fin?.record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeauClassement}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
       )}
       {/* Fenêtres du dessus cachées pendant la fiche d'une course annoncée. */}
       <FenetreReprise
@@ -942,49 +935,6 @@ export default function SlalomScreen({navigation}) {
       {!!alerteCourse && (
         <AlerteCourseJeu alerte={alerteCourse} t={t} navigation={navigation} onVoir={voirCourse} onRester={fermerAlerte} />
       )}
-    </View>
-  );
-}
-
-/** Petits dessins de la fenêtre d'accueil : sac d'achat, étoile, booster, police. */
-function Legende({t}) {
-  const items = [
-    {
-      cle: 'jeuxSlalomLegSac',
-      rendu: (
-        <View style={styles.legSac}>
-          <View style={styles.legAnse} />
-        </View>
-      ),
-    },
-    {cle: 'jeuxSlalomLegEtoile', rendu: <Ionicons name="star" size={28} color={OR} />},
-    {
-      cle: 'jeuxSlalomLegBooster',
-      rendu: (
-        <View style={styles.legBooster}>
-          <Ionicons name="flash" size={18} color={C.blanc} />
-        </View>
-      ),
-    },
-    {
-      cle: 'jeuxSlalomLegPolice',
-      rendu: (
-        <View style={styles.legPolice}>
-          <Ionicons name="alert-circle" size={20} color={C.blanc} />
-        </View>
-      ),
-    },
-  ];
-  return (
-    <View style={styles.legende}>
-      {items.map(it => (
-        <View key={it.cle} style={styles.legendeItem}>
-          <View style={styles.legendeDessin}>{it.rendu}</View>
-          <Text style={styles.legendeTexte} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {t(it.cle)}
-          </Text>
-        </View>
-      ))}
     </View>
   );
 }
@@ -1067,25 +1017,6 @@ const styles = StyleSheet.create({
   titre: {color: C.texte, fontSize: 21, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
   texteDiscret: {color: C.texteDiscret, fontSize: 13, marginTop: 6, textAlign: 'center'},
-  record: {color: C.or, fontWeight: '800'},
-  legende: {flexDirection: 'row', alignSelf: 'stretch', marginTop: 14, gap: 6},
-  legendeItem: {flex: 1, alignItems: 'center'},
-  legendeDessin: {height: 34, alignItems: 'center', justifyContent: 'center'},
-  legendeTexte: {color: C.texteDoux, fontSize: 12, fontWeight: '600', marginTop: 4},
-  legSac: {width: 24, height: 26, borderRadius: 4, backgroundColor: C.marque, alignItems: 'center'},
-  legAnse: {
-    position: 'absolute',
-    top: -6,
-    width: 12,
-    height: 10,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderColor: C.marque,
-  },
-  legBooster: {width: 30, height: 30, borderRadius: 15, backgroundColor: '#F26B3A', alignItems: 'center', justifyContent: 'center'},
-  legPolice: {width: 30, height: 30, borderRadius: 15, backgroundColor: C.danger, alignItems: 'center', justifyContent: 'center'},
   records: {marginTop: 6, marginBottom: 4},
   bouton: {
     alignSelf: 'stretch',

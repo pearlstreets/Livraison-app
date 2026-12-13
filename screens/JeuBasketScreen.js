@@ -39,18 +39,21 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import { EnseignePearl } from '../components/FondJeu';
 import {
-  BanniereRecompense, EtoilesFin, creerSuivi, suivreScore, etoilesPour, formaterNombre,
+  BanniereRecompense, creerSuivi, suivreScore, etoilesPour, formaterNombre,
 } from '../components/RecompensesJeu';
 import SonJeux, { bruit } from '../components/SonJeux';
 import ReglagesSon from '../components/ReglagesSon';
 import BandeauClassement from '../components/BandeauClassement';
-import ReprisePartie from '../components/ReprisePartie';
+import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
+import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import HudJeu from '../components/HudJeu';
 import { sauverPartie, chargerPartie, effacerPartie } from '../utils/partieSauvegardee';
 import { chargerRecord, finDePartie, envoyerRecordEnAttente } from '../utils/jeuxRecords';
 import {
   RAYON_CERCLE, HAUTEUR_CERCLE, RETRAIT_PLANCHE, PLANCHE_L, PLANCHE_BAS, PLANCHE_HAUT,
-  BONUS_PARFAIT_S, POINTS_PARFAIT, MULTI_MAX, PALIERS, DUREE_NIVEAU,
+  PALIERS, DUREE_NIVEAU,
   projeter, diametreBalle, reglagesNiveau, xPanier, tirDepuisGeste, creerBalle, lancer, pasPhysique,
   couche as coucheBalle, multiplicateur, creerPartie, enregistrerTir, niveauReussi, passerNiveau,
   etatSauvegarde, partieReprise,
@@ -115,6 +118,7 @@ export default function JeuBasketScreen({ navigation }) {
   const [palier, setPalier] = useState(null); // { niveau, paniers, objectif, suivant }
   const [classementOuvert, setClassementOuvert] = useState(false);
   const [reprise, setReprise] = useState(null);
+  const [repriseLue, setRepriseLue] = useState(false); // accueil seulement après lecture de la sauvegarde (pas de flash)
   const [nbParties, setNbParties] = useState(0);
 
   const partieRef = useRef(creerPartie(1));
@@ -550,7 +554,7 @@ export default function JeuBasketScreen({ navigation }) {
     let vivant = true;
     chargerPartie(JEU, user?.id).then((p) => {
       if (vivant && p && (p.score > 0 || p.niveau > 1)) setReprise(p);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (vivant) setRepriseLue(true); });
     return () => { vivant = false; };
   }, [user?.id]);
 
@@ -587,6 +591,9 @@ export default function JeuBasketScreen({ navigation }) {
     navigation.navigate('Accueil', { screen: 'OrdersMain' });
   }, [fermerAlerte, navigation, pause]);
 
+  const ouvrirClassement = useCallback(() => setClassementOuvert(true), []);
+  // Rang, record et place juste au-dessus pour les fenêtres d'accueil et de fin.
+  const bandeau = useBandeauClassement(JEU, { score, meilleurLocal: meilleur, enPartie: phase === 'jeu' });
   const avantClassement = useCallback(() => envoyerRecordEnAttente(JEU, user?.id), [user?.id]);
 
   const graine = partieRef.current.graine;
@@ -701,80 +708,64 @@ export default function JeuBasketScreen({ navigation }) {
         <BandeauClassement jeu={JEU} idLivreur={user?.id} score={score} rafraichir={nbParties} t={t} colors={colors} style={{ marginTop: 8 }} />
       </View>
 
-      {/* Fenêtres : accueil, pause, niveau réussi, fin */}
-      {(phase === 'accueil' || phase === 'pause' || phase === 'palier' || phase === 'fin') && (
+      {/* Fenêtres : accueil (AccueilJeu, après lecture de la sauvegarde), pause, niveau réussi et fin (FinPartie) */}
+      {phase === 'accueil' && repriseLue && !reprise && !classementOuvert && !alerteCourse && (
+        <AccueilJeu
+          jeu="basket"
+          titre={t('jeuxBasketTitre')}
+          consigne={t('jeuxConsigneBasket')}
+          geste="gesture-swipe-up"
+          meilleurScore={meilleur}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          jouerDesactive={!taille.h}
+          onMenu={quitter}
+        />
+      )}
+      {phase === 'pause' && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {phase === 'accueil' && (
-              <>
-                <Ionicons name="basketball" size={46} color={ORANGE} />
-                <Text style={styles.titre}>{t('jeuxBasketTitre')}</Text>
-                <Text style={styles.texte}>{t('jeuxBasketRegle')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuxBasketObjectifRegle', { n: reglagesNiveau(1).objectif, s: DUREE_NIVEAU })}</Text>
-                <View style={styles.ligneIcone}>
-                  <Ionicons name="star" size={18} color={OR} />
-                  <Text style={[styles.texteDiscret, styles.texteLigne]}>
-                    {t('jeuxBasketParfaitRegle', { p: POINTS_PARFAIT, m: MULTI_MAX, b: BONUS_PARFAIT_S })}
-                  </Text>
-                </View>
-                <Text style={styles.texteDiscret}>{t('jeuMeilleurScore', { n: meilleur })}</Text>
-                <ReglagesSon t={t} colors={colors} compact />
-                <Bouton styles={styles} texte={t('jeuJouer')} onPress={jouer} desactive={!taille.h} />
-                <Bouton styles={styles} secondaire texte={t('jeuClassement')} onPress={() => setClassementOuvert(true)} />
-                <Bouton styles={styles} secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {phase === 'pause' && (
-              <>
-                <Ionicons name="pause-circle" size={44} color={BRAND} />
-                <Text style={styles.titre}>{t('jeuEnPause')}</Text>
-                <Text style={styles.texte}>{t('jeuScore', { n: score })}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuNiveauCourt', { n: niveau })}</Text>
-                <ReglagesSon t={t} colors={colors} compact />
-                <Bouton styles={styles} texte={t('jeuReprendre')} onPress={reprendre} />
-                <Bouton styles={styles} secondaire texte={t('jeuxBasketRejouer')} onPress={jouer} />
-                <Bouton styles={styles} secondaire texte={t('jeuClassement')} onPress={() => setClassementOuvert(true)} />
-                <Bouton styles={styles} secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {phase === 'palier' && palier && (
-              <>
-                <MaterialCommunityIcons name="trophy-variant" size={46} color={OR} />
-                <Text style={styles.titre}>{t('jeuNiveauReussi', { n: palier.niveau })}</Text>
-                <Text style={styles.texte}>{t('jeuxBasketFinTexte', { n: palier.paniers, m: palier.objectif })}</Text>
-                <Text style={styles.texte}>{t('jeuScore', { n: score })}</Text>
-                <Text style={styles.texteDiscret}>
-                  {t('jeuxBasketProchain', { n: palier.suivant.niveau, o: palier.suivant.objectif, s: palier.suivant.duree })}
-                </Text>
-                {!!astuceNiveau(palier.suivant) && <Text style={styles.astuce}>{t(astuceNiveau(palier.suivant))}</Text>}
-                <Bouton styles={styles} texte={t('jeuNiveauSuivant')} onPress={niveauSuivant} />
-                <Bouton styles={styles} secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {phase === 'fin' && (
-              <>
-                {resultat?.nouveauRecord
-                  ? <MaterialCommunityIcons name="trophy" size={46} color={OR} />
-                  : <Ionicons name="timer-outline" size={44} color={ROUGE} />}
-                <Text style={styles.titre}>{t('jeuxBasketFinTemps')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuxBasketFinTexte', { n: resultat?.paniersNiveau ?? 0, m: resultat?.objectif ?? 0 })}</Text>
-                {resultat?.nouveauRecord && <Text style={styles.record}>{t('jeuxBasketNouveauRecord')}</Text>}
-                <EtoilesFin n={resultat?.etoiles ?? 0} t={t} colors={colors} />
-                <Text style={styles.scoreFin}>{resultat?.score ?? score}</Text>
-                <View style={styles.stats}>
-                  <Stat icone="basketball" n={resultat?.paniers ?? 0} styles={styles} couleur={ORANGE} />
-                  <Stat icone="star" n={resultat?.parfaits ?? 0} styles={styles} couleur={OR} />
-                  <Stat icone="fire" n={`x${multiplicateur(resultat?.serie ?? 0)}`} styles={styles} couleur={FEU} />
-                  <Stat icone="layers-triple" n={resultat?.niveau ?? 1} styles={styles} />
-                </View>
-                <Text style={styles.texteDiscret}>{t('jeuMeilleurScore', { n: meilleur })}</Text>
-                <Bouton styles={styles} texte={t('jeuxBasketRejouer')} onPress={jouer} />
-                <Bouton styles={styles} secondaire texte={t('jeuClassement')} onPress={() => setClassementOuvert(true)} />
-                <Bouton styles={styles} secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
+            <Ionicons name="pause-circle" size={44} color={BRAND} />
+            <Text style={styles.titre}>{t('jeuEnPause')}</Text>
+            <Text style={styles.texte}>{t('jeuScore', { n: score })}</Text>
+            <Text style={styles.texteDiscret}>{t('jeuNiveauCourt', { n: niveau })}</Text>
+            <ReglagesSon t={t} colors={colors} compact />
+            <Bouton styles={styles} texte={t('jeuReprendre')} onPress={reprendre} />
+            <Bouton styles={styles} secondaire texte={t('jeuxBasketRejouer')} onPress={jouer} />
+            <Bouton styles={styles} secondaire texte={t('jeuClassement')} onPress={() => setClassementOuvert(true)} />
+            <Bouton styles={styles} secondaire texte={t('jeuQuitter')} onPress={quitter} />
           </View>
         </View>
+      )}
+      {phase === 'palier' && palier && !classementOuvert && (
+        <FinPartie
+          titre={t('jeuNiveauReussi', { n: palier.niveau })}
+          cause={
+            astuceNiveau(palier.suivant)
+              ? t(astuceNiveau(palier.suivant))
+              : t('jeuxBasketProchain', { n: palier.suivant.niveau, o: palier.suivant.objectif, s: palier.suivant.duree })
+          }
+          score={score}
+          meilleurScore={meilleur}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onNiveauSuivant={niveauSuivant}
+          onMenu={quitter}
+        />
+      )}
+      {phase === 'fin' && !classementOuvert && (
+        <FinPartie
+          cause={t('jeuxBasketFinTemps')}
+          score={resultat?.score ?? score}
+          etoiles={resultat?.etoiles ?? 0}
+          record={!!resultat?.nouveauRecord}
+          meilleurScore={meilleur}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
       )}
       {classementOuvert && !enJeu && (
         <View style={styles.voile}>
@@ -788,8 +779,8 @@ export default function JeuBasketScreen({ navigation }) {
           />
         </View>
       )}
-      {phase === 'accueil' && reprise && !classementOuvert && !alerteCourse && (
-        <ReprisePartie t={t} colors={colors} niveau={reprise.niveau} score={reprise.score} onReprendre={reprendrePartie} onRecommencer={recommencerPartie} />
+      {phase === 'accueil' && !classementOuvert && !alerteCourse && (
+        <FenetreReprise proposition={reprise} onReprendre={reprendrePartie} onRecommencer={recommencerPartie} onRetour={quitter} />
       )}
       {!!alerteCourse && (
         <AlerteCourseJeu alerte={alerteCourse} t={t} navigation={navigation} onVoir={voirCourse} onRester={fermerAlerte} />
@@ -982,15 +973,6 @@ function Bulle({ id, x, y, texte, couleur, onFin }) {
     <Animated.View pointerEvents="none" style={[styles2.bulle, { left: x - 90, top: y, opacity, transform: [{ translateY }] }]}>
       <Text style={[styles2.bulleTexte, { color: couleur }]}>{texte}</Text>
     </Animated.View>
-  );
-}
-
-function Stat({ icone, n, styles, couleur }) {
-  return (
-    <View style={styles.stat}>
-      <MaterialCommunityIcons name={icone} size={20} color={couleur || BRAND} />
-      <Text style={styles.statTexte}>{n}</Text>
-    </View>
   );
 }
 
