@@ -20,7 +20,7 @@
  *   'memoire' (boîte à musique, 96 bpm). `basse` (32 pas) remplace racines + motif.
  *   Bruitages : saut, accroupi, ramasse, booster, choc, record, tranche, couteau
  *   (lame de Fruits express, WAV de utils/jeux/sonCouteau.js), carte,
- *   vie, sirene, sifflet, niveau, perdu.
+ *   vie, sirene, sifflet, niveau, perdu, etoile et nouveauRecord (fin de partie).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {SON_COUTEAU_WAV_BASE64} from './sonCouteau';
@@ -243,6 +243,13 @@ export const MOTEUR_AUDIO_JS = `
     sirene:function(t){ note(busFx,620,t,0.24,'triangle',0.3,880); note(busFx,880,t+0.24,0.24,'triangle',0.3,620); },
     sifflet:function(t){ note(busFx,2300,t,0.22,'sine',0.3,2700); note(busFx,2700,t+0.1,0.14,'sine',0.22,2300); },
     niveau:function(t){ [523,659,784,659,784,1047,1319].forEach(function(f,i){ note(busFx,f,t+i*0.08,0.16,'square',0.18,0,3500); }); },
+    // Fin de partie : petit tic à chaque étoile pleine, fanfare courte au nouveau record (~0,6 s).
+    etoile:function(t){ note(busFx,1568,t,0.06,'triangle',0.16); note(busFx,2349,t+0.025,0.09,'sine',0.1); },
+    nouveauRecord:function(t){
+      [523,659,784,1047].forEach(function(f,i){ note(busFx,f,t+i*0.07,0.14,'square',0.13,0,3500); });
+      note(busFx,1047,t+0.28,0.34,'triangle',0.16); note(busFx,1319,t+0.28,0.34,'triangle',0.2);
+      souffle(busFx,t+0.28,0.25,0.04,'highpass',8000);
+    },
     perdu:function(t){ [440,392,330,262].forEach(function(f,i){ note(busFx,f,t+i*0.16,0.28,'sawtooth',0.2,f*0.94,1500); }); }
   };
 
