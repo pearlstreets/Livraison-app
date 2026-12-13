@@ -11,6 +11,15 @@
  * son effet ; loupe (toutes les cartes visibles un instant), sablier
  * (secondes en plus) ou aimant (une autre paire trouvée d'office).
  *
+ * Colis piégés (dès le niveau 5, 13/12/2026) : paires rouges qui ne se
+ * trouvent pas ; en retourner une coûte des secondes et casse le combo, il
+ * faut s'en souvenir pour ne plus y toucher. Le niveau est gagné quand toutes
+ * les autres paires sont trouvées.
+ *
+ * Graine de partie (13/12/2026) : dès le niveau 4, le piège de motifs de
+ * chaque niveau est tiré par la graine de la partie, deux parties ne
+ * s'enchaînent jamais pareil ; sans graine, courbe fixe (tests, anciens appels).
+ *
  * Records (meilleur score, meilleur niveau) gardés sur le téléphone sous
  * USER_JEU_MEMOIRE_V1_<idUser|local> (lu par l'écran Mini-jeux).
  * Aucun appel à React ici : tout est testable avec node
@@ -115,6 +124,23 @@ const PIEGES_DEBUT = [
   ['mixte', 3],
 ];
 const PIEGES_HAUTS = [['sosies', 4], ['teintes', 2], ['mixte', 3], ['teintes', 3], ['mixte', 2]];
+// Tirage par graine de partie (niveaux 4 et plus) : pièges des niveaux 4 à 9 et des niveaux hauts.
+const PIEGES_TIRAGE = PIEGES_DEBUT.slice(3).concat(PIEGES_HAUTS);
+
+// Colis piégés : paires qui ne se trouvent pas, pénalité en secondes à chaque carte retournée.
+export const SECONDES_PIEGE = 2;
+const SECONDES_PIEGE_CHRONO = 2.5;
+export const ICONE_PIEGE = 'piege';
+export const COULEUR_PIEGE = '#D7263D';
+
+/** Paires de colis piégés du niveau : 0 avant le niveau 5, 1 aux niveaux 5 à 8, 2 aux 9 à 14, 3 ensuite. */
+export function nombreColisPieges(niveau) {
+  const n = Math.max(1, Math.floor(niveau) || 1);
+  if (n >= 15) return 3;
+  if (n >= 9) return 2;
+  if (n >= 5) return 1;
+  return 0;
+}
 
 /** Nombre de paires du niveau (1, 2, 3...). */
 export function pairesNiveau(niveau) {
@@ -138,9 +164,18 @@ export function nombreBonus(niveau) {
   return 0;
 }
 
-/** Piège du niveau : [nom, couleurs]. Jamais deux fois le même d'affilée. */
-export function piegeNiveau(niveau) {
+/**
+ * Piège du niveau : [nom, couleurs]. Jamais deux fois le même d'affilée.
+ * `grainePartie` (facultative) : dès le niveau 4, tirage propre à la partie.
+ */
+export function piegeNiveau(niveau, grainePartie = null) {
   const n = Math.max(1, Math.floor(niveau) || 1);
+  if (grainePartie != null && Number.isFinite(Number(grainePartie)) && n >= 4) {
+    const precedent = piegeNiveau(n - 1, grainePartie);
+    const alea = creerAlea((Math.floor(Number(grainePartie)) % 1000003) * 31 + n * 7919 + 5);
+    const choix = melanger(PIEGES_TIRAGE.filter(c => c[0] !== precedent[0]), alea);
+    return choix[0];
+  }
   if (n <= PIEGES_DEBUT.length) return PIEGES_DEBUT[n - 1];
   // Tirage reproductible par niveau, différent du niveau précédent.
   const precedent = piegeNiveau(n - 1);
@@ -173,16 +208,20 @@ export function piegeNiveau(niveau) {
  * - piege : 'distincts', 'sosies', 'teintes' ou 'mixte' ;
  * - variantes : couleurs utilisées par le piège (1 = motifs tous différents) ;
  * - delaiErreur : temps pendant lequel une mauvaise paire reste visible ;
- * - bonus : nombre de paires bonus ; loupe : durée de la loupe (ms).
+ * - bonus : nombre de paires bonus ; loupe : durée de la loupe (ms) ;
+ * - colisPieges : paires de colis piégés (comptées dans `paires`) ;
+ * - penalitePiege : secondes perdues par carte piégée retournée.
  */
-export function parametresNiveau(niveau) {
+export function parametresNiveau(niveau, grainePartie = null) {
   const n = Math.max(1, Math.floor(niveau) || 1);
   const paires = pairesNiveau(n);
-  const duree = Math.round(paires * secondesParPaire(n) + SECONDES_FIXES);
+  // Colis piégés : 2,5 s de chrono par paire piégée (un peu plus d'une pénalité), le reste se paie en mémoire.
+  const colisPieges = nombreColisPieges(n);
+  const duree = Math.round(paires * secondesParPaire(n) + SECONDES_FIXES + colisPieges * SECONDES_PIEGE_CHRONO);
   // Cartes qui changent de place après une erreur : supprimé le 15/11/2026
   // (jugé anormal par les joueurs), aucune carte ne bouge à aucun niveau.
   const echanges = 0;
-  const [piege, variantes] = piegeNiveau(n);
+  const [piege, variantes] = piegeNiveau(n, grainePartie);
   let delaiErreur = DELAI_ERREUR;
   if (n >= 6) delaiErreur = DELAI_ERREUR_EXPRESS;
   else if (n >= 3) delaiErreur = DELAI_ERREUR_RAPIDE;
@@ -197,6 +236,8 @@ export function parametresNiveau(niveau) {
     variantes,
     delaiErreur,
     bonus: nombreBonus(n),
+    colisPieges,
+    penalitePiege: SECONDES_PIEGE,
     loupe: Math.max(LOUPE_MIN, LOUPE_DEPART - LOUPE_PERTE * n),
   };
 }
@@ -257,8 +298,8 @@ function motifsTeintes(icones, nb, k, alea, palette = null) {
 }
 
 /** Motifs (icône + couleur) des paires d'un niveau, tous différents deux à deux. */
-export function motifsNiveau(niveau, alea) {
-  const p = parametresNiveau(niveau);
+export function motifsNiveau(niveau, alea, grainePartie = null) {
+  const p = parametresNiveau(niveau, grainePartie);
   const icones = melanger(MOTIFS, alea);
   const k = Math.max(1, Math.min(COULEURS_VARIANTES.length, p.variantes));
   let motifs;
@@ -279,23 +320,35 @@ export function motifsNiveau(niveau, alea) {
 }
 
 /**
- * Donne mélangée d'un niveau : [{ id, paire, icone, couleur, trouvee, bonus }].
+ * Donne mélangée d'un niveau : [{ id, paire, icone, couleur, trouvee, bonus, colisPiege }].
  * Deux cartes de même `paire` forment une paire ; `bonus` : type de la paire
- * bonus ('loupe', 'sablier', 'aimant') ou null.
+ * bonus ('loupe', 'sablier', 'aimant') ou null ; `colisPiege` : carte piégée
+ * (icône ICONE_PIEGE, jamais trouvée, pénalité quand on la retourne).
  */
-export function creerDonne(niveau, graine) {
+export function creerDonne(niveau, graine, grainePartie = null) {
   const alea = creerAlea(graine);
-  const motifs = motifsNiveau(niveau, alea);
+  const motifs = motifsNiveau(niveau, alea, grainePartie);
   const types = bonusDuNiveau(niveau, alea);
-  const pairesBonus = melanger(motifs.map((_, i) => i), alea).slice(0, types.length);
+  const ordre = melanger(motifs.map((_, i) => i), alea);
+  const pairesBonus = ordre.slice(0, types.length);
+  const nbPieges = Math.min(nombreColisPieges(niveau), Math.max(0, motifs.length - types.length - 2));
+  const pairesPiegees = ordre.slice(types.length, types.length + nbPieges);
   const cartes = [];
   motifs.forEach((m, paire) => {
     const k = pairesBonus.indexOf(paire);
     const bonus = k >= 0 ? types[k] : null;
-    cartes.push({ id: paire * 2, paire, icone: m.icone, couleur: m.couleur, trouvee: false, bonus });
-    cartes.push({ id: paire * 2 + 1, paire, icone: m.icone, couleur: m.couleur, trouvee: false, bonus });
+    const colisPiege = pairesPiegees.includes(paire);
+    const icone = colisPiege ? ICONE_PIEGE : m.icone;
+    const couleur = colisPiege ? COULEUR_PIEGE : m.couleur;
+    cartes.push({ id: paire * 2, paire, icone, couleur, trouvee: false, bonus, colisPiege });
+    cartes.push({ id: paire * 2 + 1, paire, icone, couleur, trouvee: false, bonus, colisPiege });
   });
   return melanger(cartes, alea);
+}
+
+/** Niveau gagné : toutes les paires trouvées, colis piégés exceptés. */
+export function niveauComplet(cartes) {
+  return cartes.every(c => c.trouvee || c.colisPiege);
 }
 
 /**
@@ -306,7 +359,7 @@ export function paireAimant(cartes, alea) {
   const simples = [];
   const toutes = [];
   cartes.forEach((c) => {
-    if (c.trouvee || toutes.includes(c.paire)) return;
+    if (c.trouvee || c.colisPiege || toutes.includes(c.paire)) return;
     toutes.push(c.paire);
     if (!c.bonus) simples.push(c.paire);
   });
@@ -317,7 +370,7 @@ export function paireAimant(cartes, alea) {
 
 /** Vrai si les deux cartes forment une paire. */
 export function estPaire(a, b) {
-  return !!a && !!b && a.id !== b.id && a.paire === b.paire;
+  return !!a && !!b && a.id !== b.id && a.paire === b.paire && !a.colisPiege;
 }
 
 /**

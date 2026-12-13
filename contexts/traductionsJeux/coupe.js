@@ -21,6 +21,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Points doublés',
     jeuxCoupeAnnonceBouclier: 'Bouclier prêt',
     jeuxCoupeAnnonceProtege: 'Colis protégé',
+    jeuxCoupeAnnonceVent: "Coup de vent",
   },
   en: {
     jeuxCoupeRegleCourte: 'Swipe your finger to slice the fruit.',
@@ -43,6 +44,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Double points',
     jeuxCoupeAnnonceBouclier: 'Shield ready',
     jeuxCoupeAnnonceProtege: 'Parcel protected',
+    jeuxCoupeAnnonceVent: "Gust of wind",
   },
   es: {
     jeuxCoupeRegleCourte: 'Deslice el dedo para cortar la fruta.',
@@ -65,6 +67,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Puntos dobles',
     jeuxCoupeAnnonceBouclier: 'Escudo listo',
     jeuxCoupeAnnonceProtege: 'Paquete protegido',
+    jeuxCoupeAnnonceVent: "Ráfaga de viento",
   },
   zh: {
     jeuxCoupeRegleCourte: '滑动手指切水果。',
@@ -87,6 +90,7 @@ export default {
     jeuxCoupeAnnonceDouble: '分数翻倍',
     jeuxCoupeAnnonceBouclier: '护盾就绪',
     jeuxCoupeAnnonceProtege: '包裹已受保护',
+    jeuxCoupeAnnonceVent: "一阵风",
   },
   ar: {
     jeuxCoupeRegleCourte: 'مرّر إصبعك لتقطيع الفواكه.',
@@ -109,6 +113,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'نقاط مضاعفة',
     jeuxCoupeAnnonceBouclier: 'الدرع جاهز',
     jeuxCoupeAnnonceProtege: 'الطرد محمي',
+    jeuxCoupeAnnonceVent: "هبة ريح",
   },
   de: {
     jeuxCoupeRegleCourte: 'Wischen Sie mit dem Finger, um das Obst zu zerschneiden.',
@@ -131,6 +136,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Doppelte Punkte',
     jeuxCoupeAnnonceBouclier: 'Schild bereit',
     jeuxCoupeAnnonceProtege: 'Paket geschützt',
+    jeuxCoupeAnnonceVent: "Windstoß",
   },
   nl: {
     jeuxCoupeRegleCourte: 'Veeg met uw vinger om het fruit door te snijden.',
@@ -153,6 +159,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Dubbele punten',
     jeuxCoupeAnnonceBouclier: 'Schild klaar',
     jeuxCoupeAnnonceProtege: 'Pakket beschermd',
+    jeuxCoupeAnnonceVent: "Windvlaag",
   },
   it: {
     jeuxCoupeRegleCourte: 'Faccia scorrere il dito per tagliare la frutta.',
@@ -175,6 +182,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Punti doppi',
     jeuxCoupeAnnonceBouclier: 'Scudo pronto',
     jeuxCoupeAnnonceProtege: 'Pacco protetto',
+    jeuxCoupeAnnonceVent: "Colpo di vento",
   },
   pt: {
     jeuxCoupeRegleCourte: 'Deslize o dedo para cortar a fruta.',
@@ -197,6 +205,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Pontos a dobrar',
     jeuxCoupeAnnonceBouclier: 'Escudo pronto',
     jeuxCoupeAnnonceProtege: 'Pacote protegido',
+    jeuxCoupeAnnonceVent: "Rajada de vento",
   },
   ja: {
     jeuxCoupeRegleCourte: '指を滑らせてフルーツを切ります。',
@@ -219,6 +228,7 @@ export default {
     jeuxCoupeAnnonceDouble: '得点2倍',
     jeuxCoupeAnnonceBouclier: '盾の準備完了',
     jeuxCoupeAnnonceProtege: '荷物を守りました',
+    jeuxCoupeAnnonceVent: "突風",
   },
   th: {
     jeuxCoupeRegleCourte: 'ปัดนิ้วเพื่อหั่นผลไม้',
@@ -241,6 +251,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'คะแนนสองเท่า',
     jeuxCoupeAnnonceBouclier: 'โล่พร้อมแล้ว',
     jeuxCoupeAnnonceProtege: 'ปกป้องพัสดุแล้ว',
+    jeuxCoupeAnnonceVent: "ลมกระโชก",
   },
   sv: {
     jeuxCoupeRegleCourte: 'Dra med fingret för att skära frukten.',
@@ -263,6 +274,7 @@ export default {
     jeuxCoupeAnnonceDouble: 'Dubbla poäng',
     jeuxCoupeAnnonceBouclier: 'Skölden är redo',
     jeuxCoupeAnnonceProtege: 'Paketet skyddat',
+    jeuxCoupeAnnonceVent: "Vindby",
   },
   ru: {
     jeuxCoupeRegleCourte: 'Проводите пальцем, чтобы разрезать фрукты.',
@@ -285,5 +297,6 @@ export default {
     jeuxCoupeAnnonceDouble: 'Двойные очки',
     jeuxCoupeAnnonceBouclier: 'Щит готов',
     jeuxCoupeAnnonceProtege: 'Посылка защищена',
+    jeuxCoupeAnnonceVent: "Порыв ветра",
   },
 };

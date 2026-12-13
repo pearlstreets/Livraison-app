@@ -113,8 +113,11 @@ export function reglages(passes) {
   const p3 = borner((passes - 30) / 30, 0, 1);
   const p4 = borner((passes - 60) / 60, 0, 1);
   const p5 = borner((passes - 120) / 120, 0, 1);
+  // Au-delà de 240 passages : la difficulté continue de monter, de moins en
+  // moins vite (asymptote), jamais de plateau figé.
+  const p6 = 1 - Math.exp(-Math.max(0, passes - 240) / 400);
   return {
-    vitesse: 370 + 70 * p1 + 60 * p2 + 50 * p3 + 40 * p4, // 370 au départ, 590 au plus dur
+    vitesse: 370 + 70 * p1 + 60 * p2 + 50 * p3 + 40 * p4, // 370 au départ, 590 au plus dur (déjà au bord de la cadence humaine)
     ecart: 225 - 15 * p1 - 15 * p2 - 10 * p3 - 10 * p4, // hauteur du passage libre (225 puis 175)
     espacement: 460 - 25 * p1 - 20 * p2 - 20 * p3 - 15 * p4, // distance entre deux obstacles (460 puis 380)
     // Part minimale du plus grand écart de hauteur atteignable entre deux passages.
@@ -122,12 +125,14 @@ export function reglages(passes) {
     probaMouvement:
       passes < 2
         ? 0
-        : 0.3 + 0.1 * p2 + 0.1 * p3 + 0.05 * p4 + 0.05 * p5, // 0,3 au 2e passage, 0,6 au plus dur
+        : 0.3 + 0.1 * p2 + 0.1 * p3 + 0.05 * p4 + 0.05 * p5 + 0.04 * p6, // 0,3 au 2e passage, 0,6 à 240, vers 0,64
     amplitude: passes < 2 ? 0 : 24 + 8 * p2 + 8 * p3 + 6 * p4, // 24 puis 46
-    omega: 1.1 + 0.2 * p2 + 0.15 * p3 + 0.05 * p4, // vitesse de balancement des obstacles mobiles
+    omega: 1.1 + 0.2 * p2 + 0.15 * p3 + 0.05 * p4 + 0.1 * p6, // vitesse de balancement des obstacles mobiles
     // Passage fixe qui change de hauteur quand le drone approche (signe visible avant).
     probaBascule:
       passes < 4 ? 0 : 0.15 + 0.05 * p1 + 0.05 * p2 + 0.05 * p3 + 0.05 * p4, // 0,15 puis 0,35
+    // Force des rafales du motif vent (accélération verticale ajoutée à la gravité).
+    vent: GRAVITE * (0.08 + 0.02 * p3 + 0.02 * p4 + 0.02 * p6),
   };
 }
 
@@ -145,17 +150,43 @@ export function reglages(passes) {
  *   rythme plus rapide ;
  * - pieges : changements de hauteur au dernier moment un passage sur deux,
  *   passages fixes entre deux pièges ;
- * - large : immeubles espacés mais tous mobiles et plus amples.
+ * - large : immeubles espacés mais tous mobiles et plus amples ;
+ * - colis : pluie de colis, un dans chaque passage, marches douces (répit) ;
+ * - vent : rafale qui pousse le drone vers le haut ou vers le bas pendant
+ *   toute la série (annoncée), écarts recalculés avec le vent ;
+ * - couloir : immeubles collés les uns aux autres, passage qui serpente
+ *   doucement sur toute la longueur ;
+ * - portes : chaque passage est fermé par des volets qui s'ouvrent à
+ *   l'approche, toujours grands ouverts avant l'entrée du drone.
  */
 export const MOTIFS = {
   libre: 0,
   zigzag: 0,
   escalier: 8,
   vague: 12,
+  colis: 12,
+  vent: 15,
   serre: 20,
+  couloir: 25,
   pieges: 30,
+  portes: 35,
   large: 40,
 };
+// Motifs annoncés au joueur quand leur premier obstacle devient le prochain.
+export const MOTIFS_ANNONCES = ['colis', 'vent', 'couloir', 'portes'];
+// Motifs de répit, de plus en plus rares au fil de la partie.
+const MOTIFS_REPIT = ['libre', 'colis'];
+// Motifs à passages fixes (ni balancement ni changement au dernier moment).
+const MOTIFS_FIXES = ['serre', 'escalier', 'colis', 'vent', 'couloir', 'portes'];
+export const COULOIR_PAS = 18; // glissement maximal du passage d'un tronçon de couloir au suivant
+export const COULOIR_MARGE = 30; // passage du couloir un peu plus haut (le drone chevauche deux tronçons)
+// Portes : les volets s'ouvrent quand le bord avant est à TEMPS_PORTE (tiré
+// entre MIN et MAX) secondes du drone, en DUREE_PORTE secondes.
+export const TEMPS_PORTE_MIN = 0.6; // s
+export const TEMPS_PORTE_MAX = 0.85; // s
+export const DUREE_PORTE = 0.25; // s
+export const VENT_HAUT = 0.75; // part de la force pour une rafale vers le haut
+export const VENT_LISSAGE = 6; // le vent s'installe et retombe en environ 0,3 s
 const SERRE = 0.85; // part de l'espacement normal dans le motif serre
 const LARGE = 1.2; // part de l'espacement normal dans le motif large
 const AMPLE = 1.25; // amplitude des obstacles du motif large (bornée par les réglages des niveaux suivants)
@@ -164,8 +195,26 @@ function tirerMotif(m, rang) {
   const ouverts = Object.keys(MOTIFS).filter(
     k => rang >= MOTIFS[k] && k !== m.motif,
   );
-  m.motif = ouverts[Math.floor(aleatoire(m) * ouverts.length)] || 'libre';
-  m.motifReste = 3 + Math.floor(aleatoire(m) * 4);
+  // Plus la partie avance, moins les motifs de répit (libre, pluie de colis)
+  // sortent : poids qui baisse en continu, sans jamais disparaître.
+  const repit = 1 - 0.7 * (1 - Math.exp(-Math.max(0, rang - 40) / 200));
+  const poids = ouverts.map(k => (MOTIFS_REPIT.includes(k) ? repit : 1));
+  let tirage = aleatoire(m) * poids.reduce((a, b) => a + b, 0);
+  let choisi = ouverts[ouverts.length - 1];
+  for (let i = 0; i < ouverts.length; i += 1) {
+    tirage -= poids[i];
+    if (tirage < 0) {
+      choisi = ouverts[i];
+      break;
+    }
+  }
+  m.motif = choisi || 'libre';
+  m.motifReste =
+    m.motif === 'couloir'
+      ? 5 + Math.floor(aleatoire(m) * 4) // 5 à 8 tronçons collés
+      : 3 + Math.floor(aleatoire(m) * 4);
+  // Rafale : vers le haut ou vers le bas, tirée une fois pour la série.
+  m.ventSens = m.motif === 'vent' ? (aleatoire(m) < 0.5 ? -1 : 1) : 0;
 }
 
 /** Abscisse fixe du drone (unités). */
@@ -204,6 +253,10 @@ export function creerMonde(largeur, graine = Date.now()) {
     motif: 'libre', // forme de la série d'obstacles en cours (voir MOTIFS)
     motifReste: 3, // obstacles restants dans le motif en cours
     dernierPhi: 0, // balancement du dernier obstacle (motif vague)
+    dernierVent: 0, // vent du dernier obstacle généré
+    ventSens: 0, // sens de la rafale du motif vent en cours (-1 haut, 1 bas)
+    vent: 0, // vent ressenti (lissé), unités / s², positif vers le bas
+    ventCible: 0, // vent du prochain obstacle
   };
 }
 
@@ -245,6 +298,14 @@ export function centreObstacle(o, t) {
   return c;
 }
 
+/** Ouverture des volets d'un passage à portes (0 fermé, 1 ouvert ; 1 sans porte). */
+export function ouverturePorte(o, t) {
+  if (!o || !o.porte) return 1;
+  if (o.porteT == null) return 0;
+  const x = borner((t - o.porteT) / DUREE_PORTE, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
 /**
  * Plus grand écart vertical franchissable entre deux passages dont les bords
  * gauches sont espacés de `distance`, à la vitesse `vitesse`, pour un passage
@@ -252,16 +313,25 @@ export function centreObstacle(o, t) {
  * l'entrée dans le second, plus un quart de la marge libre dans chaque
  * passage. Montée : 60 % de la montée humaine. Descente : plus large (la
  * gravité aide) mais bornée pour rester contrôlable.
+ * Vent (motif vent) : `ventBas` (vers le bas, freine la montée) et
+ * `ventHaut` (vers le haut, freine la descente), en unités / s², réduisent
+ * les écarts en proportion.
  */
-export function ecartAtteignable(distance, vitesse, ecart) {
+export function ecartAtteignable(distance, vitesse, ecart, ventBas = 0, ventHaut = 0) {
   const duree = Math.max(
     0.2,
     (distance - LARGEUR_OBSTACLE - 2 * DRONE_DX) / vitesse,
   );
   const jeu = 0.25 * Math.max(0, ecart - 2 * DRONE_DY);
+  const monteeVent = Math.max(
+    0,
+    IMPULSION - ((GRAVITE + Math.max(0, ventBas)) * CADENCE_HUMAINE) / 2,
+  );
+  const facteurMontee = Math.min(1, monteeVent / MONTEE_HUMAINE);
+  const facteurDescente = borner(1 - (3 * Math.max(0, ventHaut)) / GRAVITE, 0, 1);
   return {
-    montee: 0.6 * MONTEE_HUMAINE * duree + jeu,
-    descente: 0.9 * MONTEE_HUMAINE * duree + jeu,
+    montee: 0.6 * MONTEE_HUMAINE * duree * facteurMontee + jeu,
+    descente: 0.9 * MONTEE_HUMAINE * duree * facteurDescente + jeu,
   };
 }
 
@@ -278,33 +348,50 @@ export function nouvelObstacle(m) {
   const r = reglages(m.passes + m.obstacles.filter(o => !o.franchi).length);
   const precedent = m.obstacles[m.obstacles.length - 1];
   const rangObs = m.passes + m.obstacles.length;
+  let debutMotif = false;
   if (!(m.motifReste > 0) || !MOTIFS.hasOwnProperty(m.motif)) {
     tirerMotif(m, rangObs);
+    debutMotif = true;
   }
   const motif = m.motif;
   m.motifReste -= 1;
+  const fixe = MOTIFS_FIXES.includes(motif);
+  // Couloir : à partir du 2e tronçon, collé au précédent (passage fixe).
+  const couloirSuite =
+    motif === 'couloir' && !debutMotif && !!precedent && !!precedent.couloir;
   // Serre : seulement derrière un passage fixe (sortir d'un obstacle mobile
   // demande le temps normal).
   const serre = motif === 'serre' && !(precedent && precedent.amp);
-  const espace =
-    r.espacement * (serre ? SERRE : motif === 'large' ? LARGE : 1);
+  const espace = couloirSuite
+    ? LARGEUR_OBSTACLE
+    : r.espacement * (serre ? SERRE : motif === 'large' ? LARGE : 1);
   const x = precedent ? precedent.x + espace : m.largeur + 60;
+  const ecartO = r.ecart + (motif === 'couloir' ? COULOIR_MARGE : 0);
+  // Rafale vers le haut un peu plus douce (elle freine la descente, que le
+  // joueur ne peut pas accélérer).
+  const vent =
+    motif === 'vent'
+      ? (m.ventSens || 1) * (r.vent || 0) * (m.ventSens < 0 ? VENT_HAUT : 1)
+      : 0;
+  // Vent le plus gênant entre ce passage et le précédent (le vent ressenti
+  // passe de l'un à l'autre en douceur).
+  const ventAvant = m.dernierVent || 0;
+  const ventBas = Math.max(0, vent, ventAvant);
+  const ventHaut = Math.max(0, -vent, -ventAvant);
   const tirageForme = aleatoire(m);
   const basculeVoulue =
     rangObs >= 4 &&
     r.probaBascule > 0 &&
+    !fixe &&
     motif !== 'vague' &&
     motif !== 'large' &&
-    motif !== 'serre' &&
-    motif !== 'escalier' &&
     (motif === 'pieges'
       ? !(precedent && precedent.bascule) // un piège sur deux, jamais collés
       : tirageForme < r.probaBascule);
   const mobile =
     !basculeVoulue &&
     r.probaMouvement > 0 &&
-    motif !== 'serre' &&
-    motif !== 'escalier' &&
+    !fixe &&
     motif !== 'pieges' &&
     (motif === 'vague' ||
       motif === 'large' ||
@@ -314,12 +401,18 @@ export function nouvelObstacle(m) {
       ? Math.min(46, r.amplitude * AMPLE)
       : r.amplitude
     : 0;
-  const {montee, descente} = ecartAtteignable(espace, r.vitesse, r.ecart);
+  const {montee, descente} = ecartAtteignable(
+    espace,
+    r.vitesse,
+    r.ecart,
+    ventBas,
+    ventHaut,
+  );
   // Les obstacles mobiles réduisent la marge de toute leur amplitude (pire moment du balancement).
   const reserve = amp + (m.dernierAmp || 0);
   const limMontee = Math.max(20, montee - reserve);
   const limDescente = Math.max(20, descente - reserve);
-  const b = bornesCentre(r.ecart, amp);
+  const b = bornesCentre(ecartO, amp);
   const depart = borner(m.dernierCentre, b.min, b.max);
   // Hauteurs franches : le plus souvent à l'opposé du passage précédent
   // (en haut puis en bas), d'au moins `franc` fois le plus grand écart atteignable.
@@ -329,7 +422,13 @@ export function nouvelObstacle(m) {
       : Math.min(limDescente, b.max - depart);
   const tirageSens = aleatoire(m);
   const garder =
-    motif === 'escalier' ? 1 : motif === 'zigzag' ? 0 : 0.2; // chance de garder le sens
+    motif === 'escalier'
+      ? 1
+      : motif === 'couloir'
+      ? 0.75
+      : motif === 'zigzag'
+      ? 0
+      : 0.2; // chance de garder le sens
   let sens = m.dernierSens
     ? tirageSens < garder
       ? m.dernierSens
@@ -339,7 +438,9 @@ export function nouvelObstacle(m) {
     : 1;
   // L'escalier tourne plus tôt, loin des bords (on n'arrive pas collé au toit).
   const assez = motif === 'escalier' ? 1 : 0.5;
-  if (place(sens) < assez * (sens < 0 ? limMontee : limDescente)) {
+  if (couloirSuite) {
+    if (place(sens) < COULOIR_PAS) sens = -sens;
+  } else if (place(sens) < assez * (sens < 0 ? limMontee : limDescente)) {
     sens = -sens;
     if (motif === 'escalier') m.motifReste = 0; // bout de l'escalier : motif suivant
   }
@@ -350,12 +451,15 @@ export function nouvelObstacle(m) {
   // Escalier : marches régulières, plus de la moitié de l'écart atteignable.
   const tiragePart = aleatoire(m);
   const part =
-    motif === 'serre'
+    motif === 'serre' || motif === 'colis'
       ? 0.3 + 0.3 * tiragePart
       : motif === 'escalier'
       ? 0.5 + 0.3 * tiragePart
       : franc + (1 - franc) * tiragePart;
-  const centre = depart + sens * maxi * part;
+  // Couloir : petit glissement d'un tronçon au suivant (au plus COULOIR_PAS).
+  const centre = couloirSuite
+    ? depart + sens * Math.min(maxi, COULOIR_PAS) * (0.4 + 0.6 * tiragePart)
+    : depart + sens * maxi * part;
   // Changement au dernier moment : le passage s'affiche à `centre - bascule`
   // et glisse jusqu'à `centre`. Les deux hauteurs restent atteignables depuis le
   // passage précédent, et le glissement reste rattrapable en TEMPS_BASCULE.
@@ -365,6 +469,8 @@ export function nouvelObstacle(m) {
       r.vitesse * TEMPS_BASCULE + LARGEUR_OBSTACLE + 2 * DRONE_DX,
       r.vitesse,
       r.ecart,
+      ventBas,
+      ventHaut,
     );
     const tirageB = aleatoire(m);
     const taille = 0.65 + 0.35 * aleatoire(m);
@@ -387,13 +493,18 @@ export function nouvelObstacle(m) {
   }
   const rang = rangObs;
   const tirage = aleatoire(m);
-  const client = rang >= 4 && tirage < 0.13;
-  const colis = !client && rang >= 2 && tirage > 0.8;
+  // Couloir et portes : ni client ni colis (le passage suffit). Pluie de
+  // colis : un colis dans chaque passage.
+  const sansExtra = motif === 'couloir' || motif === 'portes';
+  const client = !sansExtra && motif !== 'colis' && rang >= 4 && tirage < 0.13;
+  const colis =
+    !sansExtra && (motif === 'colis' || (!client && rang >= 2 && tirage > 0.8));
   // Bonus spécial : jamais avec un colis, au plus un tous les BONUS_ECART obstacles.
   let bonus = null;
   const dernierBonus = m.dernierBonus ?? -99;
   if (
     !colis &&
+    !sansExtra &&
     rang >= BONUS_RANG_MIN &&
     rang - dernierBonus >= BONUS_ECART &&
     aleatoire(m) < BONUS_PROBA
@@ -407,7 +518,7 @@ export function nouvelObstacle(m) {
     x,
     largeur: LARGEUR_OBSTACLE,
     centre: centre - bascule,
-    ecart: r.ecart,
+    ecart: ecartO,
     amp,
     bascule, // glissement au dernier moment (0 : aucun)
     basculeT: null, // instant du déclenchement
@@ -430,10 +541,27 @@ export function nouvelObstacle(m) {
     client,
     livre: false,
     franchi: false,
+    vent, // rafale ressentie en approchant ce passage (0 : aucune)
+    couloir: motif === 'couloir',
+    porte: motif === 'portes',
+    porteT: null, // instant où les volets commencent à s'ouvrir
+    dPorte:
+      motif === 'portes'
+        ? r.vitesse *
+          (TEMPS_PORTE_MIN + (TEMPS_PORTE_MAX - TEMPS_PORTE_MIN) * aleatoire(m))
+        : 0,
+    annonce: debutMotif && MOTIFS_ANNONCES.includes(motif) ? motif : null,
+    annonceFaite: false,
   };
+  // Couloir : même immeuble et même haut d'un tronçon à l'autre.
+  if (couloirSuite) {
+    o.haut = precedent.haut;
+    o.teinte = precedent.teinte;
+  }
   m.prochainId += 1;
   m.dernierCentre = centre;
   m.dernierAmp = amp;
+  m.dernierVent = vent;
   m.dernierSens = sens;
   m.dernierPhi = o.phi;
   m.obstacles.push(o);
@@ -455,7 +583,9 @@ export function impulsion(m) {
 function toucheObstacle(d, o, t) {
   if (d.x + DRONE_DX <= o.x || d.x - DRONE_DX >= o.x + o.largeur) return false;
   const c = centreObstacle(o, t);
-  return d.y - DRONE_DY < c - o.ecart / 2 || d.y + DRONE_DY > c + o.ecart / 2;
+  // Volets encore fermés : le passage est réduit d'autant.
+  const demi = (o.ecart / 2) * ouverturePorte(o, t);
+  return d.y - DRONE_DY < c - demi || d.y + DRONE_DY > c + demi;
 }
 
 function toucheColis(d, o, t, aimant = false) {
@@ -523,9 +653,29 @@ export function avancer(m, dtBrut) {
 
   // Vol
   const r = reglages(m.passes);
-  d.vy = Math.min(CHUTE_MAX, d.vy + GRAVITE * dt);
+  // Rafale : vent du prochain passage, installé en douceur.
+  const prochain = m.obstacles.find(o => !o.franchi);
+  const ventCible = prochain ? Number(prochain.vent) || 0 : 0;
+  if (Math.sign(ventCible) !== Math.sign(m.ventCible || 0)) {
+    ev.push(
+      ventCible
+        ? {type: 'vent', sens: Math.sign(ventCible)}
+        : {type: 'ventFin'},
+    );
+  }
+  m.ventCible = ventCible;
+  m.vent =
+    (Number(m.vent) || 0) +
+    (ventCible - (Number(m.vent) || 0)) * Math.min(1, dt * VENT_LISSAGE);
+  if (prochain && prochain.annonce && !prochain.annonceFaite) {
+    prochain.annonceFaite = true;
+    ev.push({type: 'motif', motif: prochain.annonce});
+  }
+  d.vy = Math.min(CHUTE_MAX, d.vy + (GRAVITE + m.vent) * dt);
   d.y += d.vy * dt;
-  const cible = d.vy < 0 ? -18 : Math.min(70, d.vy * 0.075);
+  // Inclinaison : nez levé en montée, piqué en chute, un peu bousculé par le vent.
+  const cible =
+    (d.vy < 0 ? -18 : Math.min(70, d.vy * 0.075)) + m.vent * 0.012;
   d.angle += (cible - d.angle) * Math.min(1, dt * 12);
   const pas = r.vitesse * dt;
   m.decor += pas;
@@ -552,6 +702,9 @@ export function avancer(m, dtBrut) {
     ) {
       o.basculeT = m.t;
       changement = true; // le signe disparaît, le passage glisse
+    }
+    if (o.porte && o.porteT == null && o.x - (d.x + DRONE_DX) <= o.dPorte) {
+      o.porteT = m.t; // les volets s'ouvrent
     }
     if (!o.franchi && d.x > o.x + o.largeur) {
       o.franchi = true;
@@ -709,6 +862,10 @@ export function nettoyerMonde(brut) {
       dernierBonus: Number.isFinite(brut.dernierBonus)
         ? brut.dernierBonus
         : -99,
+      vent: Number.isFinite(brut.vent) ? brut.vent : 0,
+      ventCible: Number.isFinite(brut.ventCible) ? brut.ventCible : 0,
+      dernierVent: Number.isFinite(brut.dernierVent) ? brut.dernierVent : 0,
+      ventSens: brut.ventSens === -1 || brut.ventSens === 1 ? brut.ventSens : 0,
       drone: {
         x: d.x,
         y: d.y,
