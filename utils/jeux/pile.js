@@ -21,6 +21,16 @@
  * rapide avançait de plus que la tolérance à chaque image : impossible à
  * viser, la pile fondait sans recours.
  *
+ * Relief et variété (13/12/2026, jeu jugé trop plat et répétitif) :
+ * - graine de partie (etat.graine, générateur reproductible) : chaque partie
+ *   tire ses propres bases, départs, vitesses et pièges, et la reprise d'une
+ *   sauvegarde rejoue la même suite ; palette de papiers propre à la partie ;
+ * - colis à élan dès le niveau 3 (de plus en plus souvent) : lent aux bords,
+ *   rapide au centre (vitesse de pointe plafonnée à VITESSE_POINTE_MAX, pose
+ *   parfaite jugée sur la vitesse de pointe : toujours faisable) ;
+ * - colis doré dès le niveau 2, seulement s'il manque une vie : posé
+ *   parfaitement, il rend une vie. Points et nombre de colis inchangés.
+ *
  * Les positions sont en unités de jeu (piste de LARGEUR unités), l'écran les
  * met à l'échelle : une sauvegarde reste juste quelle que soit la taille du
  * téléphone. La partie est enregistrée (AsyncStorage) après chaque colis
@@ -40,6 +50,9 @@ export const VITESSE_MAX = 400; // plafond de vitesse d'un colis (unités par se
 export const VITESSE_MINI = 150; // aucun colis plus lent
 export const LARGEUR_DEPART_MINI = 100; // colis de départ jamais plus étroit
 export const MAX_PILE = 12; // colis gardés en mémoire (les plus hauts), le reste est hors écran
+export const ELAN = 0.5; // colis à élan : vitesse x0,5 aux bords, x1,5 au centre
+export const VITESSE_POINTE_MAX = 480; // vitesse de pointe d'un colis à élan, jamais plus
+export const NB_PALETTES = 6;
 const VERSION = 1;
 const PHASES = ['accueil', 'jeu', 'pause', 'niveauFini', 'perdu'];
 
@@ -74,7 +87,31 @@ export function reglagesNiveau(niveau) {
     acceleration: n <= 2 ? 0 : Math.min(0.25, 0.05 * (n - 1)),
     decalageBase: n <= 2 ? 0 : Math.min((LARGEUR - largeur) / 2, 25 * (n - 2)),
     departHasard: n >= 4,
+    elan: n <= 2 ? 0 : Math.min(0.6, 0.15 * (n - 2)), // part des colis à élan
+    dore: n <= 1 ? 0 : 0.25, // chance d'un colis doré quand il manque une vie
   };
+}
+
+/**
+ * Générateur reproductible (mulberry32) à partir d'une graine : h() rend un
+ * nombre dans [0, 1), h.etat() la graine à garder pour continuer la suite.
+ */
+export function generateur(graine) {
+  let s = Number(graine) >>> 0 || 1;
+  const h = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let x = s;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  h.etat = () => s >>> 0;
+  return h;
+}
+
+/** Graine neuve d'une partie. */
+export function graineNeuve() {
+  return Math.floor(Math.random() * 4294967295) >>> 0 || 1;
 }
 
 /** Vitesse la plus basse et la plus haute qu'un colis peut tirer au niveau donné. */
@@ -104,9 +141,10 @@ function vitesseSure(niveau, v) {
 }
 
 /** Écart maximal (unités) d'une pose parfaite : 16 ms de trajet du colis, 3 unités au moins. */
-export function toleranceParfait(niveau, vitesse) {
+export function toleranceParfait(niveau, vitesse, forme) {
   const v = vitesse === undefined ? reglagesNiveau(niveau).vitesse : vitesseSure(niveau, vitesse);
-  return Math.max(TOLERANCE_PARFAIT, (v * TEMPS_PARFAIT_MS) / 1000);
+  const pointe = forme === 'elan' ? v * (1 + ELAN) : v;
+  return Math.max(TOLERANCE_PARFAIT, (pointe * TEMPS_PARFAIT_MS) / 1000);
 }
 
 /** Points d'un colis posé (doublés pour une pose parfaite). */
@@ -145,11 +183,20 @@ export function avancerP(p, ecouleMs, demiPeriode) {
   return normaliserP(normaliserP(p) + Math.max(0, Number(ecouleMs) || 0) / d);
 }
 
-/** Bord gauche du colis (unités) pour une phase p. */
-export function xDeP(p, l) {
+/**
+ * Avancée 0 à 1 sur le trajet pour une part de temps 0 à 1 : linéaire, ou à
+ * élan (lent aux bords, rapide au centre, toujours dans le même sens).
+ */
+export function avanceeTrajet(u, forme) {
+  if (forme !== 'elan') return u;
+  return u - (ELAN * Math.sin(2 * Math.PI * u)) / (2 * Math.PI);
+}
+
+/** Bord gauche du colis (unités) pour une phase p (forme 'elan' ou linéaire). */
+export function xDeP(p, l, forme) {
   const q = normaliserP(p);
   const aller = q <= 1 ? q : 2 - q;
-  return xMinColis(l) + aller * courseColis(l);
+  return xMinColis(l) + avanceeTrajet(aller, forme) * courseColis(l);
 }
 
 /** Base de la pile au début d'un niveau : centrée, puis décalée au hasard dès le niveau 3. */
@@ -170,10 +217,18 @@ export function dessus(pile) {
  * Nouveau colis mobile, de la largeur du dessus : parti d'un bord au hasard
  * (n'importe où sur son trajet dès le niveau 4), avec sa propre vitesse.
  */
-export function nouveauColis(pile, hasard = Math.random, niveau = 1, poses = 0) {
+export function nouveauColis(pile, hasard = Math.random, niveau = 1, poses = 0, vies = VIES_PAR_NIVEAU) {
   const r = reglagesNiveau(niveau);
   const p = r.departHasard ? normaliserP(2 * hasard()) : hasard() < 0.5 ? 0 : 1;
-  return {l: dessus(pile).l, p, v: vitesseColis(niveau, poses, hasard)};
+  const v = vitesseColis(niveau, poses, hasard);
+  const c = {l: dessus(pile).l, p, v};
+  if (r.elan && hasard() < r.elan) {
+    // Vitesse de pointe plafonnée : un colis à élan reste visable.
+    c.v = Math.max(VITESSE_MINI, Math.min(v, VITESSE_POINTE_MAX / (1 + ELAN)));
+    c.f = 'elan';
+  }
+  if (r.dore && vies < VIES_PAR_NIVEAU && hasard() < r.dore) c.d = true;
+  return c;
 }
 
 /**
@@ -215,6 +270,8 @@ export function partieNeuve(records = {}) {
     colis: null,
     meilleurScore: entierJeu(records?.meilleurScore),
     meilleurNiveau: Math.max(1, entierJeu(records?.meilleurNiveau)),
+    graine: graineNeuve(),
+    palette: Math.floor(Math.random() * NB_PALETTES),
   };
 }
 
@@ -225,7 +282,7 @@ function blocSur(b) {
   if (!Number.isFinite(x) || !Number.isFinite(l)) return null;
   if (l < LARGEUR_MINI || l > LARGEUR_PLEINE) return null;
   if (x < -0.01 || x + l > LARGEUR + 0.01) return null;
-  return {x: Math.max(0, x), l};
+  return b.d === true ? {x: Math.max(0, x), l, d: true} : {x: Math.max(0, x), l};
 }
 
 /**
@@ -253,6 +310,8 @@ export function nettoyerSauvegarde(brut) {
     if (phase === 'pause' || phase === 'jeu') {
       const p = Number(brut.colis?.p);
       colis = {l: dessus(pile).l, p: Number.isFinite(p) ? normaliserP(p) : 0, v: vitesseSure(niveau, brut.colis?.v)};
+      if (brut.colis?.f === 'elan') colis.f = 'elan';
+      if (brut.colis?.d === true) colis.d = true;
     }
     let vies = Math.min(VIES_PAR_NIVEAU, entierJeu(brut.vies, 0));
     if (phase === 'perdu') vies = 0;
@@ -271,6 +330,8 @@ export function nettoyerSauvegarde(brut) {
       colis,
       meilleurScore: Math.max(base.meilleurScore, score),
       meilleurNiveau: Math.max(base.meilleurNiveau, niveau),
+      graine: Number(brut.graine) >>> 0 || base.graine,
+      palette: Math.min(NB_PALETTES - 1, entierJeu(brut.palette, 0)),
     };
   } catch (e) {
     return partieNeuve();
@@ -309,48 +370,68 @@ export async function enregistrerPartie(cle, etat) {
   }
 }
 
+/** Hasard d'un coup : celui donné (tests), sinon la suite de la graine de la partie. */
+function hasardDe(etat, hasard) {
+  return hasard || generateur(etat?.graine);
+}
+function graineApres(etat, h) {
+  return typeof h.etat === 'function' ? h.etat() : etat.graine;
+}
+
 /**
  * Colis lâché au bord gauche x : découpe, score, vies, avancée du niveau.
- * Rend { etat, issue, tombe, points }.
+ * Rend { etat, issue, tombe, points, vie } (vie : colis doré posé parfait, une vie rendue).
  */
-export function poser(etat, x, hasard = Math.random) {
+export function poser(etat, x, hasard) {
+  const h = hasardDe(etat, hasard);
   const haut = dessus(etat.pile);
   const l = etat.colis?.l || haut.l;
-  const d = decouper(haut, x, l, toleranceParfait(etat.niveau, etat.colis?.v));
+  const d = decouper(haut, x, l, toleranceParfait(etat.niveau, etat.colis?.v, etat.colis?.f));
   if (d.issue === 'rate') {
     const vies = etat.vies - 1;
     if (vies <= 0) {
-      return {etat: {...etat, vies: 0, phase: 'perdu', colis: null}, issue: 'rate', tombe: d.tombe, points: 0};
+      return {etat: {...etat, vies: 0, phase: 'perdu', colis: null}, issue: 'rate', tombe: d.tombe, points: 0, vie: false};
     }
-    return {etat: {...etat, vies, colis: nouveauColis(etat.pile, hasard, etat.niveau, etat.poses)}, issue: 'rate', tombe: d.tombe, points: 0};
+    const colis = nouveauColis(etat.pile, h, etat.niveau, etat.poses, vies);
+    return {etat: {...etat, vies, colis, graine: graineApres(etat, h)}, issue: 'rate', tombe: d.tombe, points: 0, vie: false};
   }
   const parfait = d.issue === 'parfait';
   const points = pointsPose(etat.niveau, parfait);
   const r = reglagesNiveau(etat.niveau);
   const score = etat.score + points;
   const poses = etat.poses + 1;
-  const pile = [...etat.pile, d.bloc].slice(-MAX_PILE);
+  const dore = etat.colis?.d === true;
+  const vie = dore && parfait && etat.vies < VIES_PAR_NIVEAU;
+  const vies = vie ? etat.vies + 1 : etat.vies;
+  const bloc = dore ? {...d.bloc, d: true} : d.bloc;
+  const pile = [...etat.pile, bloc].slice(-MAX_PILE);
   const fini = poses >= r.colis;
+  const colis = fini ? null : nouveauColis(pile, h, etat.niveau, poses, vies);
   return {
     etat: {
       ...etat,
       score,
       poses,
+      vies,
       hauteur: etat.hauteur + 1,
       pile,
       phase: fini ? 'niveauFini' : etat.phase,
-      colis: fini ? null : nouveauColis(pile, hasard, etat.niveau, poses),
+      colis,
+      graine: graineApres(etat, h),
       meilleurScore: Math.max(etat.meilleurScore, score),
       meilleurNiveau: Math.max(etat.meilleurNiveau, fini ? etat.niveau + 1 : etat.niveau),
     },
     issue: d.issue,
     tombe: d.tombe,
     points,
+    vie,
   };
 }
 
-function departNiveau(etat, niveau, score, hasard = Math.random) {
-  const pile = pileDeBase(niveau, hasard);
+function departNiveau(etat, niveau, score, hasard) {
+  const h = hasardDe(etat, hasard);
+  const pile = pileDeBase(niveau, h);
+  const colis = nouveauColis(pile, h, niveau, 0);
   return {
     ...etat,
     niveau,
@@ -361,12 +442,13 @@ function departNiveau(etat, niveau, score, hasard = Math.random) {
     vies: VIES_PAR_NIVEAU,
     phase: 'jeu',
     pile,
-    colis: nouveauColis(pile, hasard, niveau, 0),
+    colis,
+    graine: graineApres(etat, h),
   };
 }
 
 /** Niveau suivant : plus de colis, plus vite, colis de départ plus étroit, nouveaux pièges. */
-export function niveauSuivant(etat, hasard = Math.random) {
+export function niveauSuivant(etat, hasard) {
   return departNiveau(etat, etat.niveau + 1, etat.score, hasard);
 }
 
@@ -375,7 +457,7 @@ export function recommencerNiveau(etat) {
   return departNiveau(etat, etat.niveau, etat.scoreDebutNiveau);
 }
 
-/** Repartir du niveau 1 (records gardés). */
+/** Repartir du niveau 1 (records gardés) : nouvelle graine, nouvelle palette, partie différente. */
 export function nouvellePartie(etat) {
   return departNiveau(partieNeuve(etat), 1, 0);
 }

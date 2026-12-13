@@ -32,6 +32,7 @@ const {
   scoreMaxNiveau, secondesParPaire, dispositionGrille, TYPES_BONUS, BONUS, PAIRES_MAX, secondesCombo,
   motifsNiveau, PIEGES, MOTIFS, SCORE_MAX_SERVEUR, cleSauvegarde, nettoyerRecords, majRecords,
 } = await import('../jeux/memoire.js');
+const M = await import('../jeux/memoire.js');
 
 const NIVEAUX = Array.from({ length: 30 }, (_, i) => i + 1);
 
@@ -186,6 +187,7 @@ test('score : sous le plafond serveur (50 000) jusqu au niveau 13 même en parti
 });
 
 // Joueur à mémoire parfaite (oublie seulement les cartes déplacées), `parCarte` s par carte retournée, sans bonus.
+// Colis piégés : retournés au plus une fois chacun (mémoire parfaite), pénalité et tour perdu.
 function reussite(n, parCarte, donnes = 150) {
   const p = parametresNiveau(n);
   let ok = 0;
@@ -196,20 +198,27 @@ function reussite(n, parCarte, donnes = 150) {
     let combo = 0;
     const vu = new Set();
     let gagne = true;
-    while (c.some((x) => !x.trouvee)) {
-      const h = c.map((_, i) => i).filter((i) => !c[i].trouvee);
+    while (!M.niveauComplet(c)) {
+      const h = c.map((_, i) => i).filter((i) => !c[i].trouvee && !(c[i].colisPiege && vu.has(i)));
       let a = null;
       let b = null;
       for (const i of h) for (const j of h) if (a == null && i < j && vu.has(i) && vu.has(j) && c[i].paire === c[j].paire) { a = i; b = j; }
       if (a == null) {
         a = h.find((i) => !vu.has(i));
         vu.add(a);
+        if (c[a].colisPiege) {
+          t -= parCarte + p.penalitePiege + p.delaiErreur / 1000;
+          combo = 0;
+          if (t < 0) { gagne = false; break; }
+          continue;
+        }
         b = h.find((j) => j !== a && vu.has(j) && c[j].paire === c[a].paire);
         if (b == null) { b = h.find((j) => j !== a && !vu.has(j)); vu.add(b); }
       }
       t -= 2 * parCarte;
+      if (c[b].colisPiege) t -= p.penalitePiege;
       if (t < 0) { gagne = false; break; }
-      if (c[a].paire === c[b].paire) {
+      if (M.estPaire(c[a], c[b])) {
         const pr = c[a].paire;
         c = c.map((x) => (x.paire === pr ? { ...x, trouvee: true } : x));
         combo += 1;
@@ -227,6 +236,48 @@ function reussite(n, parCarte, donnes = 150) {
   return ok / donnes;
 }
 
+test('colis piégés : aucun avant le niveau 5, puis de plus en plus, jamais appariables', () => {
+  for (let n = 1; n <= 40; n += 1) {
+    const p = parametresNiveau(n);
+    if (n < 5) assert.equal(p.colisPieges, 0);
+    if (n > 1) assert.ok(p.colisPieges >= parametresNiveau(n - 1).colisPieges);
+    const d = creerDonne(n, n * 97 + 3);
+    const pieges = d.filter(c => c.colisPiege);
+    assert.equal(pieges.length, 2 * p.colisPieges, `niveau ${n}`);
+    pieges.forEach(c => {
+      assert.equal(c.bonus, null);
+      assert.equal(c.icone, M.ICONE_PIEGE);
+    });
+    if (pieges.length >= 2) {
+      const memePaire = pieges.find(x => x.paire === pieges[0].paire && x.id !== pieges[0].id);
+      assert.equal(M.estPaire(pieges[0], memePaire), false);
+    }
+    assert.equal(M.niveauComplet(d.map(c => (c.colisPiege ? c : {...c, trouvee: true}))), true);
+    assert.equal(paireAimant(d.map(c => (c.colisPiege ? c : {...c, trouvee: true})), creerAlea(1)), null);
+  }
+  assert.equal(parametresNiveau(15).colisPieges, 3);
+});
+
+test('graine de partie : niveaux 1 à 3 identiques, ensuite deux parties ne se suivent pas pareil', () => {
+  const suite = g => Array.from({length: 20}, (_, i) => parametresNiveau(i + 1, g).piege + parametresNiveau(i + 1, g).variantes).join(',');
+  for (let n = 1; n <= 3; n += 1) assert.deepEqual(parametresNiveau(n, 123), parametresNiveau(n));
+  const suites = new Set([11, 22, 33, 44, 55, 66].map(suite));
+  assert.ok(suites.size >= 5, `${suites.size} suites différentes`);
+  for (const g of [11, 22, 33]) {
+    for (let n = 4; n <= 40; n += 1) {
+      const a = parametresNiveau(n, g);
+      assert.notEqual(a.piege, 'distincts');
+      assert.notEqual(a.piege, parametresNiveau(n - 1, g).piege, `graine ${g} niveau ${n}`);
+      // Même nombre de cartes et même chrono que la courbe fixe : seule la donne change.
+      assert.equal(a.paires, parametresNiveau(n).paires);
+      assert.equal(a.duree, parametresNiveau(n).duree);
+    }
+  }
+  const d1 = creerDonne(9, 5, 11).map(c => c.icone + c.couleur).join();
+  const d2 = creerDonne(9, 6, 11).map(c => c.icone + c.couleur).join();
+  assert.notEqual(d1, d2);
+});
+
 test('toujours faisable : joueur rapide à mémoire parfaite, au moins 50 % à chaque niveau jusqu au 30', () => {
   for (let n = 1; n <= 30; n += 1) {
     const r = reussite(n, 0.45, 100);
@@ -234,11 +285,14 @@ test('toujours faisable : joueur rapide à mémoire parfaite, au moins 50 % à c
   }
 });
 
-test('plus serré : tout le monde passe le niveau 1, un joueur moyen (0,85 s par carte) cale vers 8 à 10, un lent (1 s) dès le 8', () => {
+test('plus serré : un joueur posé (0,7 s par carte) passe jusqu au 8, puis doit forcer avec les colis piégés ; un lent (1 s) cale', () => {
   assert.ok(reussite(1, 1) === 1, 'niveau 1 pour tous');
-  assert.ok(reussite(4, 0.7, 100) >= 0.8, 'niveau 4 à 0,7 s');
-  const moyen = reussite(10, 0.85, 100);
-  assert.ok(moyen > 0.1 && moyen < 0.7, `niveau 10 à 0,85 s : ${moyen}`);
+  [4, 6, 8].forEach((n) => assert.ok(reussite(n, 0.7, 100) >= 0.8, `niveau ${n} à 0,7 s`));
+  // Niveaux hauts : encore jouables pour un joueur posé, mais plus jamais acquis.
+  [10, 20, 30].forEach((n) => {
+    const r = reussite(n, 0.7, 100);
+    assert.ok(r >= 0.25 && r <= 0.75, `niveau ${n} à 0,7 s : ${r}`);
+  });
   const lent = reussite(8, 1, 100);
   assert.ok(lent < 0.3, `niveau 8 à 1 s : ${lent}`);
 });
