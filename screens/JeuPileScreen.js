@@ -37,6 +37,7 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import {DecorPile, ColisCadeau, Etincelles, H_COLIS, PROFONDEUR, papier, PAPIER_DORE} from '../components/jeux/DecorPile';
@@ -400,8 +401,7 @@ export default function JeuPileScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // « Voir la course » depuis la fiche de la course : la partie reste en pause.

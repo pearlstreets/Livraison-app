@@ -27,6 +27,7 @@
  * la graine de la partie ; dès le niveau 8, le cercle rétrécit.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import { View, Text, StyleSheet, Pressable, Animated, Easing } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -577,8 +578,7 @@ export default function JeuBasketScreen({ navigation }) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', { screen: 'OrdersMain' });
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   const voirCourse = useCallback(() => {

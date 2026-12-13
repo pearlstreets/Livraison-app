@@ -38,6 +38,7 @@ import usePauseJeu from '../hooks/usePauseJeu';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import DecorMemoire, {FaceCarte, DosCarte, rayonCarte, RESERVE_BAS, BLEU_NUIT} from '../components/jeux/DecorMemoire';
@@ -652,8 +653,7 @@ export default function JeuMemoireScreen({navigation}) {
   const quitter = useCallback(() => {
     pause();
     compterPartieEnCours();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [compterPartieEnCours, navigation, pause]);
 
   // Rejouer depuis la pause : comme Quitter, le score déjà gagné compte.

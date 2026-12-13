@@ -55,6 +55,7 @@ import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import {chargerRecord} from '../utils/jeuxRecords';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu} from '../utils/jeux/commun';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useEnvoiRecord from '../utils/jeux/useEnvoiRecord';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import DecorCoupe from '../components/jeux/DecorCoupe';
@@ -847,8 +848,7 @@ export default function JeuCoupeScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // Fiche de la nouvelle course : « Voir la course » quitte le jeu, partie en pause.
