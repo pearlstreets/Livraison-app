@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   scoreJusteDevant, ligneClassement, texteLigneClassement, dureeCompteur, etoilesFin, grouperMilliers,
+  bruitsFin, delaiBadgeRecord, delaiEtoile,
 } from '../jeux/finPartie.js';
 import socle from '../../contexts/traductionsJeux/socle.js';
 import hub from '../../contexts/traductionsJeux/hub.js';
@@ -52,7 +53,8 @@ test('compteur, étoiles et milliers', () => {
   assert.equal(dureeCompteur(0), 0);
   assert.equal(dureeCompteur(-5), 0);
   assert.ok(dureeCompteur(5) < dureeCompteur(5000));
-  assert.equal(dureeCompteur(1e12), 1100);
+  assert.ok(dureeCompteur(8) < 400);
+  assert.equal(dureeCompteur(1e12), 550);
   assert.equal(etoilesFin(null), null);
   assert.equal(etoilesFin(undefined), null);
   assert.equal(etoilesFin(5), 3);
@@ -60,6 +62,24 @@ test('compteur, étoiles et milliers', () => {
   assert.equal(etoilesFin(2), 2);
   assert.equal(grouperMilliers(1840), '1 840');
   assert.equal(grouperMilliers('abc'), '0');
+});
+
+test('fin de partie affichée en 0,8 s environ : étoiles, compteur et badge', () => {
+  assert.deepEqual([0, 1, 2].map(delaiEtoile), [230, 320, 410]);
+  assert.ok(delaiBadgeRecord(1e12) <= 630);
+  assert.equal(delaiBadgeRecord(0), 80);
+});
+
+test('bruitages de fin : tic par étoile pleine, fanfare seulement si record et son actif', () => {
+  const noms = o => bruitsFin(o).map(s => s.nom);
+  assert.deepEqual(noms({score: 1500, etoiles: 2, record: true, sonActif: true}), ['etoile', 'etoile', 'nouveauRecord']);
+  assert.deepEqual(noms({score: 820, etoiles: 3, record: false, sonActif: true}), ['etoile', 'etoile', 'etoile']);
+  assert.deepEqual(noms({score: 1500, etoiles: null, record: true, sonActif: true}), ['nouveauRecord']);
+  assert.deepEqual(bruitsFin({score: 1500, etoiles: 3, record: true, sonActif: false}), []);
+  assert.deepEqual(bruitsFin(), []);
+  const fanfare = bruitsFin({score: 1500, etoiles: 0, record: true, sonActif: true})[0];
+  assert.equal(fanfare.delai, delaiBadgeRecord(1500));
+  assert.ok(bruitsFin({score: 1e9, etoiles: 3, record: true, sonActif: true}).every(s => s.delai < 800));
 });
 
 test('nouveaux textes présents dans les 13 langues', () => {

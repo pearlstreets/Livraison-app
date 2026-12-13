@@ -8,7 +8,8 @@
  *   demarrerMusique('slalom')        'slalom' | 'pile' | 'tournee' | 'basket' (rejoue au début)
  *   arreterMusique()                 pause, fin de partie, sortie de l'écran
  *   bruit('saut')                    saut, accroupi, ramasse, booster, choc, record,
- *                                    tranche, couteau, carte, vie, sirene, sifflet, niveau, perdu
+ *                                    tranche, couteau, carte, vie, sirene, sifflet, niveau, perdu,
+ *                                    etoile, nouveauRecord (joués par FinPartie)
  *   <ReglagesSon />                  icône son en haut à droite (Musique et Bruitages dans
  *                                    une fenêtre), en premier dans la carte de pause et d'accueil
  *   useSonJeux()                     {musique, bruitages} suivis en direct
