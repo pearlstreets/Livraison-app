@@ -12,6 +12,7 @@ import { earningsService } from '../services/earningsService';
 import { ticketService } from '../services/ticketService';
 import { enregistrerAppareil } from '../services/pushDirect';
 import { estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
+import { issueCoursierHistorique } from '../services/coursierRemise';
 
 import { formatDayMonth, formatTime, formatKm } from '../lib/i18nFormat';
 
@@ -136,6 +137,10 @@ function adaptHistoryEntry(a) {
     status: isCancelled ? 'cancelled' : 'completed',
     completedAt: isCancelled ? undefined : ts,
     cancelledAt: isCancelled ? ts : undefined,
+    // Envoi coursier : libellé « Envoi » à la place du nom (masqué en fin de
+    // course) et issue (rendu à l'expéditeur, annulation payée).
+    coursier: a.service_type === 'courier',
+    courierOutcome: issueCoursierHistorique(a),
   };
 }
 
