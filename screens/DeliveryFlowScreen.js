@@ -586,12 +586,19 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               enregistrerEtape(cle, { statut: dejaLa[1] });
               continue;
             }
-            Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : t('statusUpdateError'));
+            // Étape inchangée : message (réseau ou refus du serveur) et Réessayer.
+            Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : t('statusUpdateError'), [
+              { text: t('cancel'), style: 'cancel' },
+              { text: t('retry'), onPress: () => nextStepRef.current?.() },
+            ]);
             return;
           }
         }
         if (CHAINE_STATUTS.indexOf(statutRef.current) < CHAINE_STATUTS.indexOf(cible)) {
-          Alert.alert(t('error'), t('statusUpdateError'));
+          Alert.alert(t('error'), t('statusUpdateError'), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('retry'), onPress: () => nextStepRef.current?.() },
+          ]);
           return;
         }
       } finally {
@@ -600,6 +607,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     }
     setStepIndex(stepIndex + 1);
   }, [stepIndex, assignmentId, cle, t, quitterCourseAnnulee]);
+  // Dernière version de nextStep, pour le bouton Réessayer des alertes.
+  const nextStepRef = useRef(nextStep);
+  nextStepRef.current = nextStep;
 
   // Statut relu sur le serveur au retour au premier plan et à chaque
   // notification reçue : course annulée, on la quitte ; statut plus avancé
@@ -709,20 +719,32 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       }
       if (!assignmentId) { setTimeout(nextStep, 300); return; }
       // Le serveur fait autorité : la course n'est terminée que s'il accepte.
-      envoiCode.current = true;
-      deliveryService.updateDeliveryStatus(assignmentId, 'delivered', entered)
-        .then(() => { setTimeout(nextStep, 300); })
-        .catch((e) => {
-          const msg = String(e?.serverMessage || '');
-          // Réponse précédente perdue : le serveur a déjà clôturé la course.
-          if (msg.includes("from 'delivered'")) { setTimeout(nextStep, 300); return; }
-          if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
-          else if (e?.status === 429) Alert.alert(t('error'), t('codeTooManyAttempts'));
-          else if (e?.status === 400 && /invalid delivery code|4 digits/i.test(msg)) Alert.alert(t('wrongCode'), t('wrongCodeMsg'));
-          else Alert.alert(t('error'), t('statusUpdateError'));
-          recommencer();
-        })
-        .finally(() => { envoiCode.current = false; });
+      // Réseau coupé (après un nouvel essai automatique) : le code reste
+      // saisi, Réessayer le renvoie ; jamais présenté comme un code faux.
+      const envoyer = () => {
+        if (envoiCode.current) return;
+        envoiCode.current = true;
+        deliveryService.updateDeliveryStatus(assignmentId, 'delivered', entered)
+          .then(() => { setTimeout(nextStep, 300); })
+          .catch((e) => {
+            const msg = String(e?.serverMessage || '');
+            // Réponse précédente perdue : le serveur a déjà clôturé la course.
+            if (msg.includes("from 'delivered'")) { setTimeout(nextStep, 300); return; }
+            if (e?.isNetworkError) {
+              Alert.alert(t('error'), t('errorNetwork'), [
+                { text: t('cancel'), style: 'cancel', onPress: recommencer },
+                { text: t('retry'), onPress: envoyer },
+              ]);
+              return;
+            }
+            if (e?.status === 429) Alert.alert(t('error'), t('codeTooManyAttempts'));
+            else if (e?.status === 400 && /invalid delivery code|4 digits/i.test(msg)) Alert.alert(t('wrongCode'), t('wrongCodeMsg'));
+            else Alert.alert(t('error'), t('statusUpdateError'));
+            recommencer();
+          })
+          .finally(() => { envoiCode.current = false; });
+      };
+      envoyer();
     }
   }, [code, nextStep, t, assignmentId, REAL_CODE]);
 
@@ -754,7 +776,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
           setTimeout(nextStep, 300);
           return;
         }
-        Alert.alert(t('absentRefusedTitle'), t('absentRefusedMsg'));
+        if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
+        else Alert.alert(t('absentRefusedTitle'), t('absentRefusedMsg'));
       });
   }, [assignmentId, absentBusy, absentNote, absentPolicy, nextStep, t]);
 
@@ -832,7 +855,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       setDepotBusy(false);
       // Réponse précédente perdue : le serveur a déjà clôturé la course.
       if (String(e?.serverMessage || '').includes("from 'delivered'")) { fin(); return; }
-      Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused'));
+      if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
+      else Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused'));
     }
   }, [depotBusy, ouvrirCamera, assignmentId, t]);
 
