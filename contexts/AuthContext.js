@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Alert } from 'react-native';
 import { useLanguage } from './LanguageContext';
 import { isValidEmail } from '../utils/validation';
@@ -367,6 +367,13 @@ export function AuthProvider({ children }) {
     await Promise.all([refreshEarnings(), refreshHistory(), refreshWarnings(), refreshRatings(), refreshTickets(), refreshOpportunities()]);
   }, [refreshEarnings, refreshHistory, refreshWarnings, refreshRatings, refreshTickets, refreshOpportunities]);
 
+  // Au lancement et à la connexion : seulement ce que montre le premier écran
+  // (gains de la carte, état du compte, badges de l'onglet Profil).
+  // L'historique et les notes sont lus à l'ouverture de leurs écrans.
+  const refreshDemarrage = useCallback(async () => {
+    await Promise.all([refreshEarnings(), refreshWarnings(), refreshTickets(), refreshOpportunities()]);
+  }, [refreshEarnings, refreshWarnings, refreshTickets, refreshOpportunities]);
+
   // Restore an existing session on cold start.
   // Sans réseau (sous-sol, zone blanche) la session reste valable : le profil
   // gardé sur le téléphone est affiché et le serveur est relu en arrière-plan,
@@ -378,7 +385,7 @@ export function AuthProvider({ children }) {
       const prof = await authService.getProfile();
       if (!actif) return;
       applyProfile(prof?.data || prof);
-      await refreshAll();
+      await refreshDemarrage();
     };
     const relireEnArrierePlan = () => {
       relectureRef.current = setTimeout(async () => {
@@ -420,14 +427,14 @@ export function AuthProvider({ children }) {
       actif = false;
       if (relectureRef.current) clearTimeout(relectureRef.current);
     };
-  }, [applyProfile, refreshAll]);
+  }, [applyProfile, refreshDemarrage]);
 
   const login = useCallback(async (email, password) => {
     if (!isValidEmail(String(email || '').trim())) return { ok: false, error: 'invalid_email' };
     try {
       const res = await authService.login(String(email).trim(), password);
       applyProfile(res?.user);
-      await refreshAll();
+      await refreshDemarrage();
       return { ok: true };
     } catch (e) {
       // Compte pas encore validé (403 « pending validation ») : l'écran
@@ -439,7 +446,7 @@ export function AuthProvider({ children }) {
       // identifiants compte comme une tentative ratée.
       return { ok: false, error: e?.message || 'login_failed', status: e?.status, network: !!e?.isNetworkError, serverMessage: e?.serverMessage || null };
     }
-  }, [applyProfile, refreshAll]);
+  }, [applyProfile, refreshDemarrage]);
 
   const register = useCallback(async (data) => {
     if (!data || !isValidEmail(String(data.email || '').trim())) return { ok: false, error: 'invalid_email' };
@@ -718,75 +725,87 @@ export function AuthProvider({ children }) {
 
   // Repli hors connexion seulement : compte l'annulation en local, sans
   // avertissement (le serveur tranchera au prochain rafraîchissement).
-  function cancelOrder() {
+  const cancelOrder = useCallback(() => {
     const plafond = maxWeeklyCancels ?? MAX_WEEKLY_CANCELS;
     const newCount = weeklyCancels + 1;
     setWeeklyCancels(newCount);
     return { warning: false, remaining: Math.max(0, plafond - newCount) };
-  }
+  }, [maxWeeklyCancels, weeklyCancels, MAX_WEEKLY_CANCELS]);
 
   // Résultat réel du serveur après une annulation acceptée.
-  function applyCancelResult(resp) {
+  const applyCancelResult = useCallback((resp) => {
     if (!resp || typeof resp !== 'object') return;
     if (typeof resp.weekly_cancels === 'number') setWeeklyCancels(resp.weekly_cancels);
     if (typeof resp.max_weekly_cancels === 'number') setMaxWeeklyCancels(resp.max_weekly_cancels);
     if (typeof resp.warnings_count === 'number') setWarnings(resp.warnings_count);
     if (typeof resp.account_active === 'boolean') setAccountActive(resp.account_active);
-  }
+  }, []);
 
-  function reactivateAccount() {
+  const reactivateAccount = useCallback(() => {
     setAccountActive(true);
     setWarnings(0);
-  }
+  }, []);
 
-  function markOrderReported(orderId) {
+  const markOrderReported = useCallback((orderId) => {
     setDeliveryHistory((prev) => prev.map((o) => (o.id === orderId ? { ...o, reported: true } : o)));
-  }
+  }, []);
 
   // --- support tickets --------------------------------------------------
-  function getTicketMessages(ticketId) {
-    return ticketMessages[ticketId] || null;
-  }
+  const getTicketMessages = useCallback((ticketId) => ticketMessages[ticketId] || null, [ticketMessages]);
 
-  function saveTicketMessages(ticketId, msgs) {
+  const saveTicketMessages = useCallback((ticketId, msgs) => {
     setTicketMessages((prev) => ({ ...prev, [ticketId]: msgs }));
-  }
+  }, []);
 
-  function markTicketRead(ticketId) {
+  const markTicketRead = useCallback((ticketId) => {
     setTicketReadCounts((prev) => {
       const msgs = ticketMessages[ticketId] || [];
       return { ...prev, [ticketId]: msgs.length };
     });
-  }
+  }, [ticketMessages]);
 
-  function getUnreadTicketCount() {
-    // Nombre de tickets support non résolus (réel, rafraîchi via refreshTickets).
-    return openTicketCount;
-  }
+  // Nombre de tickets support non résolus (réel, rafraîchi via refreshTickets).
+  const getUnreadTicketCount = useCallback(() => openTicketCount, [openTicketCount]);
 
   // --- opportunities (backend-driven : GET /opportunities/) ------------
-  function markOpportunityRead(id) {
+  const markOpportunityRead = useCallback((id) => {
     setReadOpportunities((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  }
+  }, []);
 
-  function getUnreadOpportunitiesCount() {
-    // Opportunités actives (serveur) pas encore ouvertes : 0 si la liste est vide.
-    return opportunityIds.filter((id) => !readOpportunities.includes(id)).length;
-  }
+  // Opportunités actives (serveur) pas encore ouvertes : 0 si la liste est vide.
+  const getUnreadOpportunitiesCount = useCallback(
+    () => opportunityIds.filter((id) => !readOpportunities.includes(id)).length,
+    [opportunityIds, readOpportunities],
+  );
+
+  // Valeur du contexte recréée seulement quand une de ses parties change :
+  // les écrans abonnés ne se redessinent plus à chaque rendu du fournisseur.
+  const value = useMemo(() => ({
+    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, reconnecterApresMotDePasse,
+    warnings, accountActive, rating, totalDeliveries,
+    cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
+    deliveryHistory, addToHistory, markOrderReported, refreshAll, refreshHistory,
+    refreshEarnings, refreshTickets, refreshOpportunities, refreshProfile, applyProfile,
+    getTicketMessages, saveTicketMessages, markTicketRead, getUnreadTicketCount,
+    ticketMessages, ticketReadCounts,
+    currentEarningsCents, wallet, cashOut, versements, weeklyEarnings, currentIban, setCurrentIban,
+    isOnline, setIsOnline, setIsOnlineState, activeDelivery, setActiveDelivery, warningsList, ratingsSummary, refreshRatings,
+    readOpportunities, markOpportunityRead, getUnreadOpportunitiesCount, setOpportunityIds,
+  }), [
+    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, reconnecterApresMotDePasse,
+    warnings, accountActive, rating, totalDeliveries,
+    cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
+    deliveryHistory, addToHistory, markOrderReported, refreshAll, refreshHistory,
+    refreshEarnings, refreshTickets, refreshOpportunities, refreshProfile, applyProfile,
+    getTicketMessages, saveTicketMessages, markTicketRead, getUnreadTicketCount,
+    ticketMessages, ticketReadCounts,
+    currentEarningsCents, wallet, cashOut, versements, weeklyEarnings, currentIban,
+    isOnline, setIsOnline, activeDelivery, warningsList, ratingsSummary, refreshRatings,
+    readOpportunities, markOpportunityRead, getUnreadOpportunitiesCount,
+  ]);
 
   return (
-    <AuthContext.Provider value={{
-      bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, reconnecterApresMotDePasse,
-      warnings, accountActive, rating, totalDeliveries,
-      cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
-      deliveryHistory, addToHistory, markOrderReported, refreshAll,
-      refreshEarnings, refreshTickets, refreshOpportunities, refreshProfile, applyProfile,
-      getTicketMessages, saveTicketMessages, markTicketRead, getUnreadTicketCount,
-      ticketMessages, ticketReadCounts,
-      currentEarningsCents, wallet, cashOut, versements, weeklyEarnings, currentIban, setCurrentIban,
-      isOnline, setIsOnline, setIsOnlineState, activeDelivery, setActiveDelivery, warningsList, ratingsSummary, refreshRatings,
-      readOpportunities, markOpportunityRead, getUnreadOpportunitiesCount, setOpportunityIds,
-    }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

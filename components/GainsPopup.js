@@ -64,7 +64,7 @@ function nomMois(d) {
 
 export default function GainsPopup({ visible, onClose, navigation }) {
   const insets = useSafeAreaInsets();
-  const { user, weeklyEarnings, deliveryHistory, currentEarningsCents, refreshEarnings } = useAuth();
+  const { user, weeklyEarnings, deliveryHistory, currentEarningsCents, refreshEarnings, refreshHistory } = useAuth();
   const { t } = useLanguage();
   const { fmtPrice } = useCurrency();
   const { colors } = useTheme();
@@ -76,10 +76,12 @@ export default function GainsPopup({ visible, onClose, navigation }) {
     return v && v !== cle ? v : fr;
   };
 
-  // Soldes et semaines relus à chaque ouverture (l'historique est déjà chargé).
+  // Soldes, semaines et historique relus à chaque ouverture (l'historique
+  // n'est plus chargé au lancement de l'app).
   useEffect(() => {
     if (!visible) return;
     Promise.resolve(refreshEarnings?.()).catch(() => {});
+    Promise.resolve(refreshHistory?.()).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
