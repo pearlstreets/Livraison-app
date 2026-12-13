@@ -211,7 +211,7 @@ export default function InstantCashoutSheet({ visible, onClose, accountLabel }) 
 const makeStyles = (c) => {
   const p = (clair, sombre) => (c.dark ? sombre : clair);
   return StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: p('rgba(0,0,0,0.5)', c.overlay), justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: c.overlay, justifyContent: 'flex-end' },
   popup: { backgroundColor: c.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, paddingBottom: 40, alignItems: 'center' },
   iconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: p('#f0f0f0', c.border), alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   title: { fontSize: 22, fontWeight: '900', color: c.text, marginBottom: 8, textAlign: 'center' },
