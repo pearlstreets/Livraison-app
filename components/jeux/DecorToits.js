@@ -26,8 +26,6 @@ export const GOUTTES = Array.from({ length: 26 }, (_, i) => ({
   id: i, x: (i * 41 + 7) % 100, v: 1.1 + ((i * 13) % 7) / 10, p: ((i * 29) % 100) / 100,
 }));
 export const OR = '#F2B705';
-export const LARGEUR_VUE = 300; // largeur de monde visible (unités)
-export const HAUTEUR_VUE_MIN = 330;
 const BAS_DESSIN = -230; // les colonnes sont dessinées jusque sous l'écran
 export const TRANCHE = 240; // le décor fixe n'est recalculé qu'à chaque tranche de défilement
 export const PARALLAXE = 0.45;

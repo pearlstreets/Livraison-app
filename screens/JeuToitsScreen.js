@@ -45,17 +45,19 @@ import FenetreReprise from '../components/jeux/FenetreReprise';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
+import {quitterVersMenuJeux} from '../utils/jeux/quitterVersMenuJeux';
 import useBalayage from '../utils/jeux/gestes';
 import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {
   palette, pos, Decor, Dynamique, Eaux, PlongeesFond, PlongeesEau, Algues, Poissons, Tornades, Fond, Lointain, Nuages, Ciel, Livreur, Booster, ColisBrillant, Geneur, Boite,
   Silhouettes, AvantPlan, Drapeau, ColisDore, Vents, Projectile, DroneBoss, GrillePorte, OmbreSol, solSous,
-  ETOILES, GOUTTES, OR, LARGEUR_VUE, HAUTEUR_VUE_MIN, TRANCHE, PARALLAXE, styles as stylesDecor,
+  ETOILES, GOUTTES, OR, TRANCHE, PARALLAXE, styles as stylesDecor,
 } from '../components/jeux/DecorToits';
 import {
   JEU_TOITS, HAUTEUR, LARGEUR, SOL_ECRAN, VIES, POINTS, PALIER_PIECES, DUREES, DUREE_SORTIE,
   creerMonde, pas, avancee, visibles, genererFond, genererElementsMonde, mondeParId, decorNiveau,
   reportPropre, partieNeuve, nettoyerSauvegarde, cleSauvegarde, chargerPartie, enregistrerPartie, ventSouffle,
+  cadrageVue, cibleCamera as cibleVue, hautDe,
 } from '../utils/jeux/toits';
 
 // Vibration légère (Android) : facultative, le jeu marche sans.
@@ -166,7 +168,8 @@ export default function JeuToitsScreen({navigation}) {
   if (!fondRef.current) fondRef.current = genererFond(1, mondeRef.current.longueur);
   const elementsRef = useRef(null);
   if (!elementsRef.current) elementsRef.current = genererElementsMonde(1, mondeRef.current.longueur);
-  const camRef = useRef({x: -60, y: 0});
+  // Caméra : position, regard (-1 à gauche, 1 à droite, lissé) et hauteur du dernier sol foulé.
+  const camRef = useRef({x: -60, y: 0, regard: 1, base: 0});
   const cmdRef = useRef(commandesVides());
   const rafRef = useRef(null);
   const dernierRef = useRef(null);
@@ -213,26 +216,16 @@ export default function JeuToitsScreen({navigation}) {
     cmdRef.current = commandesVides();
   }, []);
 
-  const echelle = useCallback(() => {
-    const {l, h} = dimsRef.current;
-    if (!l || !h) return null;
-    const s = Math.min(l / LARGEUR_VUE, h / HAUTEUR_VUE_MIN);
-    return {s, visW: l / s, visH: h / s};
-  }, []);
-
-  const cibleCamera = useCallback((mo, e) => {
-    const j = mo.joueur;
-    const xMax = mo.longueur - e.visW;
-    const x = Math.max(-240, Math.min(xMax, j.x - e.visW * 0.36));
-    const y = Math.max(0, j.y + HAUTEUR + 55 - (e.visH - SOL_ECRAN));
-    return {x, y};
-  }, []);
+  const echelle = useCallback(() => cadrageVue(dimsRef.current.l, dimsRef.current.h), []);
 
   const placerCamera = useCallback(() => {
     const e = echelle();
     if (!e || !mondeRef.current) return;
-    camRef.current = cibleCamera(mondeRef.current, e);
-  }, [cibleCamera, echelle]);
+    const j = mondeRef.current.joueur;
+    const regard = j.dir < 0 ? -1 : 1;
+    const base = j.sol ? hautDe(j.sol) : Math.max(0, j.y);
+    camRef.current = {...cibleVue(mondeRef.current, e, regard, base), regard, base};
+  }, [echelle]);
 
   /** Construit le monde du niveau (report au départ du niveau, graine de la partie). */
   const construire = useCallback(
@@ -367,9 +360,14 @@ export default function JeuToitsScreen({navigation}) {
     }
     const e = echelle();
     if (e) {
-      const c = cibleCamera(mo, e);
+      const cam = camRef.current;
+      const j = mo.joueur;
+      // Le regard bascule en douceur quand le livreur fait demi-tour ; la base suit le sol foulé.
+      const regard = cam.regard + ((j.dir < 0 ? -1 : 1) - cam.regard) * (1 - Math.exp(-dt * 3));
+      const base = j.sol ? hautDe(j.sol) : cam.base;
+      const c = cibleVue(mo, e, regard, base);
       const k = 1 - Math.exp(-dt * 8);
-      camRef.current = {x: camRef.current.x + (c.x - camRef.current.x) * k, y: camRef.current.y + (c.y - camRef.current.y) * k};
+      camRef.current = {x: cam.x + (c.x - cam.x) * k, y: cam.y + (c.y - cam.y) * k, regard, base};
     }
     if (mo.etat === 'livre') {
       vibrer('livre');
@@ -488,8 +486,7 @@ export default function JeuToitsScreen({navigation}) {
 
   const quitter = useCallback(() => {
     pause();
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.navigate('Accueil', {screen: 'OrdersMain'});
+    quitterVersMenuJeux(navigation);
   }, [navigation, pause]);
 
   // Fiche de la course annoncée : « Voir la course » mène aux courses, partie en pause.
@@ -579,8 +576,7 @@ export default function JeuToitsScreen({navigation}) {
   // ---- Rendu de la scène ----
   let monde = null;
   if (dims.l && dims.h) {
-    const s = Math.min(dims.l / LARGEUR_VUE, dims.h / HAUTEUR_VUE_MIN);
-    const visW = dims.l / s;
+    const {s, visW} = cadrageVue(dims.l, dims.h);
     const cam = camRef.current;
     const tranche = Math.floor(cam.x / TRANCHE);
     const x1 = tranche * TRANCHE - 120;

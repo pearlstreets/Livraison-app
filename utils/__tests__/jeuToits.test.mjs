@@ -1471,3 +1471,88 @@ test('48 niveaux x 6 graines : au moins 3 caisses et 1 boîte aux lettres hors d
     }
   }));
 });
+
+// ---- Cadrage de la vue et départ sûr ----
+const {
+  cadrageVue, cibleCamera, LARGEUR_VUE_MIN, HAUTEUR_VUE_CIBLE, TROU_DEPART, SOL_ECRAN,
+} = await import('../jeux/toits.js');
+
+test('cadrage : téléphone en portrait, livreur en grand, minimums tenus sur écrans larges et petits', () => {
+  // iPhone 16 Pro en portrait (zone de jeu ~330 x 580 points) : l'ancienne vue (300 unités) laissait un livreur de 33 points.
+  const p = cadrageVue(330, 580);
+  assert.ok(p.s * HAUTEUR >= 50, `livreur de ${p.s * HAUTEUR} points`);
+  assert.ok(p.visH <= 340, `hauteur visible ${p.visH} : trop de ciel`);
+  [[330, 580], [300, 420], [280, 640], [1000, 420], [740, 820], [2000, 900]].forEach(([l, h]) => {
+    const v = cadrageVue(l, h);
+    assert.ok(v.visW >= LARGEUR_VUE_MIN - 1e-6 && v.visH >= HAUTEUR_VUE_CIBLE - 1e-6, `${l}x${h} : ${v.visW} x ${v.visH}`);
+    assert.ok(Math.abs(v.visW * v.s - l) < 1e-6 && Math.abs(v.visH * v.s - h) < 1e-6);
+  });
+  assert.equal(cadrageVue(0, 500), null);
+});
+
+test('caméra : regard devant le livreur, suit les étages, livreur toujours entier à l\'écran', () => {
+  const v = { visW: LARGEUR_VUE_MIN, visH: HAUTEUR_VUE_CIBLE };
+  const m = { longueur: 5000, joueur: nouveauJoueur(1000, 0) };
+  const droite = cibleCamera(m, v, 1, 0);
+  const gauche = cibleCamera(m, v, -1, 0);
+  assert.ok(1000 - droite.x < v.visW * 0.35, 'course à droite : la vue s\'ouvre devant');
+  assert.ok(1000 - gauche.x > v.visW * 0.6, 'course à gauche : la vue s\'ouvre devant');
+  assert.equal(droite.y, 0);
+  // Sur un étage à 200 : la caméra monte, le toit reste dans le tiers bas.
+  m.joueur = nouveauJoueur(1000, 200);
+  const haut = cibleCamera(m, v, 1, 200);
+  const bas = haut.y - SOL_ECRAN;
+  assert.ok(200 - bas > 60 && 200 - bas < v.visH * 0.4, `toit à ${200 - bas} du bas`);
+  // Au sommet d'un saut maintenu ou d'un ressort : tête visible.
+  m.joueur = nouveauJoueur(1000, 200 + SAUT_MESURE.hauteur + 120);
+  const c = cibleCamera(m, v, 1, 200);
+  assert.ok(m.joueur.y + HAUTEUR <= c.y - SOL_ECRAN + v.visH, 'tête coupée');
+});
+
+test('départ sûr : trottoir continu, premier trou court, premier toit fixe presque à niveau', () => {
+  NIVEAUX.concat([16, 24, 33, 48]).forEach((n) => GRAINES.forEach((g) => {
+    const niv = genererNiveau(n, g * 97 + n);
+    const [d, p1] = niv.plateformes;
+    const ctx = `niveau ${n} graine ${g}`;
+    assert.ok(d.x + d.w - (niv.depart.x + LARGEUR) >= 200, `${ctx} : trottoir de départ trop court`);
+    const trou = p1.x - (d.x + d.w);
+    const maxi = n === 1 ? TROU_DEPART.min + 6 : TROU_DEPART.max;
+    assert.ok(trou >= 0 && trou <= maxi + 0.5, `${ctx} : premier trou ${trou}`);
+    assert.ok(!p1.flottante && !p1.mobile && !p1.fragile && !p1.gouttiere && !p1.plongee, `${ctx} : premier toit piégé`);
+    assert.ok(Math.abs(p1.y - d.y) <= 24, `${ctx} : premier toit à ${p1.y}`);
+    assert.ok(p1.w >= 200, `${ctx} : premier toit étroit`);
+    assert.ok(!niv.geneurs.some((e) => e.x < p1.x + p1.w), `${ctx} : gêneur dans la zone de départ`);
+    assert.ok(peutSauter(d, p1), `${ctx} : premier saut impossible`);
+  }));
+});
+
+test('jamais de saut à l\'aveugle : au bord du toit, le toit d\'arrivée est à l\'écran (vue la plus étroite)', () => {
+  const v = { visW: LARGEUR_VUE_MIN, visH: HAUTEUR_VUE_CIBLE };
+  chaqueNiveau((niv, n, g) => {
+    const P = niv.plateformes;
+    for (let i = 0; i + 1 < P.length; i += 1) {
+      if (P[i + 1].plongee) continue;
+      etatsSortie(P[i]).forEach((a) => etatsEntree(P[i + 1]).forEach((b) => {
+        const ctx = `niveau ${n} graine ${g} plateforme ${i}`;
+        const m = { longueur: niv.longueur, joueur: nouveauJoueur(a.x + a.w - LARGEUR, hautDe(a)) };
+        const cam = cibleCamera(m, v, 1, hautDe(a));
+        // Bord proche du toit d'arrivée plus une largeur de livreur (où se poser), en largeur et en hauteur.
+        assert.ok(b.x + LARGEUR <= cam.x + v.visW, `${ctx} : arrivée hors champ (${b.x + LARGEUR - cam.x - v.visW})`);
+        const bas = cam.y - SOL_ECRAN;
+        assert.ok(b.y >= bas && b.y <= bas + v.visH - HAUTEUR, `${ctx} : arrivée à ${b.y} hors champ vertical`);
+      }));
+    }
+  });
+});
+
+test('niveau 1-1 : course à droite sans sauter, la chute vient au premier trou, visible dès le départ', () => {
+  const m = creerMonde(1, {}, 3);
+  const v = cadrageVue(330, 580);
+  const [d, p1] = m.plateformes;
+  const cam = cibleCamera(m, v, 1, 0);
+  // Le bord du premier trou est vu depuis le départ, et l'autre bord dès les premiers pas.
+  assert.ok(d.x + d.w <= cam.x + v.visW + 140, 'premier trou trop loin');
+  m.joueur.x = d.x + d.w - LARGEUR - 30;
+  const cam2 = cibleCamera(m, v, 1, 0);
+  assert.ok(p1.x + 40 <= cam2.x + v.visW, 'autre bord du premier trou invisible');
+});

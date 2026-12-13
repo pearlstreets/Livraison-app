@@ -150,6 +150,10 @@ export const BORD_SUR = 36; // jamais à moins de 36 unités d'un bord
 export const DISTANCE_SURE = 45; // aucun gêneur à moins de 45 unités
 export const DEGAGEMENT_ATTERRISSAGE = 110; // début de toit sans gêneur
 export const LARGEUR_MIN_GENEUR = 180;
+// Premier trou du niveau, entre le trottoir de départ et le premier toit : court.
+export const TROU_DEPART = { min: 32, max: 48 };
+// Le trottoir de départ est reculé de 300 : le premier trou tombe avant x = 280, où commence le parcours.
+export const DECALAGE_DEPART = 300;
 
 export const POINTS = {
   colis: 10,
@@ -1225,9 +1229,20 @@ export function genererNiveau(niveau, graine) {
   const colisPlongee = [];
   const mondeN = mondeParId(decorNiveau(n).monde);
   let id = 0;
-  const depart = { id: id++, x: -240, w: 520, y: 0, type: 'sol', flottante: false };
+  // Zone d'apprentissage : un long trottoir, un petit trou visible en entier, puis un bout de rue
+  // calme jusqu'à x = 280 où le parcours commence (tirage à part : la suite du niveau ne change pas).
+  const depart = { id: id++, x: -240 - DECALAGE_DEPART, w: 520, y: 0, type: 'sol', flottante: false };
   plateformes.push(depart);
-  let prec = depart;
+  const rngDepart = alea((graine != null ? graine : n * 7919 + 13) + 104723);
+  const trouDepart = Math.round(n === 1
+    ? entre(rngDepart, TROU_DEPART.min, TROU_DEPART.min + 6)
+    : entre(rngDepart, TROU_DEPART.min, TROU_DEPART.max));
+  const xPremier = depart.x + depart.w + trouDepart;
+  const premierToit = {
+    id: id++, x: xPremier, w: 280 - xPremier, y: 0, type: 'sol', flottante: false, calme: true, repit: true, premier: true,
+  };
+  plateformes.push(premierToit);
+  let prec = premierToit;
 
   const typeColonne = (y) => (y <= 0 ? 'sol' : 'toit');
   // Première rencontre de la mécanique du monde : version douce (trous courts, plus de temps).
@@ -2227,7 +2242,7 @@ export function genererNiveau(niveau, graine) {
     colis,
     geneurs,
     porte,
-    depart: { x: 20, y: 0 },
+    depart: { x: 20 - DECALAGE_DEPART, y: 0 },
     decor,
     motif,
     monde,
@@ -3152,6 +3167,40 @@ export function visibles(liste, x1, x2) {
     if (o.x + w >= x1 && o.x <= x2) r.push(o);
   }
   return r;
+}
+
+// ---- Cadrage de la vue ----
+// Au moins 180 unités de large (le prochain toit est vu avant le saut) et 290 de haut
+// (un saut entier au-dessus du livreur, le toit plus bas en dessous) : l'échelle est la plus
+// grande qui garde ces deux minimums, l'action remplit un téléphone en portrait.
+export const LARGEUR_VUE_MIN = 180;
+export const HAUTEUR_VUE_CIBLE = 290;
+export const REGARD = 0.25; // centre du livreur à 25 % de la largeur, la course devant lui
+export const BAS_VUE = MONTEE_MAX + 20; // vu sous le toit du livreur : la marche plus basse
+
+/** Échelle (points par unité) et taille du monde visible pour une zone de jeu l × h points. */
+export function cadrageVue(l, h) {
+  if (!l || !h) return null;
+  const s = Math.min(l / LARGEUR_VUE_MIN, h / HAUTEUR_VUE_CIBLE);
+  return { s, visW: l / s, visH: h / s };
+}
+
+/**
+ * Position visée par la caméra (coin bas gauche du monde visible, hors SOL_ECRAN).
+ * `regard` de -1 (course à gauche) à 1 (course à droite) : la vue s'ouvre devant le livreur.
+ * `base` : hauteur du dernier sol foulé ; la caméra monte et descend avec les étages,
+ * et garde toujours le livreur entier à l'écran (saut, ressort, vol).
+ */
+export function cibleCamera(m, vue, regard = 1, base = 0) {
+  const j = m.joueur;
+  const frac = 0.5 - (0.5 - REGARD) * borner(regard, -1, 1);
+  const xMax = m.longueur - vue.visW;
+  const xMin = m.plateformes && m.plateformes.length ? m.plateformes[0].x : -240;
+  const x = Math.max(xMin, Math.min(xMax, j.x + LARGEUR / 2 - vue.visW * frac));
+  let y = base + SOL_ECRAN - BAS_VUE;
+  y = Math.max(y, j.y + HAUTEUR + 20 - (vue.visH - SOL_ECRAN));
+  y = Math.min(y, j.y + SOL_ECRAN - 10);
+  return { x, y: Math.max(0, y) };
 }
 
 /** Immeubles du fond (décor, défilement plus lent). */
