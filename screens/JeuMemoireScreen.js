@@ -47,10 +47,12 @@ import HudJeu from '../components/jeux/HudJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import useBandeauClassement from '../utils/jeux/useBandeauClassement';
 import useReprise from '../utils/jeux/sauvegardePartie';
 import useRecompenses from '../utils/jeux/useRecompenses';
-import {BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
+import {BanniereRecompense, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {
   JEU_MEMOIRE, parametresNiveau, creerDonne, creerAlea, estPaire, melangerCachees, pointsPaire, bonusNiveau, niveauComplet,
   dispositionGrille, bonusCombo, secondesCombo, etoilesNiveau, paireAimant, BONUS, SECONDES_SABLIER,
@@ -692,7 +694,8 @@ export default function JeuMemoireScreen({navigation}) {
     [cartes.length, zone],
   );
   const largeurGrille = grille.colonnes * grille.largeur + (grille.colonnes - 1) * ECART;
-  const fenetre = phase !== 'jeu' && !reprise.proposition && !alerteCourse;
+  // Rien tant que la sauvegarde n'est pas lue (pas de fenêtre qui clignote avant la reprise).
+  const fenetre = phase !== 'jeu' && !reprise.proposition && reprise.verifiee !== false && !reprise.enVerification && !alerteCourse;
   const meilleur = records?.meilleurScore || 0;
 
   return (
@@ -756,23 +759,23 @@ export default function JeuMemoireScreen({navigation}) {
       </View>
 
       {phase === 'palier' && palier && fenetre && <Confettis cle={palier.niveau} l={ecran.l} h={ecran.h} />}
-      {/* Fenêtres : accueil, palier, pause, fin */}
-      {fenetre && (
+      {/* Fenêtres : accueil (AccueilJeu), palier, pause, fin (FinPartie) */}
+      {fenetre && phase === 'accueil' && (
+        <AccueilJeu
+          jeu="memoire"
+          titre={t('jeuxMemoireTitre')}
+          consigne={t('jeuxConsigneMemoire')}
+          geste="gesture-tap"
+          meilleurScore={records?.meilleurScore}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          onMenu={quitter}
+        />
+      )}
+      {fenetre && phase !== 'fin' && phase !== 'accueil' && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {phase === 'accueil' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <ReglagesSon />
-                <Ionicons name="albums" size={46} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxMemoireTitre')}</Text>
-                <Text style={styles.texte}>{t('jeuxMemoireRegleCourte')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuxMemoireResume')}</Text>
-                <Records records={records} t={t} />
-                <Bouton texte={t('jeuJouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
             {phase === 'palier' && palier && (
               <>
                 <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
@@ -816,24 +819,21 @@ export default function JeuMemoireScreen({navigation}) {
                 <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
               </>
             )}
-            {phase === 'fin' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeau?.rang} record={bandeau?.record} top1={bandeau?.top1} />
-                <Ionicons name="timer" size={46} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxMemoireFin')}</Text>
-                <Text style={styles.scoreFin}>{resultat?.score ?? score}</Text>
-                <View style={styles.stats}>
-                  <Stat icone="layers" n={t('jeuNiveauCourt', {n: resultat?.niveau ?? niveau})} />
-                  <Stat icone="copy" n={resultat?.paires ?? 0} />
-                </View>
-                <RecapRecompenses {...recompenses.recap(resultat?.score ?? score)} />
-                <Text style={styles.texteDiscret}>{t('jeuMeilleurScore', {n: meilleur})}</Text>
-                <Bouton texte={t('jeuxMemoireRejouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
           </View>
         </View>
+      )}
+      {fenetre && phase === 'fin' && (
+        <FinPartie
+          cause={t('jeuxMemoireFin')}
+          score={resultat?.score ?? score}
+          etoiles={recompenses.recap(resultat?.score ?? score).etoiles}
+          record={recompenses.recap(resultat?.score ?? score).record}
+          meilleurScore={meilleur}
+          bandeau={bandeau}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
       )}
 
       <FenetreReprise
@@ -1099,29 +1099,11 @@ const Confettis = memo(function Confettis({cle, l, h}) {
   );
 });
 
-function Records({records, t}) {
-  return (
-    <View style={styles.records}>
-      <Text style={styles.texteDiscret}>{t('jeuMeilleurScore', {n: records?.meilleurScore || 0})}</Text>
-      <Text style={styles.texteDiscret}>{t('jeuMeilleurNiveau', {n: records?.meilleurNiveau || 1})}</Text>
-    </View>
-  );
-}
-
 function Ligne({texte, valeur, couleur}) {
   return (
     <View style={styles.ligne}>
       <Text style={styles.ligneTexte}>{texte}</Text>
       <Text style={[styles.ligneValeur, couleur && {color: couleur}]}>{valeur}</Text>
-    </View>
-  );
-}
-
-function Stat({icone, n, couleur}) {
-  return (
-    <View style={styles.stat}>
-      <Ionicons name={icone} size={20} color={couleur || C.marque} />
-      <Text style={styles.statTexte}>{n}</Text>
     </View>
   );
 }
@@ -1190,16 +1172,12 @@ const styles = StyleSheet.create({
   titre: {color: C.texte, fontSize: 21, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
   texteDiscret: {color: C.texteDiscret, fontSize: 13, marginTop: 6, textAlign: 'center'},
-  records: {marginTop: 6, marginBottom: 4},
   record: {color: OR_FONCE, fontSize: 16, fontWeight: '800', marginTop: 6},
   scoreFin: {color: C.texte, fontSize: 48, fontWeight: '900', marginTop: 4},
   lignes: {alignSelf: 'stretch', marginTop: 12, gap: 6},
   ligne: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
   ligneTexte: {color: C.texteDoux, fontSize: 15, flexShrink: 1},
   ligneValeur: {color: C.texte, fontSize: 15, fontWeight: '800', marginLeft: 12},
-  stats: {flexDirection: 'row', gap: 18, marginTop: 4, marginBottom: 2},
-  stat: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  statTexte: {color: C.texte, fontSize: 16, fontWeight: '700'},
   bouton: {alignSelf: 'stretch', marginTop: 14, backgroundColor: C.marque, borderRadius: 14, paddingVertical: 14, alignItems: 'center'},
   boutonSecondaire: {backgroundColor: 'transparent', borderWidth: 1, borderColor: C.bordureForte, marginTop: 10},
   boutonTexte: {color: C.blanc, fontSize: 16, fontWeight: '700'},

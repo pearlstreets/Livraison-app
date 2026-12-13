@@ -43,8 +43,10 @@ import useRecompenses from '../utils/jeux/useRecompenses';
 import ClassementJeu from '../components/jeux/ClassementJeu';
 import HudJeu from '../components/jeux/HudJeu';
 import BandeauClassement, {formaterNombre} from '../components/jeux/BandeauClassement';
-import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
+import {CouchePopups, BanniereRecompense, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import FenetreReprise from '../components/jeux/FenetreReprise';
+import FinPartie from '../components/jeux/FinPartie';
+import AccueilJeu from '../components/jeux/AccueilJeu';
 import SonJeux, {demarrerMusique, arreterMusique, bruit, ReglagesSon} from '../components/jeux/SonJeux';
 import {
   Etage,
@@ -249,7 +251,7 @@ const VUE_DEPART = vueDeCourse(null);
 export default function JeuSommetScreen({navigation}) {
   const insets = useSafeAreaInsets();
   const {t} = useLanguage();
-  const {idUser, connecte} = useCompteJeu();
+  const {idUser} = useCompteJeu();
   const cle = useMemo(() => cleSauvegarde(idUser), [idUser]);
 
   const [etat, setEtat] = useState(null); // sauvegarde ; phase : accueil | jeu | pause | fin
@@ -670,7 +672,8 @@ export default function JeuSommetScreen({navigation}) {
   for (let r = premierRang; r <= dernierRang; r += 1) rangs.push(r);
   const ab = annonceBonusRef.current;
   const annonceBonus = avecCourse && ab && e.t < ab.fin ? ab : null;
-  const fenetre = !enJeu && !reprise.proposition && !alerteCourse;
+  // Rien tant que la sauvegarde n'est pas lue (pas de pause qui clignote avant la reprise).
+  const fenetre = !enJeu && !reprise.proposition && !reprise.enVerification && !alerteCourse;
   const nColis = avecCourse ? e.colis : 0;
   const objets = {
     n: nColis,
@@ -806,56 +809,48 @@ export default function JeuSommetScreen({navigation}) {
         <BanniereRecompense ref={banniereRef} style={styles.banniere} />
       </View>
 
-      {/* Fenêtres : accueil, pause, fin de partie */}
-      {fenetre && (
+      {/* Fenêtres : accueil (AccueilJeu), pause, fin de partie (FinPartie) */}
+      {fenetre && phase === 'accueil' && (
+        <AccueilJeu
+          jeu="sommet"
+          titre={t('jeuxSommetTitre')}
+          consigne={t('jeuxConsigneSommet')}
+          geste="gesture-swipe-horizontal"
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeauClassement}
+          onClassement={ouvrirClassement}
+          onJouer={jouer}
+          onMenu={quitter}
+        />
+      )}
+      {fenetre && phase === 'pause' && (
         <View style={styles.voile}>
           <View style={styles.carte}>
-            {phase === 'accueil' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name="business" size={42} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuxSommetTitre')}</Text>
-                <Text style={styles.texte}>{t('jeuxSommetRegleCourte')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuxSommetResume')}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuJouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {phase === 'pause' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name="pause-circle" size={44} color={C.marque} />
-                <Text style={styles.titre}>{t('jeuEnPause')}</Text>
-                <Text style={styles.texte}>{t('jeuSauvegarde')}</Text>
-                <Text style={styles.texteDiscret}>{t('jeuScore', {n: avecCourse ? e.score : etat.course?.score || 0})}</Text>
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
-                <Bouton secondaire texte={t('jeuxSommetRejouer')} onPress={confirmerNouvellePartie} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
-            {phase === 'fin' && (
-              <>
-                <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
-                <ReglagesSon />
-                <Ionicons name={fin?.record ? 'trophy' : 'alert-circle'} size={44} color={fin?.record ? C.or : C.danger} />
-                <Text style={styles.titre}>{t('jeuxSommetFinTitre')}</Text>
-                {fin?.record && <Text style={[styles.texte, styles.record]}>{t('jeuxSommetNouveauRecord')}</Text>}
-                {fin && <Text style={styles.texte}>{t(cause)}</Text>}
-                <Text style={styles.texte}>{t('jeuScore', {n: fin ? fin.score : score})}</Text>
-                {fin && <Text style={styles.texteDiscret}>{t('jeuxSommetEtageAtteint', {n: fin.etage})}</Text>}
-                {fin && <Text style={styles.texteDiscret}>{t('jeuxSommetColisRamasses', {n: fin.colis})}</Text>}
-                {fin && <RecapRecompenses {...recompenses.recap(fin.score)} record={false} points={fin.score} connecte={connecte} />}
-                <Records etat={etat} t={t} />
-                <Bouton texte={t('jeuxSommetRejouer')} onPress={jouer} />
-                <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
-              </>
-            )}
+            <BoutonClassement onPress={ouvrirClassement} rang={bandeauClassement?.rang} record={bandeauClassement?.record} top1={bandeauClassement?.top1} />
+            <ReglagesSon />
+            <Ionicons name="pause-circle" size={44} color={C.marque} />
+            <Text style={styles.titre}>{t('jeuEnPause')}</Text>
+            <Text style={styles.texte}>{t('jeuSauvegarde')}</Text>
+            <Text style={styles.texteDiscret}>{t('jeuScore', {n: avecCourse ? e.score : etat.course?.score || 0})}</Text>
+            <Records etat={etat} t={t} />
+            <Bouton texte={t('jeuReprendre')} onPress={reprendre} />
+            <Bouton secondaire texte={t('jeuxSommetRejouer')} onPress={confirmerNouvellePartie} />
+            <Bouton secondaire texte={t('jeuQuitter')} onPress={quitter} />
           </View>
         </View>
+      )}
+      {fenetre && phase === 'fin' && (
+        <FinPartie
+          cause={fin ? t(cause) : null}
+          score={fin ? fin.score : score}
+          etoiles={fin ? recompenses.recap(fin.score).etoiles : null}
+          record={!!fin?.record}
+          meilleurScore={etat.meilleurScore}
+          bandeau={bandeauClassement}
+          onClassement={ouvrirClassement}
+          onRejouer={jouer}
+          onMenu={quitter}
+        />
       )}
       <FenetreReprise proposition={alerteCourse ? null : reprise.proposition} onReprendre={reprise.reprendre} onRecommencer={reprise.recommencer} />
       {/* Classement : le jeu reste en pause derrière. */}
@@ -942,7 +937,6 @@ const styles = StyleSheet.create({
   titre: {color: C.texte, fontSize: 21, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
   texteDiscret: {color: C.texteDiscret, fontSize: 13, marginTop: 6, textAlign: 'center'},
-  record: {color: C.or, fontWeight: '800'},
   records: {marginTop: 6, marginBottom: 4},
   bouton: {
     alignSelf: 'stretch',
