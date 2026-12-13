@@ -7,15 +7,25 @@
  * le livreur Pearl Streets. Coordonnées du monde (utils/jeux/sommet.js) :
  * y vers le HAUT, l'écran les convertit avec l'échelle `s`. Thème clair
  * seulement, jamais de fond noir.
+ *
+ * Moteur du 13/12/2026 (utils/jeux/sommet.js), dessiné en simples View (pas
+ * de react-native-svg dans l'app livreur) : volets dont la largeur respire
+ * (dessinés à la largeur ET à la position exactes de la collision, recalculées
+ * à chaque image par le moteur), balcons mobiles (bord doré et flèches),
+ * traînées des rafales annoncées, ciel en bandes selon l'heure (heureCiel).
+ * Chaque objet du moteur est listé dans utils/jeux/rendusDecors.js et marqué
+ * ici par `@rendu <clé>`.
  */
-import React, {memo} from 'react';
-import {View, Image} from 'react-native';
+import React, {memo, useEffect, useRef} from 'react';
+import {View, Image, Animated, Easing, StyleSheet} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {COULEURS_JEUX as C} from '../../utils/jeux/commun';
 import {LOGO_PEARL, RATIO_LOGO} from './FondJeu';
 import {ETAGE, PLAT_H, JOUEUR_L, JOUEUR_H, VX_MAX} from '../../utils/jeux/sommet';
 
 export const OR_SOMMET = '#F2B705';
+const VOLET = '#FF6A13';
+const VOLET_BORD = '#9A3A00';
 const BRAND = C.marque;
 const BLANC = '#FFFFFF';
 
@@ -117,14 +127,57 @@ export const Etage = memo(function Etage({rang, s, p}) {
   );
 });
 
-/** Une plateforme (balcon, nacelle, store, matelas, monte-charge). */
-export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire, s, p}) {
+/** Une plateforme (balcon, nacelle, store, matelas, monte-charge, volet). */
+export const Plateforme = memo(function Plateforme({type, x, y, l, lMax, mobile, rot, dechire, s, p}) {
   const left = x * s;
   const top = -y * s;
   const w = l * s;
   const hh = PLAT_H * s;
   const trait = Math.max(1, 1.5 * s);
+  // @rendu sol : le trottoir, dessiné par l'écran (bandes trottoir et route).
   if (type === 'sol') return null;
+  if (type === 'volet') {
+    // @rendu volet : deux battants qui s'écartent du centre fixe ; la largeur
+    // dessinée est p.l, celle de la collision. Petites pattes de fixation
+    // aux bords grands ouverts (lMax), sous la dalle : repère, pas un appui.
+    const ouvert = Math.max(l, lMax || l) * s;
+    const patte = {
+      position: 'absolute',
+      top: hh,
+      width: Math.max(2, 3 * s),
+      height: 8 * s,
+      backgroundColor: p.console,
+      borderBottomLeftRadius: 2 * s,
+      borderBottomRightRadius: 2 * s,
+    };
+    return (
+      <View style={{position: 'absolute', left, top, width: w, height: hh + 8 * s}}>
+        <View style={[patte, {left: (w - ouvert) / 2}]} />
+        <View style={[patte, {left: (w + ouvert) / 2 - Math.max(2, 3 * s)}]} />
+        <View style={{flexDirection: 'row', height: hh}}>
+          {[0, 1].map(c => (
+            <View
+              key={c}
+              style={{
+                flex: 1,
+                backgroundColor: VOLET,
+                borderWidth: trait,
+                borderColor: VOLET_BORD,
+                borderRadius: 2 * s,
+                flexDirection: 'row',
+                justifyContent: 'space-evenly',
+                overflow: 'hidden',
+              }}>
+              {[0, 1, 2].map(i => (
+                <View key={i} style={{width: Math.max(1, 1.5 * s), backgroundColor: BLANC, opacity: 0.6}} />
+              ))}
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+  // @rendu store
   if (type === 'store') {
     const bandes = 8;
     return (
@@ -138,7 +191,7 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
           flexDirection: 'row',
           borderRadius: 3 * s,
           overflow: 'hidden',
-          opacity: dechire ? 0.7 : 1,
+          opacity: dechire ? 0.7 : 1, // @rendu dechire
           borderWidth: trait,
           borderColor: p.dalleTrait,
           transform: [{rotate: `${dechire ? rot : 0}deg`}],
@@ -157,6 +210,7 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
       </View>
     );
   }
+  // @rendu nacelle
   if (type === 'nacelle') {
     return (
       <View style={{position: 'absolute', left, top: top - 70 * s, width: w, height: 70 * s + hh}}>
@@ -180,6 +234,7 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
       </View>
     );
   }
+  // @rendu monte
   if (type === 'monte') {
     return (
       <View style={{position: 'absolute', left, top: top - 50 * s, width: w, height: 50 * s + hh + 34 * s}}>
@@ -217,6 +272,7 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
       </View>
     );
   }
+  // @rendu balcon @rendu trampo
   const trampo = type === 'trampo';
   const pied = {
     width: 6 * s,
@@ -247,9 +303,13 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
           borderWidth: trait,
           borderColor: p.dalleTrait,
           borderTopWidth: Math.max(1, 3 * s),
-          borderTopColor: p.dalleBord,
-        }}
-      />
+          borderTopColor: mobile ? OR_SOMMET : p.dalleBord,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        {/* @rendu mobile : balcon qui glisse, bord doré et flèches */}
+        {mobile && <MaterialCommunityIcons name="arrow-left-right-bold" size={Math.max(8, 10 * s)} color={OR_SOMMET} />}
+      </View>
       <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 * s}}>
         <View style={pied} />
         <View style={pied} />
@@ -258,6 +318,7 @@ export const Plateforme = memo(function Plateforme({type, x, y, l, rot, dechire,
   );
 });
 
+// @rendu colisListe
 export const Colis = memo(function Colis({x, y, s, p}) {
   const t = 26 * s;
   return (
@@ -269,6 +330,7 @@ export const Colis = memo(function Colis({x, y, s, p}) {
 
 /** Bonus à ramasser : pastille colorée cernée de blanc. */
 export const ObjetBonus = memo(function ObjetBonus({type, x, y, s}) {
+  // @rendu aimant @rendu casque @rendu filet
   const v = BONUS_VUE[type];
   if (!v) return null;
   const t = 30 * s;
@@ -411,3 +473,124 @@ export function Filet({s}) {
     </View>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Ciel en bandes selon l'heure (heureCiel du moteur : jour, coucher, nuit
+// indigo jamais noire, aube), fondu de `de` vers `vers` avec `k`.
+// ---------------------------------------------------------------------------
+
+export const CIELS_COULEURS = {
+  jour: ['#6FBDEB', '#A9DBF5', '#EAF7FF'],
+  coucher: ['#5E5AA8', '#E58A6B', '#FFD08A'],
+  nuit: ['#2B1F66', '#4B2A88', '#8A3F9F'],
+  aube: ['#8E9FDB', '#E9B3B7', '#FFE7C7'],
+};
+
+/** Mélange de deux couleurs #RRGGBB (k = 0 : a, k = 1 : b). */
+export function melange(a, b, k) {
+  const t = Math.max(0, Math.min(1, k || 0));
+  const pa = parseInt(String(a).slice(1), 16);
+  const pb = parseInt(String(b).slice(1), 16);
+  const c = sh => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+  return `#${((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1)}`;
+}
+
+const NB_BANDES = 7;
+function couleurBande(nom, u) {
+  const [a, b, c] = CIELS_COULEURS[nom] || CIELS_COULEURS.jour;
+  return u < 0.5 ? melange(a, b, u / 0.5) : melange(b, c, (u - 0.5) / 0.5);
+}
+
+/** Ciel de la zone de jeu (visible sur les côtés de la façade). `k` arrondi : redessiné par crans. */
+export const CielSommet = memo(function CielSommet({de, vers, k}) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {Array.from({length: NB_BANDES}).map((_, i) => {
+        const u = i / (NB_BANDES - 1);
+        return <View key={i} style={{flex: 1, backgroundColor: melange(couleurBande(de, u), couleurBande(vers, u), k)}} />;
+      })}
+    </View>
+  );
+});
+
+// ---------------------------------------------------------------------------
+// @rendu rafale : traînées qui filent dans le sens du vent. Préavis : elles
+// clignotent, légères ; pendant la rafale : nettes et nombreuses. Boucles
+// natives (useNativeDriver), aucun calcul React par image.
+// ---------------------------------------------------------------------------
+
+const TRAINEES = [0.12, 0.27, 0.41, 0.55, 0.68, 0.82, 0.93];
+
+function Trainee({y, dir, largeur, hauteur, delai, duree, nette}) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const boucle = Animated.loop(
+      Animated.sequence([
+        Animated.delay(delai),
+        Animated.timing(v, {toValue: 1, duration: duree, easing: Easing.linear, useNativeDriver: true}),
+        Animated.timing(v, {toValue: 0, duration: 0, useNativeDriver: true}),
+      ]),
+    );
+    boucle.start();
+    return () => boucle.stop();
+  }, [v, delai, duree]);
+  const long = largeur * 0.32;
+  const translateX = v.interpolate({
+    inputRange: [0, 1],
+    outputRange: dir > 0 ? [-long, largeur + long] : [largeur + long, -long],
+  });
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: y * hauteur,
+        width: long,
+        height: nette ? 3 : 2,
+        borderRadius: 2,
+        backgroundColor: BLANC,
+        opacity: nette ? 0.85 : 0.5,
+        borderWidth: 0.5,
+        borderColor: 'rgba(47,128,237,0.5)',
+        transform: [{translateX}],
+      }}
+    />
+  );
+}
+
+/** Traînées d'une rafale (sens `dir`), clignotantes pendant le préavis. */
+export const Rafale = memo(function Rafale({dir, annonce, largeur, hauteur}) {
+  const clin = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!annonce) {
+      clin.setValue(1);
+      return undefined;
+    }
+    const boucle = Animated.loop(
+      Animated.sequence([
+        Animated.timing(clin, {toValue: 0.25, duration: 220, useNativeDriver: true}),
+        Animated.timing(clin, {toValue: 1, duration: 220, useNativeDriver: true}),
+      ]),
+    );
+    boucle.start();
+    return () => boucle.stop();
+  }, [annonce, clin]);
+  if (!largeur || !hauteur) return null;
+  const liste = annonce ? TRAINEES.filter((_, i) => i % 2 === 0) : TRAINEES;
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: clin}]}>
+      {liste.map((y, i) => (
+        <Trainee
+          key={`${dir}-${annonce ? 'a' : 'r'}-${i}`}
+          y={y}
+          dir={dir}
+          largeur={largeur}
+          hauteur={hauteur}
+          delai={(i * 137) % 400}
+          duree={annonce ? 1100 : 650 + ((i * 53) % 200)}
+          nette={!annonce}
+        />
+      ))}
+    </Animated.View>
+  );
+});
