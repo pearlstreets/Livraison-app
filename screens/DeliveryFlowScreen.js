@@ -22,7 +22,7 @@ import AppareilPhotoIntegre from '../components/AppareilPhotoIntegre';
 import { estCoursier, preuveParPhoto, PastillesColis } from '../components/ColisCoursier';
 import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
-import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour } from '../services/coursierRemise';
+import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode } from '../services/coursierRemise';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
 // (aucun saut possible). 'delivered' est envoyé à part, avec le code.
@@ -1728,7 +1728,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
       {/* Fixed bottom - code step */}
       {step === 'code' && !retour && codeTimer <= 540 && (
-        <View style={ss.bottomBar}>
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
           <Pressable style={[ss.codeProblemBtn, codeTimer === 0 && { borderColor: '#e74c3c', backgroundColor: '#fde8e8' }]} onPress={() => {
             if (codeTimer > 0) {
               Alert.alert(
@@ -1759,14 +1759,14 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
       {/* Retour à l'expéditeur : la photo de remise clôt la course (gain maintenu). */}
       {retour && step !== 'done' && (
-        <View style={ss.bottomBar}>
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
           <SlideButton label={t('courierReturnPhotoSlide')} disabled={retourBusy} onComplete={() => slideRateLimiter(rendreAExpediteur)} color="#f5a623" />
         </View>
       )}
 
       {/* Fixed bottom slide button + cancel */}
       {!retour && (step === 'pickup' || step === 'enroute' || step === 'arrived') && (
-        <View style={ss.bottomBar}>
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
           {/* Envoi coursier : retrait sans ticket ; « laisser à la porte » : la photo clôt la course. */}
           {step === 'pickup' && !coursier && !ticketPhoto && !ticketScanne && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
           {step === 'pickup' && <SlideButton label={t(coursier ? 'courierPickedUp' : 'orderPickedUp')} disabled={!coursier && !ticketPhoto && !ticketScanne && !preuveManquante} onComplete={() => { if (coursier || ticketPhoto || ticketScanne || preuveManquante) slideRateLimiter(nextStep); }} />}
@@ -1952,6 +1952,14 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               disabled={!selectedCodeProblem || codeTicketSending}
               onPress={async () => {
                 const problem = CODE_PROBLEMS.find(p => p.id === selectedCodeProblem);
+                // Envoi coursier, destinataire absent ou refus : retour à
+                // l'expéditeur par le serveur, jamais de clôture locale.
+                const issue = issueProblemeCode({ coursier, probleme: selectedCodeProblem, remisePhoto });
+                if (issue.action === 'retour') {
+                  setShowCodeProblem(false);
+                  passerEnRetour(issue.motif);
+                  return;
+                }
                 // Mappe le type de problème de code → PROBLEM_CHOICES backend.
                 const PROBLEM_MAP = { client_absent: 'client_absent', no_code: 'autre', wrong_code: 'autre', client_refuse: 'autre', other: 'autre' };
                 const problem_type = PROBLEM_MAP[selectedCodeProblem] || 'autre';
@@ -2005,6 +2013,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 setCodeTicketSending(false);
                 markOrderReported(order.id);
                 setShowCodeProblem(false);
+                // Envoi coursier : ticket seul, la course reste ouverte.
+                if (issue.action === 'ticket') {
+                  Alert.alert(t('reportSent'), t('reportSentTicketMsg'));
+                  return;
+                }
                 if (retourne) {
                   courseQuittee.current = true;
                   const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString(), reported: true };
@@ -2016,7 +2029,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               }}
             >
               <Ionicons name="send" size={16} color="#fff" style={{ marginRight: 8 }} />
-              <Text style={ss.codeTicketBtnTxt}>{t('sendAndClose')}</Text>
+              <Text style={ss.codeTicketBtnTxt}>{t(coursier ? 'send' : 'sendAndClose')}</Text>
             </Pressable>
           </View>
         </View>
