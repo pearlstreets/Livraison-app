@@ -19,8 +19,10 @@ import { ticketService } from '../services/ticketService';
 import { etasConnues, surEtas } from '../services/positionLivreur';
 import { prendrePhoto, preparerCamera, envoyerPreuve, renvoyerPreuvesEnAttente, cameraIntegreePrete, prechargerCamera, verifierTicketQr, PREFIXE_TICKET_QR } from '../services/preuvePhoto';
 import AppareilPhotoIntegre from '../components/AppareilPhotoIntegre';
+import { estCoursier, preuveParPhoto, PastillesColis } from '../components/ColisCoursier';
 import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
+import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode } from '../services/coursierRemise';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
 // (aucun saut possible). 'delivered' est envoyé à part, avec le code.
@@ -137,9 +139,15 @@ const WAIT_SECONDS = 7 * 60; // 7 minutes
 
 const CALL_DEADLINE = 4 * 60; // 4 minutes — must call before this
 
-function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy }) {
+// `coursier` : envoi de documents et colis (destinataire sans compte) ;
+// `remisePhoto` : l'expéditeur a choisi « laisser à la porte », la photo
+// remplace le code et se prend dès l'arrivée (ni attente ni rappel d'appel) ;
+// `repliCode` : la photo a échoué, la remise avec le code revient ;
+// `onRetour` : destinataire absent ou refus, l'envoi repart chez l'expéditeur.
+function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy, coursier = false, remisePhoto = false, repliCode = false, onRetour }) {
   const { t } = useLanguage();
   const { ss } = useSS();
+  const options = optionsArrivee({ coursier, remisePhoto, repliCode });
   // Attente comptée depuis l'arrivée chez le client (`debut`, en ms) : le
   // minuteur reprend où il en était après un retour à l'accueil.
   const resteAttente = () => Math.max(0, WAIT_SECONDS - Math.floor((Date.now() - (debut || Date.now())) / 1000));
@@ -162,11 +170,11 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
   // 4 min sans appel : rappel à l'écran seulement (aucun avertissement local,
   // les avertissements viennent du serveur).
   useEffect(() => {
-    if (elapsed >= CALL_DEADLINE && !hasCalled && !warnedRef.current) {
+    if (options.rappelAppel && elapsed >= CALL_DEADLINE && !hasCalled && !warnedRef.current) {
       warnedRef.current = true;
       setShowCallPopup(true);
     }
-  }, [elapsed, hasCalled]);
+  }, [elapsed, hasCalled, options.rappelAppel]);
 
   const mins = Math.floor(remaining / 60);
   const secs = remaining % 60;
@@ -205,6 +213,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       </View>
 
       {/* Compact countdown */}
+      {options.attente && (
       <View style={[ss.countdownCard, { padding: 12 }]}>
         <Text style={[ss.countdownTime, { fontSize: 32, color: timerColor }]}>{timeStr}</Text>
         <View style={[ss.countdownBarBg, { marginTop: 6 }]}>
@@ -214,8 +223,9 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
           {remaining > 0 ? t('timeLeftMinSec', { m: mins, s: secs }) : t('timeUp')}
         </Text>
       </View>
+      )}
 
-      {hasCalled ? (
+      {remisePhoto && !repliCode ? null : hasCalled ? (
         <View style={[ss.tipsCard, { padding: 10, marginBottom: 8 }]}>
           <Ionicons name="checkmark-circle" size={16} color={BRAND} style={{ marginRight: 8 }} />
           <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('calledClient')}</Text>
@@ -223,19 +233,39 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       ) : (
         <View style={[ss.tipsCard, { padding: 10, marginBottom: 8 }]}>
           <Ionicons name="information-circle" size={16} color={BRAND} style={{ marginRight: 8 }} />
-          <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('giveOrderCode')}</Text>
+          <Text style={[ss.tipsText, { fontSize: 12 }]}>{t(coursier ? 'courierCodeHint' : 'giveOrderCode')}</Text>
+        </View>
+      )}
+
+      {/* Envoi « laisser à la porte » : photo du dépôt dès l'arrivée, sans code. */}
+      {remisePhoto && depotPorte && (
+        <View style={[ss.preuveCard, { marginTop: 0, marginBottom: 8 }]}>
+          <Text style={ss.preuveHint}>{t('courierLeaveAtDoorHint')}</Text>
+          <Pressable style={[ss.preuveBtn, depotBusy && { opacity: 0.5 }]} onPress={onDepotPorte} disabled={depotBusy}>
+            <Ionicons name="camera" size={18} color="#fff" style={{ marginRight: 8 }} />
+            <Text style={ss.preuveBtnTxt}>{t('courierLeaveAtDoorBtn')}</Text>
+          </Pressable>
         </View>
       )}
 
       <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={handleCall}>
         <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient') || 'Appeler le client'}</Text>
+        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{coursier ? t('courierCallRecipient') : (t('callTheClient') || 'Appeler le client')}</Text>
       </Pressable>
 
-      <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessage}>
-        <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-        <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-      </Pressable>
+      {options.retourExpediteur && !!onRetour && (
+        <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onRetour}>
+          <Ionicons name="return-down-back-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+          <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(remisePhoto ? 'courierDoorImpossible' : 'courierRecipientAbsent')}</Text>
+        </Pressable>
+      )}
+
+      {!!onMessage && (
+        <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessage}>
+          <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+          <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+        </Pressable>
+      )}
 
       {!!onMessagePro && (
         <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={onMessagePro}>
@@ -247,7 +277,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       {/* Fin de l'attente, client absent : « J'ai déposé la commande », sac
           posé devant la porte, la photo valide la livraison sans code
           (jamais pour une commande avec alcool, cf. validate_depot_porte). */}
-      {remaining === 0 && depotPorte && (
+      {remaining === 0 && depotPorte && !remisePhoto && (
         <View style={ss.preuveCard}>
           <Text style={ss.preuveHint}>{t('bagDoorHint')}</Text>
           <Pressable style={[ss.preuveBtn, depotBusy && { opacity: 0.5 }]} onPress={onDepotPorte} disabled={depotBusy}>
@@ -258,7 +288,7 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
       )}
 
       {/* Call popup overlay */}
-      {showCallPopup && !hasCalled && (
+      {options.rappelAppel && showCallPopup && !hasCalled && (
         <View style={ss.callPopup}>
           <View style={ss.callPopupCard}>
             <Ionicons name="call" size={32} color="#fff" />
@@ -324,7 +354,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     const serveur = order.arrivedAt ? Date.parse(order.arrivedAt) : NaN;
     return Number.isFinite(serveur) ? serveur : (etapeGardee?.arriveeLe || null);
   });
-  const [stepIndex, setStepIndex] = useState(initialStep);
+  // Envoi coursier en retour vers l'expéditeur (gardé sur le téléphone, ou
+  // signalé par le serveur) : l'écran rouvre sur l'étape du retour.
+  const retourInitial = estCoursier(order) && !!(etapeGardee?.retour || order.returnToSender);
+  const [stepIndex, setStepIndex] = useState(() => (
+    retourInitial ? Math.max(initialStep, STEPS.indexOf('arrived')) : initialStep
+  ));
   const [code, setCode] = useState(['', '', '', '']);
   const codeRefs = [useRef(), useRef(), useRef(), useRef()];
   const [hasCalled, setHasCalled] = useState(false);
@@ -423,6 +458,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   const [preuveManquante, setPreuveManquante] = useState(false);
   const [ticketEnvoi, setTicketEnvoi] = useState(null); // 'envoi' | 'envoyee' | 'en_attente' | 'refusee'
   const [depotBusy, setDepotBusy] = useState(false);
+  // Envoi « laisser à la porte » dont la photo a échoué : remise avec le code.
+  const [repliCode, setRepliCode] = useState(false);
   // Appareil photo intégré : consigne affichée (null = fermé).
   const [cameraConsigne, setCameraConsigne] = useState(null);
   // Lecture du QR code du ticket dans l'appareil (retrait seulement) et message affiché.
@@ -500,12 +537,44 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   const REAL_CODE = String(order.delivery_code || '');
   // Options de remise posées par le commerçant (backend handling_options.py).
   const isFragile = !!(order.is_fragile || order.isFragile);
+  // Envoi de documents et colis (sans boutique) : retrait chez l'expéditeur,
+  // sans ticket ; remise au destinataire avec le code, ou photo à la place du
+  // code si l'expéditeur a choisi « laisser à la porte ».
+  const coursier = estCoursier(order);
+  const remisePhoto = preuveParPhoto(order);
+  const contactRetrait = coursier && order.pickupContact ? order.pickupContact : null;
+  const destinataire = coursier && order.recipient ? order.recipient : null;
+  const telExpediteur = String(contactRetrait?.phone || '').replace(/[^0-9+]/g, '');
   const hasAlcohol = !!(order.has_alcohol || order.hasAlcohol);
   const absentPolicy = String(order.absent_policy || order.absentPolicy || 'return');
   // Remise sans code possible seulement si le commerçant l'a prévue ET qu'il
   // n'y a pas d'alcool (contrôle d'âge impossible sans destinataire).
+  // Jamais pour un envoi coursier : destinataire absent = retour à l'expéditeur.
   const canDeliverWhenAbsent =
-    !hasAlcohol && (absentPolicy === 'safe_place' || absentPolicy === 'neighbor');
+    !coursier && !hasAlcohol && (absentPolicy === 'safe_place' || absentPolicy === 'neighbor');
+  // Envoi coursier rapporté à l'expéditeur (destinataire absent, refus ou
+  // dépôt à la porte impossible) : le serveur garde la course active
+  // (`returning`) et donne l'adresse et le contact de l'expéditeur ; le
+  // livreur rend l'envoi, prend la photo de remise, puis le serveur clôt la
+  // course. Gardé sur le téléphone pour une reprise depuis l'accueil.
+  const [retour, setRetour] = useState(retourInitial);
+  const retourRef = useRef(retour);
+  // Dernière version d'entrerRetour (définie plus bas), pour la relecture du statut.
+  const entrerRetourRef = useRef(null);
+  const [retourBusy, setRetourBusy] = useState(false);
+  const [infosRetour, setInfosRetour] = useState(() => etapeGardee?.infosRetour || {
+    address: order.returnAddress || '',
+    lat: order.returnLat ?? null,
+    lng: order.returnLng ?? null,
+    senderName: order.senderName || '',
+    senderPhone: order.senderPhone || '',
+  });
+  // Adresse, position et contact du retour : ceux du serveur, sinon ceux du retrait.
+  const adresseRetour = infosRetour?.address || order.pickupAddress || restaurant;
+  const latRetour = infosRetour?.lat ?? order.pickupLat ?? null;
+  const lngRetour = infosRetour?.lng ?? order.pickupLng ?? null;
+  const nomRetour = infosRetour?.senderName || contactRetrait?.name || '';
+  const telRetour = String(infosRetour?.senderPhone || contactRetrait?.phone || '').replace(/[^0-9+]/g, '');
   // Téléphone client pour un vrai appel (tel:).
   const clientPhone = String(
     order.customerPhone || (order.user_address && order.user_address.phone_number) || ''
@@ -517,6 +586,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       Alert.alert(t('callTheClient'), t('clientPhoneUnavailable'));
     }
   }, [clientPhone, t]);
+  const appelerExpediteur = useCallback(() => {
+    if (telExpediteur) Linking.openURL(`tel:${telExpediteur}`).catch(() => {});
+  }, [telExpediteur]);
 
   // Arrivée chez le client notée une seule fois (minuteur d'attente).
   useEffect(() => {
@@ -555,15 +627,43 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // Course annulée côté serveur : retour à l'accueil, plus d'étape gardée.
   // Une seule fois, même si plusieurs relectures la constatent.
   const courseQuittee = useRef(false);
-  const quitterCourseAnnulee = useCallback(() => {
+  // `annulation` (annulationCourse) : envoi coursier annulé par l'expéditeur
+  // après l'acceptation, le serveur verse le dédommagement (affectation close
+  // en 'delivered') et en donne le montant (cancel_fee_paid). Sans
+  // dédommagement versé par le serveur, aucun n'est annoncé.
+  const quitterCourseAnnulee = useCallback((annulation) => {
     if (courseQuittee.current) return;
     courseQuittee.current = true;
     oublierEtape(cle);
-    const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString() };
-    Alert.alert(t('orderCancelled'), undefined, [
+    const paye = !!(annulation && annulation.paye);
+    const frais = paye && annulation.frais ? annulation.frais : null;
+    const montant = frais ? Number(frais.replace(/[^0-9,.]/g, '').replace(',', '.')) : 0;
+    const cancelledOrder = {
+      ...order,
+      status: 'cancelled',
+      priceText: frais || `${formatAmount(0)} €`,
+      priceEur: Number.isFinite(montant) ? montant : 0,
+      cancelledAt: new Date().toISOString(),
+    };
+    let message;
+    if (frais) message = t('courierCancelledPaid', { amount: frais });
+    else if (paye) message = t('courierCancelledCompensation');
+    Alert.alert(t('orderCancelled'), message, [
       { text: t('ok'), onPress: () => navigation.navigate('OrdersMain', { cancelledOrder }) },
     ]);
   }, [cle, order, t, navigation]);
+
+  // Course relue sur le serveur après un refus « from 'cancelled' » ou
+  // « from 'delivered' » : vrai si elle est annulée (payée ou non), la
+  // course est alors quittée. `annuleeSure` : quitter même si la relecture
+  // échoue (refus « from 'cancelled' »).
+  const quitterSiAnnulee = useCallback(async (annuleeSure) => {
+    const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+    const annulation = annulationCourse(info);
+    if (annulation.annulee) { quitterCourseAnnulee(annulation); return true; }
+    if (annuleeSure) { quitterCourseAnnulee(null); return true; }
+    return false;
+  }, [assignmentId, quitterCourseAnnulee]);
 
   const nextStep = useCallback(async () => {
     if (stepIndex >= STEPS.length - 1 || avanceEnCours.current) return;
@@ -585,10 +685,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             enregistrerEtape(cle, { statut: suivant });
           } catch (e) {
             const dejaLa = /from '(\w+)'/.exec(String(e?.serverMessage || ''));
-            // Course annulée par le client : retour à l'accueil, plus d'étape gardée.
-            if (dejaLa && dejaLa[1] === 'cancelled') {
-              quitterCourseAnnulee();
-              return;
+            // Course annulée par le client : retour à l'accueil, plus d'étape
+            // gardée. Envoi coursier annulé après l'acceptation : le serveur
+            // a clos l'affectation en 'delivered' (dédommagement versé).
+            if (dejaLa && (dejaLa[1] === 'cancelled' || (coursier && dejaLa[1] === 'delivered'))) {
+              if (await quitterSiAnnulee(dejaLa[1] === 'cancelled')) return;
             }
             if (dejaLa && CHAINE_STATUTS.includes(dejaLa[1]) && dejaLa[1] !== statutRef.current) {
               statutRef.current = dejaLa[1];
@@ -615,7 +716,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       }
     }
     setStepIndex(stepIndex + 1);
-  }, [stepIndex, assignmentId, cle, t, quitterCourseAnnulee]);
+  }, [stepIndex, assignmentId, cle, t, coursier, quitterSiAnnulee]);
   // Dernière version de nextStep, pour le bouton Réessayer des alertes.
   const nextStepRef = useRef(nextStep);
   nextStepRef.current = nextStep;
@@ -629,8 +730,22 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     if (!assignmentId || relectureEnCours.current || courseQuittee.current) return;
     relectureEnCours.current = true;
     try {
-      const statut = await deliveryService.getAssignmentStatus(assignmentId);
-      if (statut === 'cancelled') { quitterCourseAnnulee(); return; }
+      const info = infosCourse(await deliveryService.getAssignment(assignmentId));
+      if (!info) return;
+      // Annulée, y compris l'annulation payée au livreur (affectation close
+      // en 'delivered' par le serveur, courier_status 'cancelled').
+      const annulation = annulationCourse(info);
+      if (annulation.annulee) { quitterCourseAnnulee(annulation); return; }
+      // Envoi coursier : retour à l'expéditeur enregistré (réponse perdue,
+      // autre appareil) ou déjà terminé.
+      if (coursier) {
+        const etatRetour = etatRetourServeur(info);
+        if (etatRetour === 'termine') { entrerRetourRef.current?.(info.retour, { termine: true }); return; }
+        if (etatRetour === 'en_cours' && !retourRef.current) { entrerRetourRef.current?.(info.retour); return; }
+      }
+      // Pendant le retour, la course n'avance plus par la chaîne des statuts.
+      if (retourRef.current) return;
+      const statut = info.status;
       if (CHAINE_STATUTS.indexOf(statut) > CHAINE_STATUTS.indexOf(statutRef.current)) {
         statutRef.current = statut;
         enregistrerEtape(cle, { statut });
@@ -639,7 +754,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     } finally {
       relectureEnCours.current = false;
     }
-  }, [assignmentId, cle, quitterCourseAnnulee]);
+  }, [assignmentId, cle, coursier, quitterCourseAnnulee]);
   useEffect(() => {
     if (!assignmentId) return undefined;
     let etat = AppState.currentState;
@@ -659,9 +774,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     navigation.setParams({ currentStep: stepIndex, currentStepLabel: t(STEP_LABEL_KEYS[STEPS[stepIndex]]) });
   }, [stepIndex]);
 
-  const openMap = useCallback((dest) => {
-    const lat = order.dropoffLat;
-    const lng = order.dropoffLng;
+  // `coords` : autre destination que le client (retour chez l'expéditeur).
+  const openMap = useCallback((dest, coords) => {
+    const lat = coords ? coords.lat : order.dropoffLat;
+    const lng = coords ? coords.lng : order.dropoffLng;
     const addr = encodeURIComponent(dest);
     const googleUrl = lat && lng
       ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
@@ -888,10 +1004,15 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // remise sans code (dépôt en lieu sûr, revalidé par le serveur).
   const depotDevantPorte = useCallback(async () => {
     if (depotBusy) return;
-    const uri = await ouvrirCamera(t('bagDoorHint'));
+    const uri = await ouvrirCamera(t(remisePhoto ? 'courierLeaveAtDoorHint' : 'bagDoorHint'));
     if (!uri) return;
-    // Aucune photo possible : le chemin par code reste.
-    if (uri === 'indisponible') { Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused')); return; }
+    // Aucune photo possible : le chemin par code reste (envoi coursier : la
+    // glissière vers le code réapparaît, ou retour à l'expéditeur).
+    const echec = (cleMessage) => {
+      if (remisePhoto) { setRepliCode(true); Alert.alert(t('bagDoorFailedTitle'), t('courierPhotoFailedFallback')); return; }
+      Alert.alert(t('bagDoorFailedTitle'), t(cleMessage));
+    };
+    if (uri === 'indisponible') { echec('bagDoorRefused'); return; }
     const fin = () => setStepIndex(STEPS.indexOf('done'));
     if (!assignmentId) { fin(); return; }
     setDepotBusy(true);
@@ -900,7 +1021,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     const etat = await envoyerPreuve(assignmentId, 'safe_place', uri, { garder: false });
     if (etat !== 'envoyee') {
       setDepotBusy(false);
-      Alert.alert(t('bagDoorFailedTitle'), t('bagDoorPhotoFailed'));
+      echec('bagDoorPhotoFailed');
       return;
     }
     try {
@@ -912,9 +1033,133 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       // Réponse précédente perdue : le serveur a déjà clôturé la course.
       if (String(e?.serverMessage || '').includes("from 'delivered'")) { fin(); return; }
       if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
-      else Alert.alert(t('bagDoorFailedTitle'), t('bagDoorRefused'));
+      else echec('bagDoorRefused');
     }
-  }, [depotBusy, ouvrirCamera, assignmentId, t]);
+  }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t]);
+
+  // Retour à l'expéditeur enregistré par le serveur : étape « Rapportez
+  // l'envoi » avec l'adresse et le contact de l'expéditeur donnés par le
+  // serveur. `termine` : l'envoi est déjà rendu, fin de course.
+  const entrerRetour = useCallback((infos, { termine = false } = {}) => {
+    const lus = infos && typeof infos === 'object' ? infos : {};
+    const suivantes = {
+      address: lus.address || infosRetour?.address || '',
+      lat: lus.lat ?? infosRetour?.lat ?? null,
+      lng: lus.lng ?? infosRetour?.lng ?? null,
+      senderName: lus.senderName || infosRetour?.senderName || '',
+      senderPhone: lus.senderPhone || infosRetour?.senderPhone || '',
+    };
+    retourRef.current = true;
+    enregistrerEtape(cle, { retour: true, infosRetour: suivantes });
+    setInfosRetour(suivantes);
+    setShowCodeProblem(false);
+    setRetour(true);
+    setStepIndex(STEPS.indexOf(termine ? 'done' : 'arrived'));
+  }, [cle, infosRetour]);
+  entrerRetourRef.current = entrerRetour;
+
+  // Destinataire absent, refus, ou dépôt à la porte impossible (envoi
+  // coursier) : statut `returned` avec le motif. Le serveur garde la course
+  // active, prévient l'expéditeur et renvoie son adresse et son contact.
+  // Réponse perdue : la course relue dit si le retour est déjà enregistré.
+  // Réseau coupé ou refus : la course reste à l'étape en cours avec le
+  // message, le livreur réessaie.
+  const passerEnRetour = useCallback(async (motif) => {
+    if (retourBusy || retourRef.current) return;
+    if (!assignmentId) { entrerRetour(null); return; }
+    setRetourBusy(true);
+    try {
+      const res = await deliveryService.updateDeliveryStatus(assignmentId, 'returned', null, null, false, { reason: motif });
+      setRetourBusy(false);
+      const info = infosCourse(res);
+      entrerRetour(info ? info.retour : null);
+    } catch (e) {
+      // L'expéditeur a choisi « laisser à la porte » : dépôt avec photo, ou
+      // « Dépôt à la porte impossible ».
+      if (codeRefus(e, 'sender_chose_leave_at_door')) {
+        setRetourBusy(false);
+        Alert.alert(t('error'), t('courierReturnLeaveAtDoorRefused'));
+        return;
+      }
+      if (!e?.isNetworkError) {
+        const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+        const etat = etatRetourServeur(info);
+        setRetourBusy(false);
+        if (etat === 'annulee') { quitterCourseAnnulee(annulationCourse(info)); return; }
+        if (etat === 'en_cours' || etat === 'termine') { entrerRetour(info.retour, { termine: etat === 'termine' }); return; }
+      } else {
+        setRetourBusy(false);
+      }
+      const raison = typeof e?.serverData?.reason === 'string' && e.serverData.reason.trim() ? e.serverData.reason.trim() : e?.serverMessage;
+      Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : (raison || t('statusUpdateError')));
+    }
+  }, [retourBusy, assignmentId, entrerRetour, quitterCourseAnnulee, t]);
+  const demanderRetour = useCallback(() => {
+    // « Laisser à la porte » : le seul retour possible est le dépôt impossible.
+    if (remisePhoto) {
+      Alert.alert(t('courierReturnConfirmTitle'), t('courierDoorImpossibleMsg'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('courierReturnConfirmBtn'), onPress: () => { passerEnRetour(motifRetour({ remisePhoto: true })); } },
+      ]);
+      return;
+    }
+    Alert.alert(t('courierReturnConfirmTitle'), t('courierReturnConfirmMsg'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('courierReturnReasonAbsent'), onPress: () => { passerEnRetour(motifRetour({})); } },
+      { text: t('courierReturnReasonRefused'), onPress: () => { passerEnRetour(motifRetour({ refus: true })); } },
+    ]);
+  }, [passerEnRetour, remisePhoto, t]);
+
+  // Chez l'expéditeur : photo de la remise (obligatoire), puis le serveur
+  // clôt la course (livreur payé, expéditeur prévenu). Photo impossible ou
+  // non envoyée, refus ou réseau coupé : message, le livreur réessaie.
+  const rendreAExpediteur = useCallback(async () => {
+    if (retourBusy) return;
+    const fin = () => setStepIndex(STEPS.indexOf('done'));
+    if (!assignmentId) { fin(); return; }
+    const uri = await ouvrirCamera(t('courierReturnPhotoHint'));
+    if (!uri) return;
+    if (uri === 'indisponible') { Alert.alert(t('error'), t('courierReturnPhotoFailed')); return; }
+    // Course peut-être déjà close côté serveur (réponse perdue, rejeu réseau) :
+    // on relit l'affectation avant d'afficher une erreur.
+    const relireApresRefus = async () => {
+      const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+      const etatServeur = etatRetourServeur(info);
+      setRetourBusy(false);
+      if (etatServeur === 'annulee') { quitterCourseAnnulee(annulationCourse(info)); return true; }
+      if (etatServeur === 'termine') { fin(); return true; }
+      return false;
+    };
+    setRetourBusy(true);
+    const etat = await envoyerPreuve(assignmentId, 'return_to_sender', uri, { garder: false });
+    if (etat !== 'envoyee') {
+      if (etat === 'refusee' && await relireApresRefus()) return;
+      setRetourBusy(false);
+      Alert.alert(t('error'), t('courierReturnPhotoFailed'));
+      return;
+    }
+    try {
+      await deliveryService.updateDeliveryStatus(assignmentId, 'delivered', null, null, false, { return_to_sender: true });
+      setRetourBusy(false);
+      fin();
+    } catch (e) {
+      // Réponse précédente perdue : le serveur a déjà clos la course.
+      if (codeRefus(e, 'not_returning') || /from '(delivered|returned)'/.test(String(e?.serverMessage || ''))) {
+        if (await relireApresRefus()) return;
+        const info = infosCourse(await deliveryService.getAssignment(assignmentId).catch(() => null));
+        setRetourBusy(false);
+        const annulation = annulationCourse(info);
+        if (annulation.annulee) quitterCourseAnnulee(annulation);
+        else fin();
+        return;
+      }
+      setRetourBusy(false);
+      if (e?.isNetworkError) { Alert.alert(t('error'), t('errorNetwork')); return; }
+      if (codeRefus(e, 'return_photo_required')) { Alert.alert(t('error'), t('courierReturnPhotoRequired')); return; }
+      if (/from 'cancelled'/.test(String(e?.serverMessage || ''))) { await quitterSiAnnulee(true); return; }
+      Alert.alert(t('error'), t('statusUpdateError'));
+    }
+  }, [retourBusy, assignmentId, ouvrirCamera, quitterCourseAnnulee, quitterSiAnnulee, t]);
 
   // Fin de course : retour à l'accueil, la course passe dans l'historique.
   const terminer = useCallback(() => {
@@ -954,7 +1199,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       <ScrollView contentContainerStyle={{ paddingBottom: 20 }} style={{ flex: 1 }} bounces={false} overScrollMode="never" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* Options de remise posées par le commerçant : visibles à chaque étape,
             pour que le livreur sache AVANT le retrait comment manipuler le colis. */}
-        {step !== 'done' && (isFragile || hasAlcohol || absentPolicy !== 'return') && (
+        {/* Envoi coursier : taille, type, pli scellé, fragile, à la porte. */}
+        {step !== 'done' && coursier && (
+          <PastillesColis order={order} compact style={{ paddingHorizontal: 16, marginTop: 10 }} />
+        )}
+        {step !== 'done' && !coursier && (isFragile || hasAlcohol || absentPolicy !== 'return') && (
           <View style={[ss.handlingRow, { paddingHorizontal: 16, marginTop: 10 }]}>
             {isFragile && (
               <View style={ss.handlingChip}>
@@ -987,12 +1236,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 <Image source={{ uri: order.shopImage }} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: dark ? colors.border : '#f0f0f0' }} />
               ) : (
                 <View style={ss.smallIconWrap}>
-                  <MaterialCommunityIcons name="storefront-outline" size={24} color={BRAND} />
+                  <MaterialCommunityIcons name={coursier ? 'package-variant-closed' : 'storefront-outline'} size={24} color={BRAND} />
                 </View>
               )}
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={ss.stepTitleCompact}>{restaurant}</Text>
-                <Text style={ss.stepSubCompact}>{t('pickupOrder')}</Text>
+                <Text style={ss.stepSubCompact}>{t(coursier ? 'courierPickupAtSender' : 'pickupOrder')}</Text>
               </View>
             </View>
 
@@ -1033,6 +1282,34 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               </View>
             </View>
 
+            {/* Envoi coursier : contact de l'expéditeur, accès, colis complet. */}
+            {coursier && (
+              <View style={ss.enrouteDetailCard}>
+                <Text style={ss.preuveHint}>{t('courierPickupHint')}</Text>
+                {!!contactRetrait?.name && (
+                  <View style={ss.enrouteDetailRow}>
+                    <Ionicons name="person-outline" size={14} color={gris('#888')} />
+                    <Text style={ss.enrouteDetailLabel}>{t('courierSender')}</Text>
+                    <Text style={ss.enrouteDetailValue}>{String(contactRetrait.name)}</Text>
+                  </View>
+                )}
+                {!!order.pickupDetails && (
+                  <View style={ss.enrouteDetailRow}>
+                    <Ionicons name="key-outline" size={14} color={gris('#888')} />
+                    <Text style={ss.enrouteDetailLabel}>{t('courierAccess')}</Text>
+                    <Text style={ss.enrouteDetailValue}>{String(order.pickupDetails)}</Text>
+                  </View>
+                )}
+                <PastillesColis order={order} style={{ marginTop: 6 }} />
+              </View>
+            )}
+            {coursier && !!telExpediteur && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={appelerExpediteur}>
+                <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierCallSender')}</Text>
+              </Pressable>
+            )}
+
             {/* Info badges inline */}
             <View style={ss.badgesRow}>
               <View style={ss.infoBadge}>
@@ -1064,8 +1341,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               <Text style={ss.mapBtnTxt}>{t('itinerary')}</Text>
             </Pressable>
 
-            {/* Preuve de retrait : photo du ticket ou du reçu (QR compris). */}
-            {ticketScanne ? (
+            {/* Preuve de retrait : photo du ticket ou du reçu (QR compris).
+                Envoi coursier : aucun ticket, rien à photographier. */}
+            {coursier ? null : ticketScanne ? (
               <View style={[ss.preuveCard, ss.preuveCardOk]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Ionicons name="checkmark-circle" size={22} color={BRAND} style={{ marginRight: 8 }} />
@@ -1171,6 +1449,20 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                   <Text style={ss.enrouteDetailValue}>{order.itemsCount}</Text>
                 </View>
               )}
+              {!!destinataire?.name && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="person-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierRecipient')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(destinataire.name)}</Text>
+                </View>
+              )}
+              {coursier && !!order.deliveryNotes && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="key-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierAccess')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(order.deliveryNotes)}</Text>
+                </View>
+              )}
               {!!order.category && (
                 <View style={ss.enrouteDetailRow}>
                   <Ionicons name="pricetag-outline" size={14} color={gris('#888')} />
@@ -1187,13 +1479,16 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
             <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={callClient}>
               <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient')}</Text>
+              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(coursier ? 'courierCallRecipient' : 'callTheClient')}</Text>
             </Pressable>
 
-            <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
-              <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-            </Pressable>
+            {/* Destinataire d'un envoi : sans compte, donc sans messagerie. */}
+            {!coursier && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
+                <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+              </Pressable>
+            )}
 
             {proChatDispo && (
               <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => openChat('pro')}>
@@ -1205,7 +1500,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
         )}
 
         {/* Step: Arrived */}
-        {step === 'arrived' && (
+        {step === 'arrived' && !retour && (
           <ArrivedStep
             address={address}
             orderId={orderId}
@@ -1215,18 +1510,87 @@ export default function DeliveryFlowScreen({ navigation, route }) {
            
             showCallPopup={showCallPopup}
             setShowCallPopup={setShowCallPopup}
-            onMessage={openChat}
+            onMessage={coursier ? undefined : openChat}
             onMessagePro={proChatDispo ? () => openChat('pro') : undefined}
             onOpenMap={openMap}
             onCall={callClient}
-            depotPorte={!hasAlcohol}
+            coursier={coursier}
+            remisePhoto={remisePhoto}
+            repliCode={repliCode}
+            onRetour={coursier ? demanderRetour : undefined}
+            depotPorte={coursier ? remisePhoto : !hasAlcohol}
             onDepotPorte={depotDevantPorte}
-            depotBusy={depotBusy}
+            depotBusy={depotBusy || retourBusy}
           />
         )}
 
+        {/* Envoi coursier rapporté à l'expéditeur (destinataire absent ou refus). */}
+        {retour && step !== 'done' && (
+          <View style={ss.stepContentCompact}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
+              <View style={[ss.smallIconWrap, { backgroundColor: '#fff3e0' }]}>
+                <Ionicons name="return-down-back" size={24} color="#f5a623" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={ss.stepTitleCompact}>{t('courierReturnTitle')}</Text>
+                <Text style={ss.stepSubCompact}>{t('courierReturnSub')}</Text>
+              </View>
+            </View>
+
+            <View style={ss.arrivedAddrCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={ss.arrivedAddrLabel}>{t('courierReturnAddress')}</Text>
+                <Text style={ss.arrivedAddrText}>{adresseRetour}</Text>
+              </View>
+              <Pressable
+                style={ss.arrivedMapBtn}
+                onPress={() => openMap(adresseRetour, latRetour != null && lngRetour != null ? { lat: latRetour, lng: lngRetour } : { lat: null, lng: null })}
+              >
+                <Ionicons name="navigate" size={16} color="#fff" />
+              </Pressable>
+            </View>
+
+            <View style={ss.enrouteDetailCard}>
+              {!!nomRetour && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="person-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierSender')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(nomRetour)}</Text>
+                </View>
+              )}
+              {!!telRetour && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="call-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('phone')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{telRetour}</Text>
+                </View>
+              )}
+              {!!order.pickupDetails && (
+                <View style={ss.enrouteDetailRow}>
+                  <Ionicons name="key-outline" size={14} color={gris('#888')} />
+                  <Text style={ss.enrouteDetailLabel}>{t('courierAccess')}</Text>
+                  <Text style={ss.enrouteDetailValue}>{String(order.pickupDetails)}</Text>
+                </View>
+              )}
+              <PastillesColis order={order} style={{ marginTop: 6 }} />
+            </View>
+
+            <View style={[ss.tipsCard, { padding: 10, marginBottom: 8 }]}>
+              <Ionicons name="information-circle" size={16} color={BRAND} style={{ marginRight: 8 }} />
+              <Text style={[ss.tipsText, { fontSize: 12 }]}>{t('courierReturnGainKept')}</Text>
+            </View>
+
+            {!!telRetour && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => { Linking.openURL(`tel:${telRetour}`).catch(() => {}); }}>
+                <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierCallSender')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
         {/* Step: Code */}
-        {step === 'code' && (
+        {step === 'code' && !retour && (
           <View style={ss.stepContentCompact}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
               <View style={[ss.smallIconWrap, { backgroundColor: BRAND + '20' }]}>
@@ -1268,18 +1632,32 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
             <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={callClient}>
               <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('callTheClient') || 'Appeler le client'}</Text>
+              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{coursier ? t('courierCallRecipient') : (t('callTheClient') || 'Appeler le client')}</Text>
             </Pressable>
 
-            <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
-              <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
-              <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
-            </Pressable>
+            {!coursier && (
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={openChat}>
+                <Ionicons name="chatbubble-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('customerMessage')}</Text>
+              </Pressable>
+            )}
 
             {proChatDispo && (
               <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => openChat('pro')}>
                 <Ionicons name="storefront-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
                 <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('writeToShop')}</Text>
+              </Pressable>
+            )}
+
+            {/* Envoi coursier : destinataire absent ou refus, retour à l'expéditeur. */}
+            {coursier && (
+              <Pressable
+                style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }, retourBusy && { opacity: 0.5 }]}
+                onPress={demanderRetour}
+                disabled={retourBusy}
+              >
+                <Ionicons name="return-down-back-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
+                <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t(remisePhoto ? 'courierDoorImpossible' : 'courierRecipientAbsent')}</Text>
               </Pressable>
             )}
 
@@ -1304,8 +1682,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <View style={[ss.smallIconWrap, { backgroundColor: BRAND + '20', width: 56, height: 56, borderRadius: 28, marginBottom: 8 }]}>
               <Ionicons name="checkmark-circle" size={36} color={BRAND} />
             </View>
-            <Text style={[ss.doneTitle, { fontSize: 22 }]}>{t('deliveryComplete')}</Text>
-            <Text style={[ss.doneSub, { marginBottom: 12 }]}>{orderId} {t('deliverySuccessMsg')}</Text>
+            <Text style={[ss.doneTitle, { fontSize: 22 }]}>{t(retour ? 'courierReturnedTitle' : 'deliveryComplete')}</Text>
+            <Text style={[ss.doneSub, { marginBottom: 12 }]}>{retour ? `${orderId} ${t('courierReturnedMsg')}` : `${orderId} ${t('deliverySuccessMsg')}`}</Text>
 
             {/* Gain de la course */}
             <View style={[ss.earningsBanner, { marginBottom: 12 }]}>
@@ -1322,7 +1700,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <View style={[ss.summaryCard, { padding: 12, marginBottom: 12 }]}>
               <Text style={[ss.summaryHeader, { fontSize: 14, marginBottom: 6 }]}>{t('summary')}</Text>
               <View style={ss.summaryRow}>
-                <Text style={ss.summaryLabel}>{t('restaurant')}</Text>
+                <Text style={ss.summaryLabel}>{t(coursier ? 'courierSender' : 'restaurant')}</Text>
                 <Text style={ss.summaryValue}>{restaurant}</Text>
               </View>
               <View style={ss.summaryRow}>
@@ -1349,8 +1727,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Fixed bottom - code step */}
-      {step === 'code' && codeTimer <= 540 && (
-        <View style={ss.bottomBar}>
+      {step === 'code' && !retour && codeTimer <= 540 && (
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
           <Pressable style={[ss.codeProblemBtn, codeTimer === 0 && { borderColor: '#e74c3c', backgroundColor: '#fde8e8' }]} onPress={() => {
             if (codeTimer > 0) {
               Alert.alert(
@@ -1379,13 +1757,22 @@ export default function DeliveryFlowScreen({ navigation, route }) {
         </View>
       )}
 
+      {/* Retour à l'expéditeur : la photo de remise clôt la course (gain maintenu). */}
+      {retour && step !== 'done' && (
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
+          <SlideButton label={t('courierReturnPhotoSlide')} disabled={retourBusy} onComplete={() => slideRateLimiter(rendreAExpediteur)} color="#f5a623" />
+        </View>
+      )}
+
       {/* Fixed bottom slide button + cancel */}
-      {(step === 'pickup' || step === 'enroute' || step === 'arrived') && (
-        <View style={ss.bottomBar}>
-          {step === 'pickup' && !ticketPhoto && !ticketScanne && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
-          {step === 'pickup' && <SlideButton label={t('orderPickedUp')} disabled={!ticketPhoto && !ticketScanne && !preuveManquante} onComplete={() => { if (ticketPhoto || ticketScanne || preuveManquante) slideRateLimiter(nextStep); }} />}
+      {!retour && (step === 'pickup' || step === 'enroute' || step === 'arrived') && (
+        <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
+          {/* Envoi coursier : retrait sans ticket ; « laisser à la porte » : la photo clôt la course. */}
+          {step === 'pickup' && !coursier && !ticketPhoto && !ticketScanne && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
+          {step === 'pickup' && <SlideButton label={t(coursier ? 'courierPickedUp' : 'orderPickedUp')} disabled={!coursier && !ticketPhoto && !ticketScanne && !preuveManquante} onComplete={() => { if (coursier || ticketPhoto || ticketScanne || preuveManquante) slideRateLimiter(nextStep); }} />}
           {step === 'enroute' && <SlideButton label={t('iArrived')} onComplete={() => slideRateLimiter(nextStep)} color="#2196F3" />}
-          {step === 'arrived' && <SlideButton label={t('orderGiven')} onComplete={() => slideRateLimiter(nextStep)} color="#f5a623" />}
+          {/* Photo impossible ou refusée : la remise avec le code revient. */}
+          {step === 'arrived' && optionsArrivee({ coursier, remisePhoto, repliCode }).glissiereCode && <SlideButton label={t(remisePhoto ? 'courierHandWithCode' : 'orderGiven')} onComplete={() => slideRateLimiter(nextStep)} color="#f5a623" />}
           <Pressable style={ss.cancelBtn} onPress={() => setShowCancelPopup(true)}>
             <Text style={ss.cancelBtnTxt}>{t('cancelOrder')}</Text>
           </Pressable>
@@ -1565,6 +1952,14 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               disabled={!selectedCodeProblem || codeTicketSending}
               onPress={async () => {
                 const problem = CODE_PROBLEMS.find(p => p.id === selectedCodeProblem);
+                // Envoi coursier, destinataire absent ou refus : retour à
+                // l'expéditeur par le serveur, jamais de clôture locale.
+                const issue = issueProblemeCode({ coursier, probleme: selectedCodeProblem, remisePhoto });
+                if (issue.action === 'retour') {
+                  setShowCodeProblem(false);
+                  passerEnRetour(issue.motif);
+                  return;
+                }
                 // Mappe le type de problème de code → PROBLEM_CHOICES backend.
                 const PROBLEM_MAP = { client_absent: 'client_absent', no_code: 'autre', wrong_code: 'autre', client_refuse: 'autre', other: 'autre' };
                 const problem_type = PROBLEM_MAP[selectedCodeProblem] || 'autre';
@@ -1579,7 +1974,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 // arrived). Refus (409) ou réseau coupé : on reste sur la course
                 // avec l'erreur. Serveur sans cette issue : comportement d'avant.
                 let retourne = false;
-                if (assignmentId && selectedCodeProblem === 'client_absent' && absentPolicy === 'return') {
+                // Envoi coursier : jamais ce retour au commerçant, le retour à
+                // l'expéditeur a son propre bouton.
+                if (assignmentId && !coursier && selectedCodeProblem === 'client_absent' && absentPolicy === 'return') {
                   try {
                     await deliveryService.updateDeliveryStatus(assignmentId, 'returned');
                     retourne = true;
@@ -1616,6 +2013,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 setCodeTicketSending(false);
                 markOrderReported(order.id);
                 setShowCodeProblem(false);
+                // Envoi coursier : ticket seul, la course reste ouverte.
+                if (issue.action === 'ticket') {
+                  Alert.alert(t('reportSent'), t('reportSentTicketMsg'));
+                  return;
+                }
                 if (retourne) {
                   courseQuittee.current = true;
                   const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString(), reported: true };
@@ -1627,7 +2029,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               }}
             >
               <Ionicons name="send" size={16} color="#fff" style={{ marginRight: 8 }} />
-              <Text style={ss.codeTicketBtnTxt}>{t('sendAndClose')}</Text>
+              <Text style={ss.codeTicketBtnTxt}>{t(coursier ? 'send' : 'sendAndClose')}</Text>
             </Pressable>
           </View>
         </View>

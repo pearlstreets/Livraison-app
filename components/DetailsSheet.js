@@ -6,6 +6,7 @@ import { formatKm, formatMinutes, formatTime } from '../lib/i18nFormat';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { ecranDeplie, largeurMoitie, dimensionsReelles } from '../utils/deuxEcrans';
+import { estCoursier, PastillesColis } from './ColisCoursier';
 
 const { height: H } = Dimensions.get('window');
 const SHEET_HEIGHT = Math.round(H * 0.55); // ~55% de l'écran
@@ -84,7 +85,12 @@ export default function DetailsSheet({ visible, order, onClose }) {
 
   // Numéro OFFICIEL de commande (code marchand) — pas l'ID interne.
   const code = order?.orderNumber || pick(order, ['code','id','orderId'], /(code|order.?id)$/i);
-  const category = pick(order, ['category','type','service'], /(category|type|service)/i);
+  // Envoi de documents et colis : expéditeur à la place de la boutique.
+  const coursier = estCoursier(order);
+  const category = coursier ? t('courierLabel') : pick(order, ['category','type','service'], /(category|type|service)/i);
+  // Contacts de l'envoi : seulement une fois la course acceptée (serveur).
+  const contactRetrait = coursier && order?.pickupContact ? order.pickupContact : null;
+  const destinataire = coursier && order?.recipient ? order.recipient : null;
   const merchant = order?.shopName || pick(order, ['restaurant','merchantName','storeName','pickupName'], /(restaurant|merchant|store|pickup).*name/i);
   const shopImage = order?.shopImage || order?.shop_image || '';
   const pickupAddress = order?.pickupAddress || order?.pickup_address || '';
@@ -127,18 +133,33 @@ export default function DetailsSheet({ visible, order, onClose }) {
                 <Image source={{ uri: shopImage }} style={styles.shopImg} />
               ) : (
                 <View style={styles.shopIconWrap}>
-                  <MaterialCommunityIcons name="storefront-outline" size={20} color={BRAND} />
+                  <MaterialCommunityIcons name={coursier ? 'package-variant-closed' : 'storefront-outline'} size={20} color={BRAND} />
                 </View>
               )}
               <Text style={styles.shopName} numberOfLines={2}>{String(merchant)}</Text>
             </View>
           )}
 
-          {/* Adresse de récupération (boutique) */}
+          {/* Envoi coursier : colis (taille, poids, pli scellé, fragile, description). */}
+          {coursier && <PastillesColis order={order} style={styles.colisBox} />}
+
+          {/* Adresse de récupération (boutique, ou expéditeur pour un envoi) */}
           {!!pickupAddress && (
             <View style={styles.row}>
-              <MaterialCommunityIcons name="storefront-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
+              <MaterialCommunityIcons name={coursier ? 'package-variant-closed' : 'storefront-outline'} size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
               <Text style={styles.text}>{String(pickupAddress)}</Text>
+            </View>
+          )}
+          {!!contactRetrait?.name && (
+            <View style={styles.row}>
+              <Ionicons name="person-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
+              <Text style={styles.text}>{t('courierSender')} : {String(contactRetrait.name)}{contactRetrait.phone ? ` · ${contactRetrait.phone}` : ''}</Text>
+            </View>
+          )}
+          {coursier && !!order?.pickupDetails && (
+            <View style={styles.row}>
+              <Ionicons name="key-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
+              <Text style={styles.text}>{String(order.pickupDetails)}</Text>
             </View>
           )}
           {/* Adresse de livraison (client) */}
@@ -148,8 +169,21 @@ export default function DetailsSheet({ visible, order, onClose }) {
               <Text style={styles.text}>{String(deliveryAddress)}</Text>
             </View>
           )}
+          {coursier && !!order?.deliveryNotes && (
+            <View style={styles.row}>
+              <Ionicons name="key-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
+              <Text style={styles.text}>{String(order.deliveryNotes)}</Text>
+            </View>
+          )}
+          {/* Destinataire de l'envoi (coursier) */}
+          {!!destinataire?.name && (
+            <View style={styles.row}>
+              <Ionicons name="person-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
+              <Text style={styles.text}>{t('courierRecipient')} : {String(destinataire.name)}{destinataire.phone ? ` · ${destinataire.phone}` : ''}</Text>
+            </View>
+          )}
           {/* Client */}
-          {!!customer && (
+          {!destinataire?.name && !!customer && (
             <View style={styles.row}>
               <Ionicons name="person-outline" size={18} color={dark ? colors.textSoft : '#333'} style={styles.icon} />
               <Text style={styles.text}>{String(customer)}</Text>
@@ -214,6 +248,7 @@ const makeStyles = (c, dark) => StyleSheet.create({
   shopImg: { width:40, height:40, borderRadius:10, marginRight:10, backgroundColor: dark ? c.border : '#f0f0f0' },
   shopIconWrap: { width:40, height:40, borderRadius:10, marginRight:10, backgroundColor: BRAND+'1A', alignItems:'center', justifyContent:'center' },
   shopName: { fontSize:16, fontWeight:'800', color: c.text, flexShrink:1 },
+  colisBox: { marginBottom: 10 },
   itemsBox: { backgroundColor: dark ? c.bg : '#F7F8FA', borderRadius:12, padding:10, marginTop:8 },
   itemRow: { flexDirection:'row', alignItems:'center', paddingVertical:3 },
   itemQty: { fontWeight:'800', color:BRAND, width:32 },
