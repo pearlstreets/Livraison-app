@@ -22,7 +22,7 @@ export async function resolve(specifier, context, next) {
   return next(specifier, context);
 }`));
 
-const { BASE, affine, quadVertical, quadHorizontal, paraMur, opaciteQuartier, nuance } = await import('../../components/slalom/projection.js');
+const { BASE, affine, quadVertical, quadHorizontal, paraMur, opaciteQuartier, nuance, matriceMur, matriceSol, murDe } = await import('../../components/slalom/projection.js');
 
 /** Applique les transformations comme React Native : la première est la plus extérieure. */
 function appliquer(t, x, y, bh = BASE) {
@@ -131,4 +131,61 @@ test('bande de façade (View de BASE x bh) : coins exacts, chaque rangée fuit v
     const vraie = ((yh - yb) * g.f) / (13.35 + g.recul);
     assert.ok(Math.abs(yb2 - ya - vraie) / vraie < 0.06);
   });
+});
+
+// Feuilles en perspective (iOS) : la matrice 4x4 posée autour du centre de la
+// vue envoie chaque point de la feuille exactement sur sa projection.
+/** Point (px, py) d'une vue ww x hh posée en (0, 0), transformé comme Core Animation (autour du centre). */
+function appliquerMatrice(matrice, ww, hh, px, py) {
+  const m = matrice[0].matrix;
+  const vx = px - ww / 2;
+  const vy = py - hh / 2;
+  const w = vx * m[3] + vy * m[7] + m[15];
+  return [ww / 2 + (vx * m[0] + vy * m[4] + m[12]) / w, hh / 2 + (vx * m[1] + vy * m[5] + m[13]) / w];
+}
+
+// Géométrie de components/SceneSlalom3D.js (geometrie(400, 720)), sans React Native.
+function geoTest(W, H) {
+  const s0 = (0.88 * W) / (3 * 2.2);
+  const hy = Math.round(H * 0.3);
+  return { W, H, cx: W / 2, hy, f: s0 * 7, camH: (H * 0.82 - hy) / s0, recul: 7 };
+}
+
+test('feuille de mur : chaque point tombe sur sa projection, motif de 81 m', () => {
+  const g = geoTest(400, 720);
+  const projete = (X, Y, z) => {
+    const s = g.f / (z + g.recul);
+    return [g.cx + X * s, g.hy + (g.camH - Y) * s];
+  };
+  for (const cote of [-1, 1]) {
+    const mur = murDe(cote, { periode: 3, nb: 27, long: 2.7, derriere: 6, kz: BASE / 2.7 });
+    assert.equal(mur.periode, 81);
+    const X = cote * (6.4 - 0.02);
+    const M = matriceMur(g, X, 13.9, mur, BASE / 13.5);
+    for (const [px, py] of [[0, 0], [mur.ww, 100], [mur.ww * 0.5, 30], [mur.ww * 0.93, 77], [123, 64]]) {
+      const z = mur.zMax - (px / 100) * 2.7;
+      const y = 13.9 - (py / 100) * 13.5;
+      const [ex, ey] = projete(X, y, z);
+      const [ax, ay] = appliquerMatrice(M, mur.ww, 100, px, py);
+      assert.ok(Math.abs(ax - ex) < 1e-6 * Math.max(1, Math.abs(ex)), `x ${ax} != ${ex}`);
+      assert.ok(Math.abs(ay - ey) < 1e-6 * Math.max(1, Math.abs(ey)), `y ${ay} != ${ey}`);
+    }
+  }
+});
+
+test('feuille de chaussée : chaque point tombe sur sa projection', () => {
+  const g = geoTest(400, 720);
+  const kx = 10 / 0.12;
+  const kz = 100 / 2.6;
+  const sol = { ww: 2 * 1.3 * kx, hh: (79 + 6) * kz, kx, kz, x: 1.3, loin: 79 };
+  const M = matriceSol(g, sol);
+  for (const [px, py] of [[0, 0], [sol.ww, sol.hh], [sol.ww / 2, sol.hh * 0.9], [40, 1200]]) {
+    const z = sol.loin - py / sol.kz;
+    const s = g.f / (z + g.recul);
+    const ex = g.cx + (px / sol.kx - sol.x) * s;
+    const ey = g.hy + g.camH * s;
+    const [ax, ay] = appliquerMatrice(M, sol.ww, sol.hh, px, py);
+    assert.ok(Math.abs(ax - ex) < 1e-6 * Math.max(1, Math.abs(ex)));
+    assert.ok(Math.abs(ay - ey) < 1e-6 * Math.max(1, Math.abs(ey)));
+  }
 });
