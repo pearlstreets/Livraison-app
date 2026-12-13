@@ -22,6 +22,9 @@
  * Son : musique propre au jeu et bruitages (components/SonJeux.js). Partie
  * sauvegardée à la pause et à chaque niveau réussi, reprise possible.
  * Décor toujours clair : salle de sport, planche avec le petit logo Pearl Streets.
+ * Variété (13/12/2026, repris d'AppUser) : dès le niveau 4, le mouvement du
+ * panier (doux, saccadé ou en vagues), son départ et sa distance dépendent de
+ * la graine de la partie ; dès le niveau 8, le cercle rétrécit.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated, Easing } from 'react-native';
@@ -218,7 +221,7 @@ export default function JeuBasketScreen({ navigation }) {
         trainee[i].s.setValue(q.s * (1 - (i + 1) * 0.13));
       }
     }
-    const c = coucheBalle(b, hxActuel(), reglagesRef.current.distance);
+    const c = coucheBalle(b, hxActuel(), reglagesRef.current.distance, reglagesRef.current.rayon);
     if (c !== planRef.current) {
       planRef.current = c;
       if (monteRef.current) setPlan(c);
@@ -299,7 +302,7 @@ export default function JeuBasketScreen({ navigation }) {
     sauverPartie(JEU, user?.id, etatSauvegarde(p, 0));
     bruit('niveau');
     vibrer(true);
-    if (monteRef.current) setPalier({ ...fait, suivant: reglagesNiveau(p.niveau) });
+    if (monteRef.current) setPalier({ ...fait, suivant: reglagesNiveau(p.niveau, p.graine) });
     changerPhase('palier');
   }, [arreterChrono, arreterMouvement, changerPhase, terminer, user?.id]);
 
@@ -423,7 +426,7 @@ export default function JeuBasketScreen({ navigation }) {
   // ---- Niveaux et parties ----
   const preparerNiveau = useCallback((tempsMs) => {
     const p = partieRef.current;
-    reglagesRef.current = reglagesNiveau(p.niveau);
+    reglagesRef.current = reglagesNiveau(p.niveau, p.graine);
     restantRef.current = tempsMs ?? reglagesRef.current.duree * 1000;
     finChronoRef.current = null;
     tempsEcouleRef.current = false;
@@ -586,7 +589,8 @@ export default function JeuBasketScreen({ navigation }) {
 
   const avantClassement = useCallback(() => envoyerRecordEnAttente(JEU, user?.id), [user?.id]);
 
-  const reg = useMemo(() => reglagesNiveau(niveau), [niveau]);
+  const graine = partieRef.current.graine;
+  const reg = useMemo(() => reglagesNiveau(niveau, graine), [niveau, graine]);
   const mult = multiplicateur(serie);
   const enFeu = serie >= 3;
   const diamBase = taille.h ? diametreBalle(0, taille.h) : 0;
@@ -796,6 +800,7 @@ export default function JeuBasketScreen({ navigation }) {
 
 // Ce qui change au niveau suivant (fenêtre « Niveau réussi »).
 function astuceNiveau(r) {
+  if (r.rayon < RAYON_CERCLE && r.niveau === 8) return 'jeuxBasketPlusEtroit';
   if (r.ventForce > 0) return 'jeuxBasketAvecVent';
   if (r.amplitude > 0) return 'jeuxBasketMouvant';
   if (r.niveau > 1) return 'jeuxBasketPlusLoin';
@@ -835,7 +840,7 @@ const Panier = memo(function Panier({ l, h, reglages, phase, filet, partie }) {
     }
     return phase.interpolate({ inputRange: entree, outputRange: sortie });
   }, [phase, reglages, s]);
-  const lc = 2 * RAYON_CERCLE * s;
+  const lc = 2 * (reglages.rayon || RAYON_CERCLE) * s;
   const hc = lc * RATIO_CERCLE;
   const ep = Math.max(2, 0.025 * s);
   const style = [StyleSheet.absoluteFill, { transform: [{ translateX }] }];
