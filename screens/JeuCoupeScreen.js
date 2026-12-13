@@ -476,8 +476,6 @@ export default function JeuCoupeScreen({navigation}) {
       bruit('perdu');
       const avant = recordsRef.current;
       const apres = recordsApres(avant, res.score, res.vague);
-      if (apres.meilleurScore > avant.meilleurScore && avant.meilleurScore > 0)
-        bruit('record');
       if (
         apres.meilleurScore !== avant.meilleurScore ||
         apres.meilleurNiveau !== avant.meilleurNiveau
