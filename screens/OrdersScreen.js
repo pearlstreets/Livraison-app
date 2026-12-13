@@ -269,6 +269,17 @@ function estVehiculeInadapte(e) {
   return [e.code, d.code, d.error, d.reason].some((v) => v === 'vehicle_cannot_carry');
 }
 
+// Refus 409 d'attente à l'acceptation : acceptation déjà en cours, course
+// réservée quelques secondes à un autre livreur. La course reste disponible,
+// rien n'est retiré.
+function estAttenteAcceptation(e) {
+  if (e?.status !== 409) return false;
+  const d = e.serverData || {};
+  if ([e.code, d.code].some((v) => v === 'acceptation_en_cours' || v === 'reservee_autre_livreur')) return true;
+  const msg = String(d.message || '');
+  return msg.includes('acceptation est déjà en cours') || msg.includes('reserved for another driver');
+}
+
 // Relève des courses : 15 s, 30 s quand le temps réel est connecté.
 const RELEVE_MS = 15000;
 const RELEVE_TEMPS_REEL_MS = 30000;
@@ -525,6 +536,13 @@ export default function OrdersScreen({ navigation, route }) {
         setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
         Alert.alert(t('error'), t('acceptDriverOffline'));
         if (typeof refreshProfile === 'function') refreshProfile().catch(() => {});
+        return false;
+      }
+      // Attente côté serveur (acceptation en cours, course réservée) : la
+      // course reste proposée, le livreur réessaie.
+      if (estAttenteAcceptation(e)) {
+        setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
+        Alert.alert(e.serverMessage || t('retry'));
         return false;
       }
       // Course prise par un autre livreur, retirée ou refusée pour ce
