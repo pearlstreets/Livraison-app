@@ -816,3 +816,55 @@ test('sauvegarde : graine gardée, ancienne sauvegarde sans graine relue sans pl
   assert.equal(resume(a), resume(b));
   assert.equal(S.instantaneCourse(a).graine, 777);
 });
+
+test('réouverture après une partie finie : écran d accueil, record gardé, jamais « Partie terminée, 0 points »', async () => {
+  const relue = S.nettoyerSauvegarde({ phase: 'fin', course: null, meilleurScore: 412, meilleurNiveau: 3 });
+  assert.equal(relue.phase, 'accueil');
+  assert.equal(relue.course, null);
+  assert.equal(relue.meilleurScore, 412);
+  assert.equal(relue.meilleurNiveau, 3);
+  // Par le stockage, comme à la réouverture de l'écran.
+  const cle = S.cleSauvegarde('fin-test');
+  await S.enregistrerPartie(cle, { ...S.sauvegardeNeuve(), phase: 'fin', meilleurScore: 88 });
+  const lue = await S.chargerPartie(cle);
+  assert.equal(lue.phase, 'accueil');
+  assert.equal(lue.meilleurScore, 88);
+});
+
+test('rendu fluide : positions publiées en une valeur, empreintes stables tant que rien ne change', () => {
+  const vide = S.vueDeCourse(null);
+  assert.equal(vide.cam, 0);
+  assert.equal(vide.j.x, MONDE_L / 2);
+  assert.deepEqual(vide.pl, {});
+  const e = partieNeuve(640, hasardGraine(7));
+  const v = S.vueDeCourse(e);
+  for (const pl of e.plateformes) assert.deepEqual(v.pl[pl.id], [pl.x, pl.y, pl.rot || 0]);
+  for (const c of e.colisListe) assert.deepEqual(v.co[c.id], [c.x, c.y]);
+  assert.ok(Number.isFinite(v.j.penche));
+  const ks = S.empreinteScene(e);
+  const ke = S.empreinteEcran(e, 640, null);
+  // Une image où le livreur et la caméra bougent un peu : aucune des deux empreintes ne change.
+  e.joueur.x += 3;
+  e.joueur.y += 2;
+  e.cam += 1;
+  assert.equal(S.empreinteScene(e), ks);
+  assert.equal(S.empreinteEcran(e, 640, null), ke);
+  assert.notDeepEqual(S.vueDeCourse(e).j, v.j);
+  // Score ou objet ramassé : l'écran ou la scène se redessine.
+  e.score += 5;
+  assert.notEqual(S.empreinteEcran(e, 640, null), ke);
+  e.colisListe.pop();
+  assert.notEqual(S.empreinteScene(e), ks);
+  // Partie jouée longtemps : la scène se redessine bien moins souvent qu'à chaque image.
+  const f = partieNeuve(640, hasardGraine(42));
+  let k = S.empreinteScene(f);
+  let changements = 0;
+  const N = 600;
+  for (let i = 0; i < N && f.phase !== 'fin'; i += 1) {
+    avancer(f, 1 / 60, i % 120 < 60 ? 1 : -1);
+    const k2 = S.empreinteScene(f);
+    if (k2 !== k) changements += 1;
+    k = k2;
+  }
+  assert.ok(changements < N / 3, `scène redessinée ${changements} fois sur ${N} images`);
+});
