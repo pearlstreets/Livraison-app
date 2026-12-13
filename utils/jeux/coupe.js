@@ -45,6 +45,14 @@
  * (vague 7), éclair (arcs bas et rapides, vague 9). Dès la vague 12, une
  * vague sur quatre environ (de plus en plus souvent) part aussi plus vite.
  *
+ * Vent (13/12/2026, plus dur et plus varié) : dès la vague VAGUE_PREMIER_VENT,
+ * certaines vagues (de plus en plus souvent) soufflent d'un côté. Tout ce qui
+ * vole dans la vague suit alors une courbe (accélération latérale constante)
+ * qui part et arrive aux mêmes points qu'en air calme : rien ne sort de
+ * l'écran (départs et arrivées écartés des bords d'autant que la courbe se
+ * creuse), et le contrôle « fruit tranchable » tient compte de la courbe.
+ * Le vent est tiré de la graine de la partie (même suite à graine égale).
+ *
  * Score borné à SCORE_MAX (plafond proposé au serveur pour 'coupe').
  *
  * Records du téléphone (fin du fichier) : un objet par compte,
@@ -74,6 +82,8 @@ export const DUREE_DOUBLE = 7; // s de jeu
 export const DUREE_VOL_MIN = 1.28; // s : aucun vol plus court (borne de temps de réaction)
 export const ECART_ESCORTE = 180; // distance entre un fruit et le colis qui l'escorte
 export const SCORE_MAX = 50000; // plafond proposé au serveur (même valeur que côté livreur)
+export const VAGUE_PREMIER_VENT = 10;
+export const DERIVE_MAX = 0.12; // creux maximal de la courbe due au vent, en part de la largeur
 // Tolérance de la lame : un peu généreuse sur les fruits, indulgente sur les colis.
 const MARGE_FRUIT = 1.12;
 const MARGE_FRAGILE = 0.8;
@@ -155,7 +165,29 @@ export function reglagesVague(v) {
     motifs: MOTIFS.filter(x => x.des <= n).map(x => x.nom),
     rapide:
       n < 12 ? 0 : Math.min(0.6, 0.25 + 0.35 * borner((n - 12) / 40, 0, 1)),
+    // Vent : chance qu'une vague souffle et creux de la courbe (part de la largeur).
+    probaVent:
+      n < VAGUE_PREMIER_VENT
+        ? 0
+        : Math.min(0.7, 0.35 + 0.35 * borner((n - VAGUE_PREMIER_VENT) / 30, 0, 1)),
+    derive:
+      n < VAGUE_PREMIER_VENT
+        ? 0
+        : 0.06 + (DERIVE_MAX - 0.06) * borner((n - VAGUE_PREMIER_VENT) / 30, 0, 1),
   };
+}
+
+/**
+ * Accélération latérale (unités/s²) d'un vol de `duree` secondes pour un vent
+ * m.vent (-1 à 1, 0 = calme) : la courbe se creuse de |vent| x derive x largeur.
+ */
+function accelVent(m, duree) {
+  if (!m.vent || !(duree > 0)) return 0;
+  return (8 * m.vent * reglagesVague(m.vague).derive * m.largeur) / (duree * duree);
+}
+/** Creux (unités) de la courbe d'un vol soumis à l'accélération ax. */
+function creuxVent(ax, duree) {
+  return (Math.abs(ax) * duree * duree) / 8;
 }
 
 /** Motif de la vague : le nouveau la première fois, sinon jamais le précédent. */
@@ -235,7 +267,9 @@ function departsFruits(m, r, motif, nb, vol) {
  */
 function escorter(m, depart) {
   const l = m.largeur;
-  const bord = Math.min(RAYON_FRUIT + 6, l / 2);
+  // Même vol pour le fruit et son colis : même courbe de vent, bords écartés d'autant.
+  const duree = Math.max(DUREE_VOL_MIN, reglagesVague(m.vague).duree * depart.vol);
+  const bord = Math.min(RAYON_FRUIT + 6 + creuxVent(accelVent(m, duree), duree), l / 2);
   const ecart = Math.max(0, Math.min(ECART_ESCORTE, l - 2 * bord));
   const gauche = bord + aleatoire(m) * Math.max(0, l - 2 * bord - ecart);
   const droite = gauche + ecart;
@@ -314,6 +348,7 @@ export function creerMonde(largeur, graine = Date.now()) {
     ralenti: 0, // s de ralenti restantes
     double: 0, // s de points doublés restantes
     bouclier: false, // un colis fragile sera pardonné
+    vent: 0, // vent de la vague en cours : -1 (vers la gauche) à 1 (vers la droite)
     vagueBonus: -99, // dernière vague où un bonus est parti
     objets: [], // fruits et colis fragiles entiers
     morceaux: [], // moitiés de fruits qui retombent
@@ -346,7 +381,10 @@ function rayonType(type) {
 function completerTrajet(m, d, r) {
   const l = m.largeur;
   const debutant = m.vague <= 1;
-  const bord = Math.min(rayonType(d.type) + 6, l / 2);
+  d.vol = d.vol ?? 0.92 + aleatoire(m) * 0.16;
+  d.duree = Math.max(DUREE_VOL_MIN, r.duree * d.vol);
+  d.ax = accelVent(m, d.duree);
+  const bord = Math.min(rayonType(d.type) + 6 + creuxVent(d.ax, d.duree), l / 2);
   d.x0 = borner(
     d.x0 ??
       l * (debutant ? 0.3 + aleatoire(m) * 0.4 : 0.12 + aleatoire(m) * 0.76),
@@ -360,8 +398,6 @@ function completerTrajet(m, d, r) {
     l - bord,
   );
   d.sommet = d.sommet ?? 0.52 + aleatoire(m) * 0.33;
-  d.vol = d.vol ?? 0.92 + aleatoire(m) * 0.16;
-  d.duree = Math.max(DUREE_VOL_MIN, r.duree * d.vol);
   return d;
 }
 
@@ -372,8 +408,10 @@ function positionDepart(d, t) {
   const demi = d.duree / 2;
   const s = HAUTEUR * d.sommet;
   const g = (2 * s) / (demi * demi);
+  const ax = d.ax || 0;
   return {
-    x: d.x0 + ((d.xFin - d.x0) / d.duree) * u,
+    // Sous le vent : même départ, même arrivée, courbe creusée de ax.
+    x: d.x0 + ((d.xFin - d.x0) / d.duree) * u + (ax * u * (u - d.duree)) / 2,
     y: HAUTEUR + rayonType(d.type) - (g * demi * u - (g * u * u) / 2),
   };
 }
@@ -413,6 +451,12 @@ export function nouvelleVague(m, ev) {
   const r = reglagesVague(m.vague);
   const motif = choisirMotif(m, m.vague);
   m.motif = motif;
+  // Vent de la vague (jamais pendant la toute première vague d'un motif neuf).
+  const neuf = MOTIFS.some(x => x.des === m.vague);
+  m.vent =
+    !neuf && r.probaVent > 0 && aleatoire(m) < r.probaVent
+      ? (aleatoire(m) < 0.5 ? -1 : 1) * (0.6 + 0.4 * aleatoire(m))
+      : 0;
   let nbFragiles = 0;
   if (r.maxFragiles > 0 && aleatoire(m) < r.probaFragile)
     nbFragiles = 1 + Math.floor(aleatoire(m) * r.maxFragiles);
@@ -465,7 +509,7 @@ export function nouvelleVague(m, ev) {
   // Cœur et bonus : n'importe quand pendant la vague.
   for (const x of autres) if (x.delai == null) x.delai = aleatoire(m) * fin0;
   m.file = fruits.concat(autres).sort((a, b) => a.delai - b.delai);
-  ev.push({type: 'vague', n: m.vague});
+  ev.push({type: 'vague', n: m.vague, vent: m.vent});
 }
 
 /**
@@ -485,8 +529,14 @@ export function lancer(m, type, trajet = {}) {
         : estBonus(type)
           ? RAYON_BONUS
           : RAYON_FRUIT;
-  // Départ et arrivée bornés : l'objet entier reste dans la largeur de l'écran.
-  const bord = Math.min(rayon + 6, l / 2);
+  const duree = Math.max(
+    DUREE_VOL_MIN,
+    r.duree * (trajet.vol ?? 0.92 + aleatoire(m) * 0.16),
+  );
+  // Vent : accélération du trajet prévu, sinon celle de la vague en cours.
+  const ax = trajet.ax ?? accelVent(m, duree);
+  // Départ et arrivée bornés : l'objet entier reste dans la largeur de l'écran, courbe comprise.
+  const bord = Math.min(rayon + 6 + creuxVent(ax, duree), l / 2);
   const x0 = borner(
     trajet.x0 ??
       l * (debutant ? 0.3 + aleatoire(m) * 0.4 : 0.12 + aleatoire(m) * 0.76),
@@ -501,10 +551,6 @@ export function lancer(m, type, trajet = {}) {
   );
   // Sommet entre 52 % et 85 % de la hauteur (mesuré depuis le bas), sauf motif.
   const sommet = HAUTEUR * (trajet.sommet ?? 0.52 + aleatoire(m) * 0.33);
-  const duree = Math.max(
-    DUREE_VOL_MIN,
-    r.duree * (trajet.vol ?? 0.92 + aleatoire(m) * 0.16),
-  );
   const demi = duree / 2;
   const g = (2 * sommet) / (demi * demi);
   const o = {
@@ -514,9 +560,10 @@ export function lancer(m, type, trajet = {}) {
     r: rayon,
     x: x0,
     y: HAUTEUR + rayon,
-    vx: (xFin - x0) / duree,
+    vx: (xFin - x0) / duree - (ax * duree) / 2,
     vy: -g * demi,
     g,
+    ax,
     rot:
       type === 'coeur' || estBonus(type)
         ? (aleatoire(m) - 0.5) * 30
@@ -743,6 +790,7 @@ export function avancer(m, dtBrut) {
   const restants = [];
   for (const o of m.objets) {
     o.vy += o.g * dm;
+    if (o.ax) o.vx += o.ax * dm;
     o.x += o.vx * dm;
     o.y += o.vy * dm;
     o.rot += o.vr * dm;
