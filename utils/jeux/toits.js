@@ -40,6 +40,23 @@
  * écarte en leur sautant dessus), bâches tendues sur un toit large (elles
  * renvoient le livreur assez haut pour une rangée de colis hors de portée
  * d'un saut), et colis en arc au-dessus des trous, sur la courbe du saut.
+ *
+ * Niveaux conçus (13/12, « trop barbant, toujours la même chose ») :
+ *  - Mondes (`CHAPITRES`, NIVEAUX_PAR_MONDE = 4) : chaque monde introduit UNE
+ *    mécanique (toits fragiles, plateformes mobiles, eau, gouttières, vent,
+ *    glace…), d'abord en douceur au niveau 1 du monde, puis mêlée aux
+ *    précédentes ; le niveau 4 est le château : arène finale et drone géant
+ *    (`boss`) à battre en lui sautant dessus quand il pique. Un nouveau gêneur
+ *    par monde (chat qui bondit, rival qui fonce, mouette qui pique, arroseur
+ *    qui lance des bombes à eau).
+ *  - Morceaux (`MORCEAUX`) : 26 passages conçus à la main (cascade de toits
+ *    fragiles, couloir de pigeons, trampolines, cachette au-dessus d'une
+ *    bâche, montagnes russes de nacelles, escalade de gouttières, rafales…),
+ *    tirés selon la graine de la partie avec un rythme tension / répit qui se
+ *    resserre au fil des niveaux.
+ *  - Drapeau de mi-parcours (`drapeaux`) : après une vie perdue, on repart du
+ *    dernier drapeau pris (ou du départ). 3 colis dorés cachés (`speciaux`) et
+ *    1 à 3 étoiles en fin de niveau (livré, 3 colis dorés, aucune vie perdue).
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -112,7 +129,7 @@ export const VIES = 3;
 const RESERVE_TEMPS = 12; // secondes rendues après un chrono épuisé
 export const MARGE_SAUT = 24; // saut faisable même déclenché 24 unités trop tôt
 
-export const PALIER_PIECES = 10; // tous les 10 colis : une vie, sinon un aimant
+export const PALIER_PIECES = 25; // tous les 25 colis : une vie, sinon un aimant (10 rendait le jeu sans enjeu)
 export const INVUL_REPRISE = 2; // secondes d'invincibilité après la reprise
 export const DUREES = { aimant: 8, vol: 5, etoile: 6, double: 10, sprint: 6, doubleSaut: 10 };
 export const BONUS_CAISSE = ['taille', 'vol', 'etoile', 'chrono', 'double'];
@@ -142,8 +159,15 @@ export const POINTS = {
   pigeon: 120,
   trottinette: 150,
   chat: 150,
+  rival: 200,
+  arroseur: 200,
+  mouette: 150,
   livraison: 500,
   seconde: 20,
+  special: 1000, // colis doré caché
+  bossCoup: 300,
+  boss: 2000,
+  etoile: 500, // par étoile en plus de la première
 };
 
 export const TAILLES = {
@@ -151,6 +175,12 @@ export const TAILLES = {
   pigeon: { w: 22, h: 16 },
   trottinette: { w: 28, h: 24 },
   chat: { w: 24, h: 18 },
+  rival: { w: 28, h: 26 },
+  arroseur: { w: 24, h: 30 },
+  mouette: { w: 26, h: 16 },
+  ballon: { w: 12, h: 12 },
+  bombe: { w: 14, h: 14 },
+  special: 20,
   colis: 18,
   boite: 22,
   porte: { w: 34, h: 50 },
@@ -524,6 +554,49 @@ export function peutGrimper(a, b) {
   return false;
 }
 
+/**
+ * Cachette : renvoyé par la bâche (debout dessus, à l'arrêt ou lancé), droite
+ * maintenue puis freinée au-dessus de `plat`. Vrai si on se pose sur `plat`.
+ */
+export function peutRebondir(toit, bache, plat) {
+  return [0, VITESSE].every((v0) => {
+    const j = nouveauJoueur(bache.x + bache.w / 2 - LARGEUR / 2, hautDe(toit));
+    j.vx = v0;
+    j.vy = BACHE;
+    const cmd = { gauche: false, droite: true, sautTenu: false };
+    for (let t = 0; t < 3; t += PAS_MAX) {
+      const centre = plat.x + plat.w / 2 - LARGEUR / 2;
+      if (j.vy < 0 && j.x >= centre - 4) {
+        cmd.droite = false;
+        cmd.gauche = j.vx > 0;
+      }
+      physiqueJoueur(j, [toit, plat], [], cmd, PAS_MAX);
+      if (j.sol === plat) return true;
+      if (t > 0.05 && j.sol === toit) return false;
+    }
+    return false;
+  });
+}
+
+/** Redescente d'une passerelle vers le toit dessous, en courant vers la droite : on retombe sur le toit. */
+export function peutRedescendre(plat, toit) {
+  const j = nouveauJoueur(plat.x + plat.w - LARGEUR - 2, plat.y);
+  j.sol = plat;
+  j.vx = VITESSE;
+  for (let t = 0; t < 3; t += PAS_MAX) {
+    physiqueJoueur(j, [toit, plat], [], { gauche: false, droite: true, sautTenu: false }, PAS_MAX);
+    if (j.sol === toit) return j.x + LARGEUR <= toit.x + toit.w - 8;
+    if (j.y < LIMITE_CHUTE) return false;
+  }
+  return false;
+}
+
+/** Intensité d'une rafale (0 à 1) à l'instant t : elle souffle la moitié de sa période. */
+export function ventSouffle(v, t) {
+  const u = (((t / v.periode + (v.phase || 0)) % 1) + 1) % 1;
+  return u < 0.5 ? Math.sin((Math.PI * u) / 0.5) : 0;
+}
+
 /** Oxygène après `dt` : il baisse tête sous l'eau d'un bassin profond, remonte ailleurs. */
 export function majOxygene(o, j, eau, dt) {
   const sous = !!(eau && eau.profond && j.y + HAUTEUR * 0.8 < eau.eau);
@@ -667,14 +740,12 @@ function entre(rng, min, max) {
 }
 
 /**
- * Mondes : un nouveau monde à chaque niveau (NIVEAUX_PAR_MONDE), choisi d'après
- * le terrain du niveau (`TERRAINS[].mondes`, un par tour de 8 niveaux) : deux
- * niveaux qui se suivent n'ont jamais le même monde. Chaque monde : ambiance de base
- * (`decor` : jour, soir, nuit, pluie, lue par la palette du décor), motifs des
- * toits (un par niveau du monde), couleurs propres (ciel, immeubles, toits) et
- * éléments de fond (`elements` : dessinés au loin ; `particules` : à l'écran).
+ * Mondes visuels : ambiance de base (`decor` : jour, soir, nuit, pluie, lue par
+ * la palette du décor), motifs des toits, couleurs propres (ciel, immeubles,
+ * toits) et éléments de fond (`elements` : dessinés au loin ; `particules` :
+ * à l'écran). L'ordre de jeu est celui des CHAPITRES.
  */
-export const NIVEAUX_PAR_MONDE = 1;
+export const NIVEAUX_PAR_MONDE = 4; // 3 niveaux puis le château
 export const MONDES = [
   { id: 'ville', decor: 'jour', motifs: ['tuiles', 'terrasse'], couleurs: {}, elements: [], particules: null },
   {
@@ -737,18 +808,109 @@ export const MONDES = [
   },
 ];
 
-/** Monde, ambiance et motif des toits d'un niveau : le décor change à chaque niveau et à chaque monde. */
-export function decorNiveau(niveau) {
+/**
+ * Chapitres : l'ordre des mondes. Chaque monde introduit UNE mécanique
+ * (`nouveaute`) et un gêneur (`geneur`, dès son niveau 2) ; `terrain` donne
+ * les pierres de gué, le genre de bassin et la hauteur des immeubles. Après le
+ * dernier, le tour recommence avec tout débloqué, toujours plus dur.
+ */
+export const CHAPITRES = [
+  { monde: 'ville', terrain: 'ruelles', nouveaute: 'base', geneur: 'pigeon' },
+  { monde: 'chantier', terrain: 'chantier', nouveaute: 'fragile', geneur: 'chat' },
+  { monde: 'marche', terrain: 'docks', nouveaute: 'mobile', geneur: 'rival' },
+  { monde: 'port', terrain: 'canal', nouveaute: 'eau', geneur: 'mouette' },
+  { monde: 'pluie', terrain: 'usine', nouveaute: 'gouttiere', geneur: 'trottinette' },
+  { monde: 'desert', terrain: 'terrasses', nouveaute: 'vent', geneur: 'arroseur' },
+  { monde: 'hiver', terrain: 'balcons', nouveaute: 'glace', geneur: null },
+  { monde: 'neons', terrain: 'tours', nouveaute: 'mixte', geneur: null },
+  { monde: 'jungle', terrain: 'canal', nouveaute: 'tout', geneur: null },
+];
+export const MECANIQUES = ['base', 'fragile', 'mobile', 'eau', 'gouttiere', 'vent', 'glace', 'mixte', 'tout'];
+const TOUS_GENEURS = ['chien', 'pigeon', 'chat', 'rival', 'mouette', 'trottinette', 'arroseur'];
+
+/** Place du niveau dans les mondes : numéro du monde (sans fin), niveau 1 à 4, château, tour. */
+export function chapitreNiveau(niveau) {
   const n = Math.max(1, Math.floor(niveau) || 1);
-  const terrain = TERRAINS[(n - 1) % TERRAINS.length];
-  const tour = Math.floor((n - 1) / TERRAINS.length);
-  const monde = mondeParId(terrain.mondes[tour % terrain.mondes.length]);
+  const k = Math.floor((n - 1) / NIVEAUX_PAR_MONDE);
+  const indice = k % CHAPITRES.length;
+  const niveauDansMonde = ((n - 1) % NIVEAUX_PAR_MONDE) + 1;
+  return {
+    n, numero: k + 1, indice, tour: Math.floor(k / CHAPITRES.length), niveauDansMonde,
+    chateau: niveauDansMonde === NIVEAUX_PAR_MONDE, def: CHAPITRES[indice],
+  };
+}
+
+/** Mécaniques débloquées au niveau `n` (toutes dès le second tour). */
+export function mecaniquesNiveau(niveau) {
+  const c = chapitreNiveau(niveau);
+  if (c.tour > 0) return new Set(MECANIQUES);
+  return new Set(CHAPITRES.slice(0, c.indice + 1).map((x) => x.nouveaute));
+}
+
+/**
+ * Plancher de gêneurs d'un niveau : 2 au niveau 1, un de plus à chaque monde
+ * (tous les 4 niveaux, 8 au plus). Il ne redescend jamais d'un niveau au suivant.
+ */
+export function plancherGeneurs(niveau) {
+  const n = Math.max(1, Math.floor(niveau) || 1);
+  return Math.min(8, 2 + Math.floor((n - 1) / 4));
+}
+
+/**
+ * Gêneurs visés (sur la place des toits) : le plancher, un de plus par monde passé et par niveau
+ * dans le monde (un peu moins au début d'un monde, jamais sous le plancher).
+ */
+export function cibleGeneurs(niveau) {
+  const c = chapitreNiveau(niveau);
+  return plancherGeneurs(niveau) + Math.min(8, Math.floor((Math.max(1, Math.floor(niveau) || 1) - 1) / 4)) + c.niveauDansMonde - 1;
+}
+
+/** Toit qui peut porter une caisse ou une boîte du plancher : plein, large, ni bâche, ni étages, ni fragile, ni calme. */
+function toitRecompense(p) {
+  return !p.mobile && !p.flottante && !p.calme && !p.bache && !p.etage && !p.fragile && !p.arrivee
+    && p.type !== 'benne' && p.type !== 'bassin' && p.w >= 170;
+}
+
+/** Places (x gauche d'une boîte) loin des bords : le milieu, ou deux places sur un toit de 300 et plus. */
+function emplacementsRecompense(p) {
+  const B = TAILLES.boite;
+  const parts = p.w >= 300 ? [0.38, 0.7] : [0.5];
+  return parts.map((u) => Math.round(p.x + p.w * u - B / 2));
+}
+
+/** Places de repli, si une boîte déjà posée gêne : décalées de 45, sur un toit assez large (loin des bords). */
+function emplacementsRepli(p) {
+  if (p.w < 230) return [];
+  return emplacementsRecompense(p).flatMap((x) => [x - 45, x + 45]);
+}
+
+/** Récompenses minimales d'un niveau, hors caisse du départ. */
+export const PLANCHER_CAISSES = 3;
+export const PLANCHER_BOITES = 1;
+
+/** Gêneurs du niveau : le chien d'abord, puis celui de chaque monde (dès son niveau 2). */
+export function geneursNiveau(niveau) {
+  const c = chapitreNiveau(niveau);
+  if (c.tour > 0) return TOUS_GENEURS.slice();
+  const types = ['chien'];
+  CHAPITRES.slice(0, c.indice + 1).forEach((x, i) => {
+    if (x.geneur && (i < c.indice || c.niveauDansMonde >= 2)) types.push(x.geneur);
+  });
+  return types;
+}
+
+/** Monde, ambiance et motif des toits d'un niveau, place dans le monde. */
+export function decorNiveau(niveau) {
+  const c = chapitreNiveau(niveau);
+  const monde = mondeParId(c.def.monde);
   return {
     decor: monde.decor,
-    motif: monde.motifs[tour % monde.motifs.length],
+    motif: monde.motifs[(c.niveauDansMonde - 1 + c.tour) % monde.motifs.length],
     monde: monde.id,
-    numeroMonde: n,
-    niveauDansMonde: 1,
+    numeroMonde: c.numero,
+    niveauDansMonde: c.niveauDansMonde,
+    chateau: c.chateau,
+    nouveaute: c.def.nouveaute,
   };
 }
 
@@ -758,127 +920,140 @@ export function mondeParId(id) {
 }
 
 /**
- * Terrains : chaque niveau a son terrain (8, puis on recommence le tour en
- * mêlant dès le niveau 9 les passages obligés d'un second terrain). `poids` :
- * part de chaque passage dans le tirage ; `obligatoires` : passages posés à
- * coup sûr dans le niveau ; `gue` : pierres de gué du terrain ; `eau` : genre
- * de bassin ; `hautMax` : hauteur maximale des immeubles ; `mondes` : monde du
- * niveau à chaque tour (le port pour le canal et les docks, la jungle et son
- * eau verte pour plonger).
+ * Terrains : pierres de gué (`gue`), genre de bassin (`eau`) et hauteur
+ * maximale des immeubles (`hautMax`) ; chaque monde a le sien (CHAPITRES).
  */
 export const TERRAINS = [
-  {
-    id: 'ruelles', mondes: ['ville', 'hiver'], poids: { enchaine: 0.5, gue: 0.5, benne: 0.5, eau: 0.5, bouche: 0.4 },
-    obligatoires: ['eau', 'plongee', 'etage'], gue: ['auvent', 'balcon'], eau: 'fontaine', hautMax: 150,
-  },
-  {
-    id: 'chantier', mondes: ['desert', 'chantier'], poids: { gue: 0.6, nacelle: 0.6, ascenseur: 0.8, benne: 0.6, fragile: 0.6 },
-    obligatoires: ['ascenseur', 'etage'], gue: ['echafaudage'], eau: 'bassin', hautMax: 200,
-  },
-  {
-    id: 'canal', mondes: ['port', 'jungle'], poids: { eau: 1.4, gue: 0.5, enchaine: 0.5, nacelle: 0.5 },
-    obligatoires: ['eau', 'plongee', 'eau', 'gouttiere'], gue: ['auvent', 'conduit'], eau: 'canal', hautMax: 170,
-  },
-  {
-    id: 'terrasses', mondes: ['jungle', 'ville'], poids: { eau: 0.8, enchaine: 0.6, fragile: 0.6, gue: 0.5 },
-    obligatoires: ['eau', 'plongee', 'bouche', 'etage'], gue: ['auvent'], eau: 'bassin', hautMax: 200,
-  },
-  {
-    id: 'usine', mondes: ['pluie', 'neons'], poids: { gouttiere: 0.9, bouche: 0.8, gue: 0.6, fragile: 0.6 },
-    obligatoires: ['gouttiere', 'bouche'], gue: ['conduit'], eau: 'inonde', hautMax: 230,
-  },
-  {
-    id: 'tours', mondes: ['neons', 'desert'], poids: { ascenseur: 0.9, gouttiere: 0.8, enchaine: 0.6 },
-    obligatoires: ['ascenseur', 'gouttiere', 'etage'], gue: ['balcon', 'echafaudage'], eau: 'bassin', hautMax: 280,
-  },
-  {
-    id: 'balcons', mondes: ['hiver', 'pluie'], poids: { gue: 1.6, gouttiere: 0.7, fragile: 0.6, nacelle: 0.6 },
-    obligatoires: ['gouttiere', 'etage'], gue: ['balcon'], eau: 'inonde', hautMax: 240,
-  },
-  {
-    id: 'docks', mondes: ['port', 'marche'], poids: { eau: 0.9, nacelle: 0.7, ascenseur: 0.7, benne: 0.6 },
-    obligatoires: ['eau', 'plongee', 'ascenseur'], gue: ['conduit', 'auvent'], eau: 'canal', hautMax: 180,
-  },
+  { id: 'ruelles', gue: ['auvent', 'balcon'], eau: 'fontaine', hautMax: 150 },
+  { id: 'chantier', gue: ['echafaudage'], eau: 'bassin', hautMax: 200 },
+  { id: 'canal', gue: ['auvent', 'conduit'], eau: 'canal', hautMax: 170 },
+  { id: 'terrasses', gue: ['auvent'], eau: 'bassin', hautMax: 200 },
+  { id: 'usine', gue: ['conduit'], eau: 'inonde', hautMax: 230 },
+  { id: 'tours', gue: ['balcon', 'echafaudage'], eau: 'bassin', hautMax: 280 },
+  { id: 'balcons', gue: ['balcon'], eau: 'inonde', hautMax: 240 },
+  { id: 'docks', gue: ['conduit', 'auvent'], eau: 'canal', hautMax: 180 },
 ];
 
-/**
- * Terrain d'un niveau et passages obligés. Un passage d'un second terrain
- * s'y ajoute dès le niveau 4 (deux dès le niveau 9), pris dans un terrain qui
- * change à chaque tour de 8 niveaux : les combinaisons ne se répètent pas.
- */
+/** Terrain d'un niveau (celui de son monde) et mécanique mise en avant. */
 export function terrainNiveau(niveau) {
-  const n = Math.max(1, Math.floor(niveau) || 1);
-  const k = (n - 1) % TERRAINS.length;
-  const terrain = TERRAINS[k];
-  let obligatoires = terrain.obligatoires.slice();
-  if (n >= 4) {
-    const tour = Math.floor((n - 1) / TERRAINS.length);
-    // Décalage impair : jamais le terrain du niveau lui-même.
-    const autre = TERRAINS[(k + 3 + 2 * tour) % TERRAINS.length];
-    // Un passage de cet autre terrain (deux dès le niveau 9), pris à tour de rôle : le niveau reste court.
-    const extras = autre.obligatoires.filter((o) => o !== 'etage' && !obligatoires.includes(o));
-    const nb = Math.min(extras.length, n >= 9 ? 2 : 1);
-    for (let i = 0; i < nb; i += 1) obligatoires.push(extras[(n + i) % extras.length]);
-  }
-  return { terrain, obligatoires };
+  const c = chapitreNiveau(niveau);
+  return { terrain: TERRAINS.find((t) => t.id === c.def.terrain) || TERRAINS[0], nouveaute: c.def.nouveaute };
 }
 
 /**
  * Difficulté raide et variée, jamais impossible. `diff` monte de 0,5 (niveau 1)
- * à 1 (niveau 8) : le niveau 1 est une prise en main courte mais déjà pas
- * triviale, dès les niveaux 3 et 4 le parcours devient dur. Ensuite `plus`
- * ajoute une pente jusqu'au niveau 20, et c'est le plafond. Chaque niveau est
- * plus dur que le précédent : trous plus larges, toits plus étroits, gêneurs
- * plus nombreux et plus rapides, plus de nacelles, de toits fragiles (qui
- * cèdent plus vite) et de sauts enchaînés, chrono plus serré. Les niveaux sont
- * plus courts qu'avant : une bonne partie dure quelques minutes. Trous et
- * marches restent sous les bornes mesurées (RATIO_MAX, MONTEE_MAX, portée réelle
- * du saut) : chaque niveau reste faisable, mais exigeant.
+ * à 1 (niveau 8), `plus` (dur) ajoute une pente jusqu'au niveau 20, puis
+ * `extra` une seconde pente jusqu'au niveau 40 (avant : plus rien ne bougeait
+ * après le niveau 20) : trous plus larges, toits plus étroits, gêneurs plus
+ * nombreux et plus rapides, toits fragiles qui cèdent plus vite, séries de
+ * passages durs plus longues entre deux répits (`defis`), chrono plus serré,
+ * drone du château plus résistant. Trous et marches restent sous les bornes
+ * mesurées (RATIO_MAX, MONTEE_MAX, portée réelle du saut).
  */
 export function reglagesNiveau(niveau) {
   const n = Math.max(1, Math.floor(niveau) || 1);
   const k = Math.min(1, (n - 1) / 7);
   const diff = 0.5 + 0.5 * (1 - (1 - k) ** 2);
   const plus = Math.min(1, Math.max(0, (n - 8) / 12));
+  const extra = Math.min(1, Math.max(0, (n - 20) / 20));
   const longueur = Math.min(4300, 1700 + (n - 1) * 220);
-  const facteur = 2.3 - 0.55 * diff - 0.25 * plus;
+  const facteur = 2.3 - 0.55 * diff - 0.25 * plus - 0.1 * extra;
   return {
     n,
     diff,
     dur: plus,
+    extra,
     longueur,
     // Trous en part de la portée réelle du saut, jamais plus de RATIO_MAX.
-    ratioMin: 0.3 + 0.3 * diff + 0.04 * plus,
+    ratioMin: 0.3 + 0.3 * diff + 0.04 * plus + 0.02 * extra,
     ratioMax: Math.min(RATIO_MAX, 0.54 + 0.16 * diff + 0.02 * plus),
     // Marches (montée ou descente) entre deux plateformes.
     marche: Math.round(MONTEE_MAX * (0.65 + 0.35 * diff)),
     // Largeur des toits : de plus en plus étroits.
-    largeurMin: Math.max(110, 190 - 75 * diff - 5 * plus),
+    largeurMin: Math.max(100, 190 - 75 * diff - 5 * plus - 10 * extra),
     // (assez larges en milieu de partie pour y loger un gêneur, voire deux)
     largeurMax: Math.max(220, 330 - 110 * diff),
-    probMobile: 0.1 + 0.15 * diff + 0.05 * plus,
-    probFragile: 0.1 + 0.15 * diff + 0.05 * plus,
-    probEnchaine: 0.18 + 0.18 * diff + 0.05 * plus,
-    probGeneur: Math.min(0.92, 0.15 + 0.65 * diff + 0.12 * plus),
+    probMobile: 0.1 + 0.15 * diff + 0.05 * plus + 0.03 * extra,
+    probFragile: 0.1 + 0.15 * diff + 0.05 * plus + 0.03 * extra,
+    probEnchaine: 0.18 + 0.18 * diff + 0.05 * plus + 0.03 * extra,
+    probGeneur: Math.min(0.95, 0.15 + 0.65 * diff + 0.12 * plus + 0.03 * extra),
     // Sections à étages (passerelles empilées et ressort) : une par niveau au moins, plus souvent ensuite.
     probEtage: 0.12 + 0.1 * diff,
     etagesMax: n >= 3 ? 3 : 2,
-    vitesseGeneurs: 1 + 0.35 * diff + 0.2 * plus,
+    vitesseGeneurs: 1 + 0.35 * diff + 0.2 * plus + 0.15 * extra,
     // Toits fragiles : répit après la traversée, de plus en plus court.
-    repitFragile: Math.round((0.9 - 0.25 * diff - 0.05 * plus) * 100) / 100,
+    repitFragile: Math.round((0.9 - 0.25 * diff - 0.05 * plus - 0.05 * extra) * 100) / 100,
     probCaisse: PROB_CAISSE,
     // Boîte aux lettres sur un toit large sans caisse ; colis en arc au-dessus d'un trou.
     probBoite: 0.72 + 0.1 * diff,
     probArc: 0.5 + 0.2 * diff,
-    types: ['chien', ...(n >= 2 ? ['pigeon', 'chat'] : []), ...(n >= 3 ? ['trottinette'] : [])],
-    // Défis tirés au hasard en plus des passages obligés du terrain (combinaisons, voir genererNiveau).
-    defis: n >= 2 ? Math.min(4, 1 + Math.floor((n - 1) / 3)) : 0,
+    types: geneursNiveau(n),
+    // Passages durs d'affilée en plus des deux de base entre deux répits (série = 2 + defis / 2).
+    defis: n >= 2 ? Math.min(4 + Math.floor(extra * 2.5), 1 + Math.floor((n - 1) / 3)) : 0,
+    // Drone du château : coups à lui porter.
+    pvBoss: 3 + Math.floor(plus * 1.5 + extra * 1.5),
     // Chrono : le temps de course sans faute, fois un facteur qui se resserre
-    // (genererNiveau ajoute le temps des ascenseurs, bassins et gouttières).
+    // (genererNiveau ajoute le temps des ascenseurs, bassins, gouttières et du boss).
     limite: (longueur / VITESSE) * facteur + 15,
     facteur,
   };
 }
+
+/**
+ * Morceaux de niveau conçus à la main, combinés selon la graine de la partie.
+ * `meca` : mécaniques à avoir débloquées ; `tension` : 0 répit, 1 léger,
+ * 2 moyen, 3 fort ; `min` : niveau minimum ; `geneur` : gêneur requis ;
+ * `glace` : monde à glace seulement. Chacun est toujours faisable (chaque
+ * saut passe par la vérification de genererNiveau).
+ */
+export const MORCEAUX = {
+  toits: { meca: ['base'], tension: 1 }, // deux ou trois toits simples
+  enchaine: { meca: ['base'], tension: 2 }, // petits toits rapprochés
+  gue: { meca: ['base'], tension: 2 }, // auvents, balcons, échafaudages au-dessus du vide
+  benne: { meca: ['base'], tension: 1 }, // benne sur le trottoir
+  trampolines: { meca: ['base'], tension: 1, min: 2 }, // bâches en série
+  gardes: { meca: ['base'], tension: 3, min: 3 }, // toit gardé par deux ou trois gêneurs
+  couloirPigeons: { meca: ['base'], tension: 2, geneur: 'pigeon' }, // pigeons bas sur deux toits
+  fragile: { meca: ['fragile'], tension: 2 }, // un à trois toits fragiles
+  cascade: { meca: ['fragile'], tension: 3 }, // toits qui s'effondrent en cascade
+  nacelle: { meca: ['mobile'], tension: 2 }, // nacelle au-dessus du vide
+  nacelles: { meca: ['mobile'], tension: 3 }, // deux nacelles de suite
+  ascenseur: { meca: ['mobile'], tension: 2 }, // ascenseur de chantier
+  montagnes: { meca: ['mobile'], tension: 3 }, // plateformes qui montent et descendent
+  mixte: { meca: ['fragile', 'mobile'], tension: 3 }, // tout mêlé, sans répit
+  eau: { meca: ['eau'], tension: 1 }, // bassin, fontaine, canal
+  plongee: { meca: ['eau'], tension: 3 }, // bassin profond, algues, poissons
+  gouttiere: { meca: ['gouttiere'], tension: 2 }, // gouttière (liane dans la jungle)
+  escalade: { meca: ['gouttiere'], tension: 3 }, // deux gouttières verticales
+  bouche: { meca: ['gouttiere'], tension: 1 }, // passage secret par le conduit
+  rafales: { meca: ['vent'], tension: 2 }, // vent qui pousse
+  patinoire: { meca: ['glace'], tension: 2, glace: true }, // toits verglacés
+  embuscade: { meca: ['mixte'], tension: 3, geneur: 'arroseur' }, // arroseur et rival
+  repit: { meca: ['base'], tension: 0 }, // toit large et calme, caisse
+  bache: { meca: ['base'], tension: 0 }, // bâche et colis en hauteur
+  etage: { meca: ['base'], tension: 0 }, // passerelles empilées et ressort
+  cachette: { meca: ['base'], tension: 0 }, // passerelle cachée au-dessus d'une bâche
+};
+// Morceaux mis en avant dans le monde de chaque mécanique (trois fois plus souvent, deux ou trois imposés).
+export const SIGNATURES = {
+  base: [],
+  fragile: ['fragile', 'cascade'],
+  mobile: ['nacelle', 'nacelles', 'ascenseur', 'montagnes'],
+  eau: ['eau', 'plongee'],
+  gouttiere: ['gouttiere', 'escalade', 'bouche'],
+  vent: ['rafales'],
+  glace: ['patinoire'],
+  mixte: ['embuscade', 'mixte', 'gardes'],
+  tout: ['escalade', 'plongee', 'mixte', 'cascade'],
+};
+// Première rencontre de chaque mécanique : le morceau qui l'introduit, en version douce.
+export const DECOUVERTE = {
+  fragile: 'fragile', mobile: 'nacelle', eau: 'eau', gouttiere: 'gouttiere', vent: 'rafales', glace: 'patinoire', mixte: 'embuscade', tout: 'escalade',
+};
+// Drone du château : en vol, hors de portée d'un saut (on ne le heurte pas en sautant) ; en bas, il frôle le sol.
+export const HAUT_BOSS = Math.ceil(SAUT_MESURE.hauteur + HAUTEUR + 24);
+export const BAS_BOSS = 24;
+const GRAVITE_BALLON = 600;
 
 // ---- Portée maximale d'un saut (physique réelle), mise en cache ----
 const cachePortee = new Map();
@@ -931,7 +1106,7 @@ export function positionMobile(p, t) {
 
 /** Zone [debut, fin] balayée par un gêneur (sa patrouille complète). */
 export function zoneGeneur(g) {
-  if (g.type === 'pigeon') return [g.cx - g.amp, g.cx + g.amp + g.w];
+  if (g.type === 'pigeon' || g.type === 'mouette') return [g.cx - g.amp, g.cx + g.amp + g.w];
   return [g.x1, g.x2 + g.w];
 }
 
@@ -1034,8 +1209,9 @@ function formeEtages(rng, nb) {
 export function genererNiveau(niveau, graine) {
   const r = reglagesNiveau(niveau);
   const { n, diff, longueur } = r;
-  const { terrain, obligatoires } = terrainNiveau(n);
-  const P = terrain.poids;
+  const { terrain } = terrainNiveau(n);
+  const chap = chapitreNiveau(n);
+  const mecas = mecaniquesNiveau(n);
   const rng = alea(graine != null ? graine : n * 7919 + 13);
   const plateformes = [];
   const sections = [];
@@ -1054,7 +1230,9 @@ export function genererNiveau(niveau, graine) {
   let prec = depart;
 
   const typeColonne = (y) => (y <= 0 ? 'sol' : 'toit');
-  const ratio = () => entre(rng, r.ratioMin, r.ratioMax);
+  // Première rencontre de la mécanique du monde : version douce (trous courts, plus de temps).
+  let doux = false;
+  const ratio = () => (doux ? entre(rng, 0.3, 0.42) : entre(rng, r.ratioMin, r.ratioMax));
   const ajouter = (p) => {
     const cand = { ...p };
     const sources = prec.sorties || [prec];
@@ -1138,8 +1316,9 @@ export function genererNiveau(niveau, graine) {
       if (cand.flottante || cand.y <= 0) {
         delete cand.fragile;
       } else {
-        // Temps de traverser, plus une bonne seconde de répit.
-        cand.retard = Math.round((cand.w / VITESSE + r.repitFragile) * 100) / 100;
+        // Temps de traverser, plus un répit (plus long en découverte, plus court en cascade).
+        const repit = cand.cascade ? Math.max(0.35, r.repitFragile * 0.6) : r.repitFragile + (cand.doux ? 0.5 : 0);
+        cand.retard = Math.round((cand.w / VITESSE + repit) * 100) / 100;
         cand.tombe = 0;
         cand.effondre = false;
         cand.chute = 0;
@@ -1163,6 +1342,9 @@ export function genererNiveau(niveau, graine) {
     return cand;
   };
 
+  // Gêneurs qu'un toit peut porter : toit gardé deux (trois dès le niveau 7 s'il est large), sinon un tous les 70.
+  const capaciteGeneurs = (p) => (p.garde ? (n >= 7 && p.w >= 330 ? 3 : 2)
+    : Math.max(1, Math.min(3, Math.floor((p.w - DEGAGEMENT_ATTERRISSAGE - 12) / 70))));
   const colonne = (extra) => ajouter({
     flottante: false,
     w: entre(rng, r.largeurMin, r.largeurMax),
@@ -1170,12 +1352,27 @@ export function genererNiveau(niveau, graine) {
     ratio: ratio(),
     ...extra,
   });
+  // Toit d'atterrissage après un passage. S'il manque de la place pour les gêneurs ou les récompenses
+  // (renfort, décidé avant le passage), il s'élargit juste ce qu'il faut : toit gardé de 260 à 300
+  // (deux gêneurs), ou toit de 300 à 330 (deux récompenses).
+  let renfort = null;
+  const atterrissage = (lo, hi, extra) => {
+    const u = rng();
+    const quoi = renfort;
+    renfort = null;
+    if (quoi === 'geneurs') return colonne({ w: Math.max(260 + u * 40, lo + u * (hi - lo)), garde: true, ...extra });
+    if (quoi === 'recompenses') return colonne({ w: Math.max(300 + u * 30, lo + u * (hi - lo)), ...extra });
+    return colonne({ w: lo + u * (hi - lo), ...extra });
+  };
   // Petit toit d'un enchaînement, toit fragile, pierre de gué et nacelle : les briques des passages.
   const petit = () => colonne({
     w: entre(rng, 78 - 8 * diff, 104 - 12 * diff),
     y: borner(prec.y + entre(rng, -30 - 25 * diff, 30 + 25 * diff), 0, Math.min(170, terrain.hautMax)),
   });
-  const cedant = () => colonne({ fragile: true, w: entre(rng, 90 - 10 * diff, 120 - 10 * diff), y: borner(prec.y + entre(rng, -25, 30 + 15 * diff), 25, Math.min(170, terrain.hautMax)) });
+  const cedant = (extra) => colonne({
+    fragile: true, doux, w: entre(rng, 90 - 10 * diff, 120 - 10 * diff) + (doux ? 40 : 0),
+    y: borner(prec.y + entre(rng, -25, 30 + 15 * diff), 25, Math.min(170, terrain.hautMax)), ...extra,
+  });
   const pierre = () => ajouter({
     flottante: true,
     type: terrain.gue[Math.floor(rng() * terrain.gue.length)],
@@ -1183,14 +1380,14 @@ export function genererNiveau(niveau, graine) {
     y: borner(prec.y + entre(rng, -25, 35), 50, Math.max(185, terrain.hautMax)),
     ratio: ratio(),
   });
-  const poserNacelle = (part) => {
-    const axe = rng() < 0.6 ? 'x' : 'y';
+  const poserNacelle = (part, axeVoulu) => {
+    const axe = axeVoulu || (rng() < 0.6 ? 'x' : 'y');
     const amp = axe === 'x' ? entre(rng, 35, 60 + 10 * diff) : entre(rng, 20, 26);
     return ajouter({
       flottante: true,
       type: 'nacelle',
-      mobile: { axe, amp, vit: entre(rng, 1, 1.3 + diff * 0.6), phase: rng() * 6.28, x0: 0, y0: 0 },
-      w: entre(rng, 76 - 6 * diff, 96 - 8 * diff),
+      mobile: { axe, amp, vit: doux ? entre(rng, 0.8, 1) : entre(rng, 1, 1.3 + diff * 0.6 + 0.2 * r.extra), phase: rng() * 6.28, x0: 0, y0: 0 },
+      w: entre(rng, 76 - 6 * diff, 96 - 8 * diff) + (doux ? 20 : 0),
       y: borner(prec.y + entre(rng, -10, 30), 40, 150),
       ratio: ratio() * part,
     });
@@ -1205,27 +1402,27 @@ export function genererNiveau(niveau, graine) {
       // Sauts enchaînés : petits toits rapprochés, plus nombreux, plus étroits et plus décalés au fil des niveaux.
       const k = 2 + Math.floor(rng() * (1 + diff * 2.5));
       for (let i = 0; i < k; i += 1) petit();
-      colonne({ w: entre(rng, 180, 260) });
+      atterrissage(180, 260);
       return true;
     },
     nacelle() {
       // Nacelle : plateforme mobile, horizontale ou verticale.
       const p = poserNacelle(0.85);
-      colonne({ w: entre(rng, 170, 250), y: prec.y });
+      atterrissage(170, 250, { y: prec.y });
       return !!p.mobile;
     },
     nacelles() {
       // Deux nacelles de suite : on attend la seconde debout sur la première.
       const a = poserNacelle(0.8);
       const b = poserNacelle(0.75);
-      colonne({ w: entre(rng, 170, 250), y: prec.y });
+      atterrissage(170, 250, { y: prec.y });
       return !!(a.mobile || b.mobile);
     },
     fragile() {
       // Toits fragiles : ils s'effondrent un peu après qu'on s'y est posé (jusqu'à trois de suite).
       const k = 1 + (diff > 0.5 && rng() < 0.5 + 0.3 * diff ? 1 : 0) + (diff > 0.85 && rng() < 0.4 ? 1 : 0);
       for (let i = 0; i < k; i += 1) cedant();
-      colonne({ w: entre(rng, 170, 240) });
+      atterrissage(170, 240);
       return true;
     },
     mixte() {
@@ -1234,7 +1431,7 @@ export function genererNiveau(niveau, graine) {
       const k = 3 + Math.floor(rng() * (1 + diff * 2));
       let avant = null;
       for (let i = 0; i < k; i += 1) {
-        const choix = ['petit', 'fragile', 'pierre', ...(n >= 3 && avant !== 'fragile' ? ['nacelle'] : [])].filter((c) => c !== avant);
+        const choix = ['petit', 'fragile', 'pierre', ...(mecas.has('mobile') && avant !== 'fragile' ? ['nacelle'] : [])].filter((c) => c !== avant);
         const c = choix[Math.floor(rng() * choix.length)];
         if (c === 'petit') petit();
         else if (c === 'fragile') cedant();
@@ -1242,7 +1439,7 @@ export function genererNiveau(niveau, graine) {
         else poserNacelle(0.8);
         avant = c;
       }
-      colonne({ w: entre(rng, 180, 250) });
+      atterrissage(180, 250);
       return true;
     },
     gardes() {
@@ -1250,14 +1447,14 @@ export function genererNiveau(niveau, graine) {
       colonne({ w: entre(rng, n >= 7 ? 330 : 280, 345), garde: true });
       const k = 1 + Math.floor(rng() * (1 + diff * 1.5));
       for (let i = 0; i < k; i += 1) petit();
-      colonne({ w: entre(rng, 180, 250) });
+      atterrissage(180, 250);
       return true;
     },
     gue() {
       // Pierres de gué au-dessus d'un trou : auvents, échafaudages, balcons, conduits.
       const k = 1 + Math.floor(rng() * (1 + diff * 2));
       for (let i = 0; i < k; i += 1) pierre();
-      colonne({ w: entre(rng, 180, 280) });
+      atterrissage(180, 280);
       return true;
     },
     benne() {
@@ -1282,7 +1479,7 @@ export function genererNiveau(niveau, graine) {
         y: prec.y + entre(rng, -20, 20),
         ratio: ratio() * 0.7,
       });
-      colonne({ w: entre(rng, 180, 250), y: prec.y });
+      atterrissage(180, 250, { y: prec.y });
       return !!l.mobile;
     },
     eau() {
@@ -1375,156 +1572,305 @@ export function genererNiveau(niveau, graine) {
   passages.bache = () => {
     const toit = colonne({ w: entre(rng, 360, 420) });
     toit.bache = true;
-    colonne({ w: entre(rng, 170, 240) });
     return true;
   };
+  // ---- Morceaux conçus (13/12) : ils s'ajoutent aux passages d'origine ----
+  passages.toits = () => {
+    // Toits simples : deux ou trois sauts ordinaires.
+    const k = 2 + (rng() < 0.5 ? 1 : 0);
+    for (let i = 0; i < k; i += 1) atterrissage(r.largeurMin, r.largeurMax);
+    return true;
+  };
+  passages.repit = () => {
+    // Répit : toit large sans gêneur, avec une caisse ou une boîte et des colis.
+    colonne({ w: entre(rng, 260, 320), y: borner(prec.y + entre(rng, -20, 20), 0, terrain.hautMax) }).repit = true;
+    return true;
+  };
+  passages.etage = () => {
+    // Section à étages : passerelles empilées au-dessus d'un toit large, ressort, colis en haut.
+    if (!fixe(prec)) return false;
+    const nb = Math.min(r.etagesMax, 2 + (r.etagesMax > 2 && rng() < 0.5 + diff * 0.3 ? 1 : 0));
+    const forme = formeEtages(rng, nb);
+    const toit = colonne({ w: forme.largeur, y: borner(prec.y + entre(rng, -r.marche, r.marche), 0, 110) });
+    toit.etage = true;
+    sections.push({ toit, nb, forme });
+    return true;
+  };
+  passages.cascade = () => {
+    // Toits qui s'effondrent en cascade : 3 à 5 toits fragiles serrés, chacun cède vite.
+    const k = 3 + (diff > 0.8 ? 1 : 0) + (r.dur > 0.5 ? 1 : 0);
+    for (let i = 0; i < k; i += 1) cedant({ cascade: !doux, w: entre(rng, 80, 105) + (doux ? 30 : 0) });
+    atterrissage(180, 250);
+    return true;
+  };
+  passages.couloirPigeons = () => {
+    // Couloir de pigeons : deux toits gardés par des pigeons bas (s'accroupir ou leur sauter dessus).
+    for (let i = 0; i < 2; i += 1) {
+      const p = colonne({ w: entre(rng, 300, 360), y: borner(prec.y + entre(rng, -20, 20), 0, terrain.hautMax) });
+      p.garde = true;
+      p.typesGeneurs = ['pigeon'];
+    }
+    atterrissage(180, 240);
+    return true;
+  };
+  passages.trampolines = () => {
+    // Trampolines en série : deux ou trois toits à bâche, colis tout en haut.
+    const k = 2 + (diff > 0.85 && rng() < 0.5 ? 1 : 0);
+    for (let i = 0; i < k; i += 1) colonne({ w: entre(rng, 340, 380) }).bache = true;
+    atterrissage(170, 240);
+    return true;
+  };
+  passages.cachette = () => {
+    // Cachette : bâche sur un toit large et passerelle cachée au-dessus (colis doré), voir placement.
+    // (assez large pour loger la passerelle à 130 du bord droit : à 440-480, elle ne tenait jamais)
+    const p = colonne({ w: entre(rng, 500, 540) });
+    p.bache = true;
+    p.cachette = true;
+    atterrissage(170, 240);
+    return true;
+  };
+  passages.montagnes = () => {
+    // Montagnes russes : plateformes qui montent et descendent, à la suite.
+    const k = 2 + (diff > 0.8 && rng() < 0.6 ? 1 : 0);
+    let ok = false;
+    for (let i = 0; i < k; i += 1) ok = !!poserNacelle(0.75, 'y').mobile || ok;
+    atterrissage(170, 250, { y: prec.y });
+    return ok;
+  };
+  passages.escalade = () => {
+    // Escalade : une gouttière (ou liane), deux toits qui redescendent, une seconde gouttière.
+    if (!passages.gouttiere()) return false;
+    colonne({ w: entre(rng, 160, 200), y: Math.max(0, prec.y - r.marche) });
+    colonne({ w: entre(rng, 170, 220), y: Math.max(0, prec.y - r.marche) });
+    passages.gouttiere();
+    return true;
+  };
+  passages.rafales = () => {
+    // Rafales : toits larges balayés par le vent (il pousse au sol, jamais hors du toit).
+    const k = 1 + (diff > 0.75 && !doux ? 1 : 0);
+    for (let i = 0; i < k; i += 1) {
+      const p = colonne({ w: entre(rng, 380, 470), y: borner(prec.y + entre(rng, -20, 20), 0, terrain.hautMax) });
+      const dir = !doux && diff > 0.8 && rng() < 0.3 ? 1 : -1;
+      p.vent = { dir, force: doux ? 55 : Math.round(entre(rng, 65, 85 + 25 * r.dur)), periode: entre(rng, 2.4, 3.4), phase: rng() };
+    }
+    atterrissage(170, 240);
+    return true;
+  };
+  passages.patinoire = () => {
+    // Patinoire : toits verglacés (plaque de glace loin des bords), monde hiver.
+    if (!mondeN.glace) return false;
+    const k = 1 + (diff > 0.7 && !doux ? 1 : 0);
+    for (let i = 0; i < k; i += 1) colonne({ w: entre(rng, 300, 380) }).glaceForcee = true;
+    atterrissage(170, 240);
+    return true;
+  };
+  passages.embuscade = () => {
+    // Embuscade : toit tenu par un arroseur et un rival, puis des sauts enchaînés.
+    const p = colonne({ w: entre(rng, 340, 380) });
+    p.garde = true;
+    p.typesGeneurs = ['arroseur', 'rival'];
+    for (let i = 0; i < 2; i += 1) petit();
+    atterrissage(180, 250);
+    return true;
+  };
+
   const tenter = (nom) => {
     const ok = passages[nom]();
     if (ok) segments.push(nom);
     return ok;
   };
   const compte = (nom) => segments.filter((s) => s === nom).length;
-  const table = [
-    ['enchaine', r.probEnchaine * 4 * (P.enchaine ?? 0.5)],
-    ['nacelle', r.probMobile * 5 * (P.nacelle ?? 0.4)],
-    ['fragile', r.probFragile * 5 * (P.fragile ?? 0.4)],
-    ['gue', (0.3 + 0.2 * diff) * 3 * (P.gue ?? 0.5)],
-    ['benne', 0.25 * (P.benne ?? 0.3)],
-    // Un peu de tout partout : les passages des autres terrains gardent une petite part.
-    ['ascenseur', 0.4 * (P.ascenseur ?? 0.3)],
-    ['eau', 0.5 * (P.eau ?? 0.24)],
-    ['gouttiere', 0.4 * (P.gouttiere ?? 0.3)],
-    ['bouche', 0.3 * (P.bouche ?? 0.33)],
-    ['plongee', P.plongee ?? 0.06],
-    // Combinaisons : enchaînement mêlé, toit gardé, deux nacelles de suite.
-    ['mixte', n >= 2 ? 0.2 + 0.6 * diff : 0],
-    ['gardes', n >= 3 ? 0.15 + 0.5 * diff : 0],
-    ['nacelles', n >= 5 ? 0.1 + 0.4 * diff : 0],
-  ];
-  // Couleur du niveau : un passage mis en avant, un autre presque absent, tirés au hasard,
-  // pour que deux niveaux (ou deux parties) ne se ressemblent pas.
-  const accents = ['enchaine', 'nacelle', 'fragile', 'gue', 'benne', 'ascenseur', 'gouttiere', 'mixte', 'gardes'];
-  const vedette = accents[Math.floor(rng() * accents.length)];
-  const discret = accents[Math.floor(rng() * accents.length)];
-  table.forEach((t) => {
-    if (t[0] === vedette) t[1] *= 2.5;
-    else if (t[0] === discret) t[1] *= 0.3;
-  });
-  // Toits simples de moins en moins fréquents.
-  const simple = Math.max(0.6, 1.6 - 2 * (diff - 0.5));
-  const total = simple + table.reduce((s, [, w]) => s + w, 0);
-  const probEtage = r.probEtage * (terrain.obligatoires.includes('etage') ? 2 : 1);
-  // Passages obligés, répartis sur le niveau.
-  const obliges = obligatoires.filter((o) => o !== 'etage');
-  // Dès le niveau 2, un toit fragile par niveau ; dès le 3, une nacelle.
-  if (n >= 2 && !obliges.includes('fragile')) obliges.splice(Math.ceil(obliges.length / 2), 0, 'fragile');
-  if (n >= 3 && !obliges.includes('nacelle')) obliges.splice(1, 0, 'nacelle');
-  // Une bâche tendue par niveau dès le niveau 1, deux dès le niveau 6.
-  obliges.splice(Math.floor(obliges.length / 3), 0, 'bache');
-  if (n >= 6) obliges.push('bache');
-  // Défis tirés au hasard (un dès le niveau 2, jusqu'à quatre) : la combinaison change à chaque niveau.
-  // Ils passent avant le tirage libre, jamais avant les passages obligés (qui restent tous posés).
-  const defis = [];
-  const reserve = [
-    'enchaine', 'fragile', 'gue', 'mixte',
-    ...(n >= 3 ? ['gardes', 'nacelle'] : []),
-    ...(n >= 5 ? ['nacelles', 'mixte'] : []),
-    ...(n >= 7 ? ['gardes'] : []),
-  ];
-  for (let i = 0; i < r.defis && reserve.length; i += 1) {
-    const nom = reserve.splice(Math.floor(rng() * reserve.length), 1)[0];
-    if (!defis.includes(nom)) defis.push(nom);
-  }
-  // Jungle : des lianes à grimper (les gouttières y sont des lianes).
-  if (mondeN.lianes && !obliges.includes('gouttiere')) obliges.push('gouttiere');
-  // Ordre des passages obligés tiré au hasard, jamais deux fois le même de suite.
-  for (let i = obliges.length - 1; i > 0; i -= 1) {
-    const k = Math.floor(rng() * (i + 1));
-    [obliges[i], obliges[k]] = [obliges[k], obliges[i]];
-  }
-  for (let i = 1; i < obliges.length; i += 1) {
-    if (obliges[i] !== obliges[i - 1]) continue;
-    const k = obliges.findIndex((o, q) => q > i && o !== obliges[i]);
-    if (k > 0) [obliges[i], obliges[k]] = [obliges[k], obliges[i]];
-  }
-  let apresDefi = false;
-  const aPoser = obliges.map((nom, i) => ({ nom, x: longueur * (0.15 + (0.7 * (i + 0.5)) / obliges.length) }));
 
-  // Les passages obligés encore à poser prolongent un peu le niveau si besoin.
-  while (prec.x + prec.w < longueur || (aPoser.length && prec.x + prec.w < longueur * 4 + rallonge)) {
-    // Section à étages : au moins une par niveau (dès le premier quart), puis au hasard.
-    const forcerEtage = sections.length === 0 && prec.x > longueur * 0.22;
-    const du = aPoser.length && prec.x + prec.w >= aPoser[0].x;
-    if (fixe(prec) && (forcerEtage || (!du && sections.length < 3 && segments[segments.length - 1] !== 'etage' && rng() < probEtage))) {
-      const nb = Math.min(r.etagesMax, 2 + (r.etagesMax > 2 && rng() < 0.5 + diff * 0.3 ? 1 : 0));
-      const forme = formeEtages(rng, nb);
-      const toit = colonne({
-        w: forme.largeur,
-        y: borner(prec.y + entre(rng, -r.marche, r.marche), 0, 110),
-      });
-      toit.etage = true;
-      sections.push({ toit, nb, forme });
-      segments.push('etage');
-      colonne({ w: entre(rng, 170, 240) });
-      continue;
-    }
-    if (forcerEtage) {
-      colonne();
-      continue;
-    }
-    if (du) {
-      // Jamais deux fois de suite le même passage : un autre passage obligé passe devant si besoin.
-      if (aPoser[0].nom === segments[segments.length - 1]) {
-        const k = aPoser.findIndex((a) => a.nom !== aPoser[0].nom);
-        if (k > 0) [aPoser[0].nom, aPoser[k].nom] = [aPoser[k].nom, aPoser[0].nom];
-        else {
-          // Aucun autre passage à poser : un toit simple entre les deux.
-          colonne();
-          segments.push('toit');
-          continue;
-        }
-      }
-      if (tenter(aPoser[0].nom)) aPoser.shift();
-      continue;
-    }
-    let tirage = rng() * total - simple;
-    let choix = null;
-    for (let i = 0; i < table.length && tirage >= 0; i += 1) {
-      if (tirage < table[i][1]) choix = table[i][0];
-      tirage -= table[i][1];
-    }
-    // Défi encore à poser : il passe devant un tirage sur deux (jamais deux fois de suite le même passage).
-    const kd = defis.findIndex((d) => d !== segments[segments.length - 1]);
-    if (kd >= 0 && !apresDefi && prec.x + prec.w < longueur * 1.5) {
-      apresDefi = true;
-      tenter(defis.splice(kd, 1)[0]);
-      continue;
-    }
-    apresDefi = false;
-    // Jamais deux fois de suite le même passage : on prend le suivant de la table.
+  // Morceaux permis : mécaniques débloquées, gêneur présent, monde.
+  const pool = Object.keys(MORCEAUX).filter((nom) => {
+    const mo = MORCEAUX[nom];
+    if (!mo.meca.every((x) => mecas.has(x))) return false;
+    if (mo.min && n < mo.min) return false;
+    if (mo.geneur && !r.types.includes(mo.geneur)) return false;
+    if (mo.glace && !mondeN.glace) return false;
+    return true;
+  });
+  const tensions = pool.filter((x) => MORCEAUX[x].tension > 0);
+  const nv = chap.def.nouveaute;
+  const signature = (SIGNATURES[nv] || []).filter((x) => pool.includes(x));
+  // Couleur du niveau : un morceau vedette et un discret, tirés selon la graine de la partie.
+  const vedette = tensions[Math.floor(rng() * tensions.length)];
+  const discret = tensions[Math.floor(rng() * tensions.length)];
+  const poids = (nom) => {
+    const mo = MORCEAUX[nom];
+    let w = signature.includes(nom) ? 3 : 1;
+    if (nom === vedette) w *= 2.5;
+    else if (nom === discret) w *= 0.3;
+    // Plus le niveau est dur, plus les morceaux forts sortent.
+    if (mo.tension === 3) w *= 0.4 + diff + r.dur + r.extra;
+    if (mo.tension === 1) w *= 1.6 - 0.8 * diff;
+    return w;
+  };
+  const tirer = (liste) => {
     const dernier = segments[segments.length - 1];
-    if (choix && choix === dernier) {
-      const k = table.findIndex(([nom]) => nom === choix);
-      choix = table[(k + 1 + Math.floor(rng() * (table.length - 1))) % table.length][0];
-      if (choix === dernier) choix = null;
+    // (le morceau de découverte n'est jamais tiré avant d'avoir été posé dans sa version douce)
+    const cand = liste.filter((x) => x !== dernier && compte(x) < (x === 'toits' || x === 'enchaine' || x === 'gue' ? 5 : 2)
+      && !aPoser.some((a) => a.doux && a.nom === x));
+    if (!cand.length) return null;
+    // Un morceau déjà posé dans le niveau sort quatre fois moins : plus de sortes différentes par niveau.
+    const p = (x) => poids(x) * (compte(x) ? 0.25 : 1);
+    let u = rng() * cand.reduce((t, x) => t + p(x), 0);
+    for (let i = 0; i < cand.length; i += 1) {
+      u -= p(cand[i]);
+      if (u < 0) return cand[i];
     }
-    // Pas plus de 3 passages spéciaux du même genre en plus des obligés.
-    if (choix && compte(choix) < 3 + (choix === 'enchaine' || choix === 'gue' ? 3 : 0)) {
-      if (!tenter(choix) && choix === 'benne') colonne();
+    return cand[cand.length - 1];
+  };
+  // Morceaux de la mécanique du monde à poser à coup sûr, répartis sur le niveau ;
+  // au niveau 1 du monde, le premier est sa version douce (découverte).
+  const aPoser = [];
+  if (signature.length) {
+    if (chap.niveauDansMonde === 1 && pool.includes(DECOUVERTE[nv])) aPoser.push({ nom: DECOUVERTE[nv], doux: chap.tour === 0 });
+    if (nv === 'eau' && pool.includes('plongee')) aPoser.push({ nom: 'plongee' });
+    const nb = aPoser.length + (chap.chateau ? 3 : 2);
+    // Morceaux de la signature tirés sans remise (puis on recommence) : pas deux fois le même d'affilée.
+    let sac = [];
+    while (aPoser.length < nb) {
+      if (!sac.length) sac = signature.slice().sort(() => rng() - 0.5);
+      aPoser.push({ nom: sac.pop() });
+    }
+  }
+  // Longueur prévue des passages, plus la place des étages, du drapeau et de la bâche (≈ 900).
+  const longueurUtile = (chap.chateau ? longueur * 0.8 : longueur) + 900;
+  aPoser.forEach((a, i) => { a.x = longueurUtile * (0.1 + (0.7 * (i + 0.3)) / aPoser.length); a.essais = 0; });
+  // Morceau sans lequel le niveau ne montre pas sa mécanique : la découverte, la plongée du monde de l'eau.
+  const premierePlongee = nv === 'eau' ? aPoser.find((a) => a.nom === 'plongee') : null;
+  aPoser.forEach((a) => { a.requis = !!a.doux || a === premierePlongee || a === aPoser[0]; });
+  // Étages et bâche : places tirées selon la graine (avant ou après le drapeau, dans un ordre ou l'autre),
+  // pour que ces morceaux ne se suivent pas toujours dans le même ordre ni ne rallongent le niveau.
+  const places = [entre(rng, 0.08, 0.18), entre(rng, 0.24, 0.34), entre(rng, 0.58, 0.68)];
+  for (let i = places.length - 1; i > 0; i -= 1) {
+    const k = Math.floor(rng() * (i + 1));
+    [places[i], places[k]] = [places[k], places[i]];
+  }
+  const placeEtage = longueurUtile * places[0];
+  const placeBache = longueurUtile * places[1];
+  const placeDrapeau = longueurUtile * entre(rng, 0.42, 0.52);
+  // Rythme : une série de passages durs, puis un répit ; la série s'allonge au fil des niveaux.
+  const serie = 2 + Math.floor(r.defis / 2);
+  let enSerie = 0;
+  let drapeau = null;
+  const bache = () => plateformes.some((p) => p.bache);
+  // Passé la longueur prévue, seuls les morceaux requis prolongent encore le niveau.
+  const manque = () => aPoser.some((a) => a.requis) || sections.length === 0 || !bache();
+
+  // Gêneurs que les toits posés peuvent accueillir (même règle que le plancher, plus loin).
+  const placeGeneurs = () => plateformes.reduce((t, p, i) => {
+    if (i === 0 || p.mobile || p.flottante || p.calme || p.bache || p.etage || p.fragile || p.repit || p.type === 'benne' || p.type === 'bassin' || p.w < 170) return t;
+    return t + capaciteGeneurs(p);
+  }, 0);
+  const placeRecompenses = () => plateformes.reduce((t, p, i) => t + (i > 0 && toitRecompense(p) ? emplacementsRecompense(p).length : 0), 0);
+  while (prec.x + prec.w < longueurUtile || (manque() && prec.x + prec.w < longueurUtile * 3 + rallonge)) {
+    const bout = prec.x + prec.w;
+    if (bout >= longueurUtile) {
+      // Au-delà de la longueur prévue : on abandonne les morceaux imposés facultatifs.
+      for (let i = aPoser.length - 1; i >= 0; i -= 1) if (!aPoser[i].requis) aPoser.splice(i, 1);
+    }
+    // Drapeau de mi-parcours : un toit calme vers le milieu du niveau.
+    if (!drapeau && fixe(prec) && bout >= placeDrapeau) {
+      drapeau = colonne({ w: entre(rng, 240, 280), y: borner(prec.y + entre(rng, -20, 20), 0, terrain.hautMax) });
+      drapeau.calme = true;
+      drapeau.drapeau = true;
+      segments.push('drapeau');
+      enSerie = 0;
+      continue;
+    }
+    // Place pour les gêneurs ou les récompenses en retard sur les planchers (niveaux de toits fragiles,
+    // de nacelles) : le prochain toit d'atterrissage s'élargit.
+    const avance = Math.min(1, (bout + 400) / longueurUtile);
+    if (placeGeneurs() < Math.floor(plancherGeneurs(n) * avance)) renfort = 'geneurs';
+    else if (placeRecompenses() < Math.floor((PLANCHER_CAISSES + PLANCHER_BOITES) * avance)) renfort = 'recompenses';
+    else renfort = null;
+    let nom = null;
+    let estDoux = false;
+    let oblige = false;
+    if (sections.length === 0 && bout > placeEtage) {
+      // Section à étages : au moins une par niveau, à sa place tirée.
+      if (!fixe(prec)) { colonne(); continue; }
+      nom = 'etage';
+    } else if (!bache() && bout > placeBache && segments[segments.length - 1] !== 'bache') {
+      // Une bâche par niveau au moins (un colis doré l'attend) ; une fois sur deux, avec sa cachette.
+      nom = rng() < 0.5 ? 'cachette' : 'bache';
+    } else if (aPoser.length && bout >= aPoser[0].x && enSerie <= serie
+      && aPoser.some((x) => x.nom !== segments[segments.length - 1])) {
+      // Jamais deux fois de suite le même morceau : un autre morceau imposé passe devant si besoin
+      // (sinon un morceau tiré au hasard s'intercale, au tour suivant).
+      // Morceau imposé déjà posé (tiré au hasard plus tôt) : un autre de la signature à la place, s'il en reste.
+      if (!aPoser[0].doux && compte(aPoser[0].nom)) {
+        const autre = signature.find((x) => !compte(x) && x !== segments[segments.length - 1]);
+        if (autre) aPoser[0].nom = autre;
+      }
+      if (aPoser[0].nom === segments[segments.length - 1]) {
+        const k = aPoser.findIndex((x) => x.nom !== aPoser[0].nom);
+        [aPoser[0], aPoser[k]] = [aPoser[k], aPoser[0]];
+      }
+      nom = aPoser[0].nom;
+      estDoux = !!aPoser[0].doux;
+      oblige = true;
+    } else if (enSerie >= serie) {
+      // Répit : bâche d'abord s'il n'y en a pas encore (colis doré), étages s'il en manque.
+      const repits = ['repit', 'cachette', ...(sections.length < 3 && fixe(prec) ? ['etage'] : []), ...(bache() ? ['bache'] : [])];
+      nom = tirer(repits);
     } else {
-      colonne();
+      nom = tirer(tensions);
     }
+    if (!nom) { colonne(); continue; }
+    doux = estDoux;
+    const ok = tenter(nom);
+    doux = false;
+    if (oblige) {
+      aPoser[0].essais += 1;
+      if (ok || aPoser[0].essais >= (aPoser[0].requis ? 6 : 3)) aPoser.shift();
+    }
+    if (MORCEAUX[nom].tension === 0) enSerie = 0;
+    else enSerie += 1;
+  }
+  // Planchers encore hors d'atteinte au bout du niveau : des toits larges en plus (gardés s'il manque des gêneurs).
+  for (let k = 0; k < 8; k += 1) {
+    if (placeGeneurs() < plancherGeneurs(n)) renfort = 'geneurs';
+    else if (placeRecompenses() < PLANCHER_CAISSES + PLANCHER_BOITES) renfort = 'recompenses';
+    else break;
+    atterrissage(0, 0, { y: borner(prec.y + entre(rng, -20, 20), 0, terrain.hautMax) });
+  }
+  renfort = null;
+  // Château : toit calme avec le second drapeau, puis l'arène du drone géant (toit d'arrivée large).
+  if (chap.chateau) {
+    const entree = colonne({ w: entre(rng, 220, 260), y: borner(prec.y, 0, 150) });
+    entree.calme = true;
+    entree.drapeau = true;
+    segments.push('arene');
   }
   // Arrivée : le trottoir devant la porte du client.
   const fin = ajouter({
     flottante: false,
-    w: 380,
+    w: chap.chateau ? 860 : 380,
     y: prec.y,
     ratio: Math.min(ratio(), 0.6),
   });
   delete fin.fragile;
   fin.arrivee = true;
-  const porte = { x: fin.x + fin.w - 110, y: fin.y, ...TAILLES.porte };
+  if (chap.chateau) fin.arene = true;
+  const porte = { x: fin.x + fin.w - 110, y: fin.y, ...TAILLES.porte, fermee: chap.chateau };
+  // Drone géant du château : il survole l'arène, lâche des colis piégés et pique ; on lui saute dessus.
+  let boss = null;
+  if (chap.chateau) {
+    const x1 = fin.x + 40;
+    const x2 = porte.x - 30;
+    boss = {
+      type: 'drone', w: 64, h: 34, x: Math.round((x1 + x2) / 2 - 32), y: fin.y + HAUT_BOSS,
+      pv: r.pvBoss, pvMax: r.pvBoss, etat: 'veille', age: 0, arene: { x1, x2, y: fin.y },
+      vitesse: 110 + 50 * diff + 40 * r.extra,
+      periodeBombe: Math.round(Math.max(0.8, 1.9 - 0.5 * diff - 0.4 * r.dur - 0.2 * r.extra) * 100) / 100,
+      dureeVol: Math.round((4.6 - 0.6 * diff - 0.6 * r.dur) * 100) / 100,
+      dureeBas: Math.round((2 - 0.5 * diff - 0.3 * r.dur) * 100) / 100,
+      salve: chap.tour > 0 || r.dur > 0.3, bombe: 1.2, cibleX: 0, cible: Math.round(x1),
+    };
+  }
 
   // Étages : passerelles en escalier au-dessus du toit, ressort sur le toit
   // (assez loin des bords pour que le rebond retombe toujours sur ce toit ou
@@ -1532,6 +1878,8 @@ export function genererNiveau(niveau, graine) {
   const etages = [];
   const ressorts = [];
   const colisEtages = [];
+  // Places possibles des 3 colis dorés, par genre : cachette, étages, bâche, plongée, arc, secours.
+  const candidats = { cachette: [], etage: [], bache: [], plongee: [], arc: [], secours: [] };
   sections.forEach(({ toit, nb, forme }) => {
     const pile = forme.pile.map((e, k) => ({
       id: 1000 + etages.length + k, x: Math.round(toit.x + e.dx), w: e.w, y: toit.y + e.dy,
@@ -1547,6 +1895,9 @@ export function genererNiveau(niveau, graine) {
     }
     const milieu = parHauteur[1];
     colisEtages.push({ x: milieu.x + 20, y: milieu.y + 40 });
+    // Colis doré possible : au-dessus de la plus haute passerelle (saut depuis elle), ou sur la deuxième.
+    candidats.etage.push({ x: haut.x + haut.w / 2 - TAILLES.special / 2, y: haut.y + 72 });
+    candidats.secours.push({ x: milieu.x + milieu.w - 40, y: milieu.y + 40 });
     ressorts.push({ id: ressorts.length, x: toit.x + 230, y: toit.y, ...TAILLE_RESSORT, comp: 0 });
   });
 
@@ -1567,6 +1918,49 @@ export function genererNiveau(niveau, graine) {
     boites.push({ x: Math.round(x), y, w: B, h: B, boite: true, frappee: false, recompense: RECOMPENSES_BOITE[(n + nbBoites) % RECOMPENSES_BOITE.length] });
     nbBoites += 1;
   };
+  // Un gêneur de type `type` sur le toit `p`, patrouille entre x1 et x2 (tirages pris dans `rnd`).
+  const poserGeneur = (type, p, x1, x2, x, allure, rnd) => {
+    const t = TAILLES[type];
+    if (type === 'pigeon') {
+      const haut = 46 - Math.min(12, diff * 16);
+      geneurs.push({
+        type, x, y: p.y + haut, base: p.y + haut, cx: (x1 + x2) / 2, amp: (x2 - x1) / 2,
+        vitesse: (1.1 + diff * 0.8) * allure, phase: rnd() * 6.28, w: t.w, h: t.h, dir: -1,
+      });
+    } else if (type === 'chat') {
+      // Chat : patrouille comme le chien, en bondissant (bonds plus fréquents au fil des niveaux).
+      const v = (55 + diff * 40) * allure;
+      geneurs.push({
+        type, x, y: p.y, base: p.y, x1, x2, vx: -v, w: t.w, h: t.h, dir: -1,
+        bond: 2.4 + diff * 1.2, phase: rnd() * 6.28,
+      });
+    } else if (type === 'mouette') {
+      // Mouette : vole haut au-dessus du toit, pique sur le livreur qui passe dessous.
+      const haut = 92;
+      geneurs.push({
+        type, x, y: p.y + haut, base: p.y + haut, toit: p.y, cx: (x1 + x2) / 2, amp: (x2 - x1) / 2,
+        vitesse: (0.8 + diff * 0.5) * allure, phase: rnd() * 6.28, w: t.w, h: t.h, dir: -1,
+        etat: 'haut', repos: entre(rnd, 0.4, 1.2), age: 0,
+      });
+    } else if (type === 'rival') {
+      // Rival : patrouille lentement, repère le livreur devant lui, prévient (« ! ») puis fonce.
+      const v = (40 + diff * 30) * allure;
+      geneurs.push({
+        type, x, y: p.y, base: p.y, x1, x2, vx: -v, vBase: v, vCharge: Math.round(170 + 60 * diff + 40 * r.dur + 30 * r.extra),
+        w: t.w, h: t.h, dir: -1, etat: 'patrouille', age: 0,
+      });
+    } else if (type === 'arroseur') {
+      // Arroseur : posté au bout de sa zone, il lance des bombes à eau en cloche vers le livreur.
+      geneurs.push({
+        type, x: x2, y: p.y, base: p.y, x1: Math.max(x1, x2 - 40), x2, vx: -18, w: t.w, h: t.h, dir: -1,
+        recharge: entre(rnd, 0.8, 1.6), periode: Math.round(Math.max(1.3, 2.8 - 0.8 * diff - 0.4 * r.dur - 0.3 * r.extra) * 100) / 100,
+        lance: 0, portee: Math.round(240 + 40 * diff),
+      });
+    } else {
+      const v = (type === 'chien' ? 45 + diff * 45 : 90 + diff * 50) * allure;
+      geneurs.push({ type, x, y: p.y, x1, x2, vx: -v, w: t.w, h: t.h, dir: -1 });
+    }
+  };
   // Une caisse bonus sur le trottoir de départ, à chaque niveau : un pouvoir doux, jamais le drone ni l'étoile.
   boites.push({ x: 130, y: 66, w: B, h: B, boite: true, frappee: false, bonus: ['taille', 'chrono', 'double'][n % 3] });
   for (let i = 0; i < plateformes.length; i += 1) {
@@ -1583,8 +1977,24 @@ export function genererNiveau(niveau, graine) {
     } else if (p.bache) {
       // Toit à bâche : la bâche au milieu, colis en hauteur au-dessus (seul le renvoi les atteint), rien d'autre.
       const bx = Math.round(p.x + p.w / 2 - TAILLE_BACHE.w / 2);
-      baches.push({ id: baches.length, x: bx, y: p.y, ...TAILLE_BACHE, comp: 0 });
+      const laBache = { id: baches.length, x: bx, y: p.y, ...TAILLE_BACHE, comp: 0 };
+      baches.push(laBache);
       for (let k = 0; k < 3; k += 1) colis.push({ x: bx + 24 + k * 26, y: p.y + HAUT_COLIS_BACHE });
+      // Colis doré possible : juste au-dessus de la bâche, au sommet du rebond sur place.
+      candidats.bache.push({ x: bx + TAILLE_BACHE.w / 2 - TAILLES.special / 2 - 14, y: p.y + HAUT_COLIS_BACHE });
+      if (p.cachette) {
+        // Cachette : passerelle au-dessus, atteinte en rebondissant sur la bâche (rejoué), redescente sur le toit.
+        const essais = [[60, 150], [45, 140], [75, 160], [50, 128], [20, 120], [30, 100]];
+        for (let q = 0; q < essais.length; q += 1) {
+          const plat = { x: bx + essais[q][0], w: 100, y: p.y + essais[q][1], flottante: true };
+          if (plat.x + plat.w > p.x + p.w - 130) continue;
+          if (!peutRebondir(p, laBache, plat) || !peutRedescendre(plat, p)) continue;
+          etages.push({ id: 3000 + etages.length, ...plat, type: 'passerelle', etage: 1, appui: p.y, forme: 'cachette', cachee: true });
+          colis.push({ x: plat.x + 10, y: plat.y + 40 }, { x: plat.x + 72, y: plat.y + 40 });
+          candidats.cachette.push({ x: plat.x + plat.w / 2 - TAILLES.special / 2, y: plat.y + 38 });
+          break;
+        }
+      }
     } else if (p.etage) {
       // Toit à étages : colis au départ, ni gêneur ni boîte (le ressort et les passerelles y sont).
       colis.push({ x: p.x + 60, y: p.y + 40 }, { x: p.x + 88, y: p.y + 40 });
@@ -1605,18 +2015,21 @@ export function genererNiveau(niveau, graine) {
         rangee(debut + largeurUtile / 2 + decale, nb);
       }
       // Hiver : plaque de glace au milieu d'un toit large, loin des deux bords.
-      if (mondeN.glace && i > 0 && suivante && !p.calme && !p.bouche && !p.gouttiere && !p.plongee && p.w >= 240 && rng() < 0.5) {
+      if (mondeN.glace && i > 0 && suivante && !p.calme && !p.bouche && !p.gouttiere && !p.plongee && p.w >= 240 && (p.glaceForcee || rng() < 0.5)) {
         p.glace = { x1: p.x + GLACE.bord - 10, x2: p.x + p.w - GLACE.bord };
       }
       let geneurPose = false;
       // Gêneurs : jamais sur les DEGAGEMENT_ATTERRISSAGE premières unités (on y atterrit).
-      if (i > 0 && suivante && !p.calme && p.w >= LARGEUR_MIN_GENEUR && (p.garde || rng() < r.probGeneur)) {
+      if (i > 0 && suivante && !p.calme && !p.repit && p.w >= LARGEUR_MIN_GENEUR && (p.garde || rng() < r.probGeneur)) {
+        // Gêneurs du toit : imposés par le morceau, sinon ceux du niveau ; le nouveau gêneur du monde sort deux fois plus.
+        let types = p.typesGeneurs || (p.garde ? r.types.filter((x) => x !== 'mouette') : r.types);
+        if (!p.typesGeneurs && chap.tour === 0 && types.includes(chap.def.geneur)) types = types.concat(chap.def.geneur);
         // Deux gêneurs sur un toit large dès le niveau 2, plus souvent dès le 3 ; toit gardé : deux, trois dès le niveau 7.
         const nb = p.garde ? (n >= 7 && p.w >= 330 ? 3 : 2) : n >= 2 && p.w >= (n >= 3 ? 220 : 250) ? 2 : 1;
         const zx1 = p.x + DEGAGEMENT_ATTERRISSAGE;
         const zx2 = p.x + p.w - 12; // patrouille jusqu'au bord de départ : on saute par-dessus pour repartir
         for (let k = 0; k < nb; k += 1) {
-          const type = r.types[Math.floor(rng() * r.types.length)];
+          const type = types[Math.floor(rng() * types.length)];
           const t = TAILLES[type];
           // Allure propre à chaque gêneur : jamais deux patrouilles au même rythme.
           const allure = r.vitesseGeneurs * entre(rng, 0.85, 1.15);
@@ -1625,29 +2038,13 @@ export function genererNiveau(niveau, graine) {
           if (x2 - x1 < 30) continue;
           const x = x1 + rng() * (x2 - x1);
           geneurPose = true;
-          if (type === 'pigeon') {
-            const haut = 46 - Math.min(12, diff * 16);
-            geneurs.push({
-              type, x, y: p.y + haut, base: p.y + haut, cx: (x1 + x2) / 2, amp: (x2 - x1) / 2,
-              vitesse: (1.1 + diff * 0.8) * allure, phase: rng() * 6.28, w: t.w, h: t.h, dir: -1,
-            });
-          } else if (type === 'chat') {
-            // Chat : patrouille comme le chien, en bondissant (bonds plus fréquents au fil des niveaux).
-            const v = (55 + diff * 40) * allure;
-            geneurs.push({
-              type, x, y: p.y, base: p.y, x1, x2, vx: -v, w: t.w, h: t.h, dir: -1,
-              bond: 2.4 + diff * 1.2, phase: rng() * 6.28,
-            });
-          } else {
-            const v = (type === 'chien' ? 45 + diff * 45 : 90 + diff * 50) * allure;
-            geneurs.push({ type, x, y: p.y, x1, x2, vx: -v, w: t.w, h: t.h, dir: -1 });
-          }
+          poserGeneur(type, p, x1, x2, x, allure, rng);
         }
       }
       // Caisse bonus ou boîte aux lettres, au milieu du toit, loin des bords.
       if (p.calme) {
         // Bouche d'aération et sortie du conduit : ni caisse ni boîte.
-      } else if (i > 0 && suivante && !geneurPose && p.w >= 170 && rng() < r.probCaisse) {
+      } else if (i > 0 && suivante && !geneurPose && p.w >= 170 && (p.repit || rng() < r.probCaisse)) {
         caisse(p.x + p.w / 2 - B / 2, p.y + 66);
       } else if (i > 0 && suivante && largeurUtile >= 210 && rng() < r.probBoite) {
         // Boîtes aux lettres plus nombreuses : dès 210 de large, loin de l'atterrissage et du bord de départ.
@@ -1671,12 +2068,106 @@ export function genererNiveau(niveau, graine) {
           // Arc sous le sommet du saut mesuré : pris en sautant, sans détour.
           colis.push({ x: p.x + p.w + u * trou - C / 2, y: base + 30 + Math.sin(Math.PI * u) * 46 });
         }
+        // Colis doré possible : au sommet de l'arc, sur la courbe du saut.
+        candidats.arc.push({ x: p.x + p.w + trou / 2 - TAILLES.special / 2, y: base + 30 + 46 - 1, trou });
       } else {
         colis.push({ x: (p.x + p.w + suivante.x) / 2 - C / 2, y: base + 52 });
       }
     }
   }
+  // Planchers : jamais un niveau sans gêneur ni sans récompense, quelle que soit la graine.
+  // Tirages à part : le reste du niveau (toits, colis, colis dorés) ne change pas.
+  const rngP = alea((graine != null ? graine : n * 7919 + 13) + 104729);
+  const surToit = (o, p, haut) => o.x >= p.x && o.x <= p.x + p.w && o.y >= p.y - 0.5 && o.y < p.y + haut;
+  const geneursSur = (p) => geneurs.filter((e) => surToit(e, p, 120)).length;
+  const boitesSur = (p) => boites.filter((b) => surToit(b, p, 120)).length;
+  // Toits pleins et calmes du parcours : ni départ, ni arrivée, ni bâche, ni étages, ni fragile, ni bouche.
+  const toitsLibres = plateformes.filter((p, i) => i > 0 && plateformes[i + 1] && !p.mobile && !p.flottante && !p.calme
+    && !p.bache && !p.etage && !p.fragile && !p.arrivee && p.type !== 'benne' && p.type !== 'bassin');
+  // Gêneurs : toits les moins occupés et les plus larges d'abord, hors toit de répit.
+  const typesP = chap.tour === 0 && r.types.includes(chap.def.geneur) ? r.types.concat(chap.def.geneur) : r.types;
+  const visee = cibleGeneurs(n);
+  // (patrouille de 20 au moins : un toit de 170 loge un gêneur, un de 262 deux, un de 332 trois)
+  // Un toit déjà occupé mais qui a de la place : ses gêneurs sont reposés, plus nombreux (toit gardé : tel quel).
+  toitsLibres.filter((p) => !p.repit && !p.garde && p.w >= 170 && geneursSur(p) < capaciteGeneurs(p))
+    .sort((u, v) => (geneursSur(u) - geneursSur(v)) || (v.w - u.w))
+    .forEach((p) => {
+      const deja = geneursSur(p);
+      const nb = Math.min(capaciteGeneurs(p), deja + visee - geneurs.length);
+      if (nb <= deja) return;
+      for (let k = geneurs.length - 1; k >= 0; k -= 1) if (surToit(geneurs[k], p, 120)) geneurs.splice(k, 1);
+      const zx1 = p.x + DEGAGEMENT_ATTERRISSAGE;
+      const zx2 = p.x + p.w - 12;
+      for (let k = 0; k < nb; k += 1) {
+        const type = typesP[Math.floor(rngP() * typesP.length)];
+        const t = TAILLES[type];
+        const allure = r.vitesseGeneurs * entre(rngP, 0.85, 1.15);
+        const x1 = zx1 + (k * (zx2 - zx1)) / nb;
+        const x2 = zx1 + ((k + 1) * (zx2 - zx1)) / nb - t.w - (k < nb - 1 ? 8 : 0);
+        if (x2 - x1 < 20) continue;
+        poserGeneur(type, p, x1, x2, x1 + rngP() * (x2 - x1), allure, rngP);
+      }
+    });
+  // Caisses bonus puis boîte aux lettres : places libres des toits larges, sans gêneur de préférence.
+  const placesLibres = () => {
+    const l = [];
+    toitsLibres.filter(toitRecompense).forEach((p) => {
+      // Une boîte posée avant prend une place ; sinon la place se décale.
+      const libre = (x) => !boites.some((b) => surToit(b, p, 120) && Math.abs(b.x - x) < 40);
+      let reste = emplacementsRecompense(p).length - boitesSur(p);
+      emplacementsRecompense(p).concat(emplacementsRepli(p)).forEach((x) => {
+        if (reste > 0 && libre(x) && !l.some((o) => o.p === p && Math.abs(o.x - x) < 40)) {
+          l.push({ p, x });
+          reste -= 1;
+        }
+      });
+    });
+    return l.sort((u, v) => (geneursSur(u.p) - geneursSur(v.p)) || (boitesSur(u.p) - boitesSur(v.p)) || (v.p.w - u.p.w));
+  };
+  // Plus de place : une boîte en trop devient une caisse (la boîte du plancher reste).
+  for (let k = boites.length - 1; k > 0 && nbCaisses + placesLibres().length < PLANCHER_CAISSES && nbBoites > PLANCHER_BOITES; k -= 1) {
+    if (!boites[k].recompense) continue;
+    delete boites[k].recompense;
+    boites[k].bonus = ORDRE_CAISSE[(n + nbCaisses) % ORDRE_CAISSE.length];
+    nbCaisses += 1;
+    nbBoites -= 1;
+  }
+  while (nbCaisses < PLANCHER_CAISSES) {
+    const pl = placesLibres()[0];
+    if (!pl) break;
+    caisse(pl.x, pl.p.y + 66);
+  }
+  while (nbBoites < PLANCHER_BOITES) {
+    const pl = placesLibres()[0];
+    if (!pl) break;
+    boite(pl.x, pl.p.y + 66);
+  }
   colis.push(...colisEtages, ...colisPlongee);
+  // Plongée : un colis sous l'eau peut devenir le colis doré.
+  colisPlongee.forEach((c) => candidats.plongee.push({ x: c.x - 1, y: c.y - 1 }));
+  // 3 colis dorés cachés, chacun d'un genre différent si possible : en hauteur (cachette ou étages),
+  // au sommet d'une bâche, puis sous l'eau ou au sommet d'un arc au-dessus du plus large trou.
+  const melanger = (l) => l.map((v) => [rng(), v]).sort((u, v) => u[0] - v[0]).map((x) => x[1]);
+  const arcs = candidats.arc.slice().sort((u, v) => v.trou - u.trou);
+  const ordre = [
+    melanger(candidats.cachette).concat(melanger(candidats.etage)),
+    melanger(candidats.bache),
+    melanger(candidats.plongee).concat(arcs),
+    melanger(candidats.etage).concat(melanger(candidats.secours), melanger(candidats.bache), melanger(candidats.cachette)),
+  ];
+  const speciaux = [];
+  const libre = (c) => !speciaux.some((o) => Math.abs(o.x - c.x) < 30 && Math.abs(o.y - c.y) < 30);
+  ordre.forEach((liste) => {
+    if (speciaux.length >= 3) return;
+    const c = liste.find(libre);
+    if (c) speciaux.push({ id: speciaux.length, x: Math.round(c.x), y: Math.round(c.y), pris: false });
+  });
+  ordre[3].forEach((c) => { if (speciaux.length < 3 && libre(c)) speciaux.push({ id: speciaux.length, x: Math.round(c.x), y: Math.round(c.y), pris: false }); });
+  // Aucun colis ordinaire sous un colis doré.
+  for (let k = colis.length - 1; k >= 0; k -= 1) {
+    const c = colis[k];
+    if (speciaux.some((o) => Math.abs(o.x - c.x) < 22 && Math.abs(o.y - c.y) < 22)) colis.splice(k, 1);
+  }
   colis.forEach((c, k) => { c.id = k; c.pris = false; });
   boites.forEach((b, k) => { b.id = k; b.choc = 0; });
   geneurs.forEach((g, k) => { g.id = k; g.actif = true; g.ecarte = 0; g.temps = 0; });
@@ -1709,13 +2200,20 @@ export function genererNiveau(niveau, graine) {
     tempetes.push({ debut: entre(rng, 40, 55), duree: 7, annoncee: false });
   }
   const bouches = plateformes.filter((p) => p.bouche).map((p) => ({ ...p.bouche, y: p.y, sol: p.id }));
+  // Rafales de vent (au-dessus des toits venteux) et drapeaux (mi-parcours, entrée de l'arène).
+  const vents = plateformes.filter((p) => p.vent).map((p, k) => ({
+    id: `v${k}`, x1: p.x + 20, x2: p.x + p.w - 20, y: p.y, sol: p.id, ...p.vent, annonce: false,
+  }));
+  const drapeaux = plateformes.filter((p) => p.drapeau).map((p, k) => ({ id: k, x: Math.round(p.x + p.w / 2), y: p.y, sol: p.id, pris: false }));
   // Chrono : du temps en plus pour attendre l'ascenseur, nager et grimper.
   const nbAsc = plateformes.filter((p) => p.mobile && p.mobile.ascenseur).length;
   const course = Math.round(((fin.x + fin.w) / VITESSE) * r.facteur + 15);
   const nbEauxSimples = eaux.filter((e) => !e.profond).length;
   // Plongée : le temps d'attendre son souffle et de passer chaque mur d'algues.
   const tempsPlongees = plateformes.filter((p) => p.plongee).reduce((t, p) => t + 6 + p.plongee.w / 30 + 3 * p.plongee.murs.length, 0);
-  const limite = Math.round(Math.max(r.limite, course) + 6 * nbAsc + 3 * nbEauxSimples + 3 * gouttieres.length + tempsPlongees);
+  // Château : le temps de battre le drone.
+  const tempsBoss = boss ? 10 + 6 * boss.pv : 0;
+  const limite = Math.round(Math.max(r.limite, course) + 6 * nbAsc + 3 * nbEauxSimples + 3 * gouttieres.length + tempsPlongees + tempsBoss);
 
   const { decor, motif, monde } = decorNiveau(n);
   return {
@@ -1746,6 +2244,11 @@ export function genererNiveau(niveau, graine) {
     poissons: poissonsNiv,
     tornades,
     tempetes,
+    drapeaux,
+    speciaux,
+    vents,
+    boss,
+    chapitre: { numero: chap.numero, niveauDansMonde: chap.niveauDansMonde, chateau: chap.chateau, nouveaute: nv, monde },
   };
 }
 
@@ -1753,7 +2256,7 @@ export function genererNiveau(niveau, graine) {
 /** Monde d'un niveau. `report` : { score, vies, pieces, grand } de la partie en cours. */
 export function creerMonde(niveau, report = {}, graine) {
   const niv = genererNiveau(niveau, graine);
-  return {
+  const m = {
     ...niv,
     // Physique : chaîne du niveau et passerelles des étages ; décor fixe : la chaîne seule.
     plateformes: niv.plateformes.concat(niv.etages, niv.fonds),
@@ -1762,6 +2265,18 @@ export function creerMonde(niveau, report = {}, graine) {
     poissons: niv.poissons.map((f) => ({ ...f })),
     tornades: niv.tornades.map((t) => ({ ...t })),
     tempetes: niv.tempetes.map((t) => ({ ...t })),
+    drapeaux: niv.drapeaux.map((d) => ({ ...d })),
+    speciaux: niv.speciaux.map((c) => ({ ...c })),
+    vents: niv.vents.map((v) => ({ ...v })),
+    boss: niv.boss ? { ...niv.boss, arene: { ...niv.boss.arene } } : null,
+    porte: { ...niv.porte },
+    projectiles: [],
+    compteurProjectiles: 0,
+    reprise: null, // dernier drapeau pris : { sol, x, reste }
+    speciauxPris: 0,
+    viesPerduesNiveau: 0,
+    etoilesNiveau: 0,
+    porteAnnonce: 0,
     oxygene: 1,
     tempete: 0,
     passage: null,
@@ -1792,6 +2307,10 @@ export function creerMonde(niveau, report = {}, graine) {
     annonce: null,
     horloge: 0,
   };
+  // Premier niveau d'un monde : la nouvelle mécanique est annoncée au départ.
+  const nv = niv.chapitre.nouveaute;
+  if (niv.chapitre.niveauDansMonde === 1 && ANNONCES[`nouveaute_${nv}`]) annoncer(m, `nouveaute_${nv}`);
+  return m;
 }
 
 function popup(m, x, y, texte) {
@@ -1813,6 +2332,21 @@ const ANNONCES = {
   encaisse: { cle: 'coupEncaisse', icone: 'shield-check', couleur: '#0A9A78' },
   tornade: { cle: 'tornade', icone: 'weather-tornado', couleur: '#B7791F' },
   tempete: { cle: 'tempeteSable', icone: 'weather-windy', couleur: '#C98A55' },
+  drapeau: { cle: 'drapeau', icone: 'flag-variant', couleur: '#FF6A13' },
+  special: { cle: 'colisSpecial', icone: 'package-variant-closed', couleur: '#D99A00' },
+  bossArrive: { cle: 'bossArrive', icone: 'quadcopter', couleur: '#C0392B' },
+  bossTouche: { cle: 'bossTouche', icone: 'quadcopter', couleur: '#E8650F' },
+  bossVaincu: { cle: 'bossVaincu', icone: 'trophy', couleur: '#D99A00' },
+  porteFermee: { cle: 'porteFermee', icone: 'lock', couleur: '#5E6872' },
+  rafale: { cle: 'rafale', icone: 'weather-windy', couleur: '#4A90C2' },
+  nouveaute_fragile: { cle: 'nouveauteFragile', icone: 'home-alert', couleur: '#FF6A13' },
+  nouveaute_mobile: { cle: 'nouveauteMobile', icone: 'elevator-passenger', couleur: '#FF6A13' },
+  nouveaute_eau: { cle: 'nouveauteEau', icone: 'waves', couleur: '#FF6A13' },
+  nouveaute_gouttiere: { cle: 'nouveauteGouttiere', icone: 'pipe', couleur: '#FF6A13' },
+  nouveaute_vent: { cle: 'nouveauteVent', icone: 'weather-windy', couleur: '#FF6A13' },
+  nouveaute_glace: { cle: 'nouveauteGlace', icone: 'snowflake', couleur: '#FF6A13' },
+  nouveaute_mixte: { cle: 'nouveauteMixte', icone: 'shuffle-variant', couleur: '#FF6A13' },
+  nouveaute_tout: { cle: 'nouveauteTout', icone: 'pine-tree', couleur: '#FF6A13' },
 };
 function annoncer(m, type) {
   m.annonce = { ...ANNONCES[type], type, age: 0, id: `${type}_${m.horloge.toFixed(3)}` };
@@ -1875,11 +2409,245 @@ function chevauche(j, e, marge) {
 
 function perdreVie(m, evenements, cause) {
   m.vies -= 1;
+  m.viesPerduesNiveau = (m.viesPerduesNiveau || 0) + 1;
   evenements.push({ type: cause });
   if (m.vies <= 0) {
     m.vies = 0;
     m.etat = 'perdu';
   }
+}
+
+/**
+ * Coup reçu (gêneur, projectile, drone) : rien sous l'étoile ni pendant
+ * l'invincibilité ; le grand livreur perd sa taille ; sinon une vie et la
+ * reprise. Vrai si le livreur a été replacé (le sous-pas s'arrête là).
+ */
+function coup(m, evenements, j) {
+  if (m.etoile > 0 || m.invul > 0) return false;
+  if (m.grand) {
+    m.grand = false;
+    m.invul = INVUL_REPRISE;
+    annoncer(m, 'encaisse');
+    evenements.push({ type: 'encaisse' });
+    return false;
+  }
+  perdreVie(m, evenements, 'touche');
+  if (m.etat === 'jeu') reapparaitre(m, j.x);
+  return true;
+}
+
+// Mouette : vole haut en va-et-vient, pique droit sur le livreur passé dessous, reste un instant au ras du toit, remonte.
+function majMouette(m, e, j, dt, evenements) {
+  e.age += dt;
+  if (e.repos > 0) e.repos -= dt;
+  const dx = j.x + LARGEUR / 2 - (e.x + e.w / 2);
+  if (e.etat === 'haut') {
+    const nx = e.cx + Math.sin(e.temps * e.vitesse + e.phase) * e.amp;
+    e.dir = nx >= e.x ? 1 : -1;
+    e.x = nx;
+    e.y = e.base + Math.sin(e.temps * 2 + e.phase) * 5;
+    if (!m.attente && e.repos <= 0 && Math.abs(dx) < 40 && j.y < e.y && j.y >= e.toit - 2) {
+      e.etat = 'descente';
+      e.age = 0;
+      evenements.push({ type: 'pique' });
+    }
+    return;
+  }
+  // Pendant le piqué, le va-et-vient est suspendu (il reprend là où il s'était arrêté).
+  e.temps -= dt;
+  const xmin = e.cx - e.amp;
+  const xmax = e.cx + e.amp;
+  if (e.etat === 'descente') {
+    e.x = borner(e.x + Math.sign(dx) * 60 * dt, xmin, xmax);
+    e.y = Math.max(e.toit + 2, e.y - 230 * dt);
+    if (e.y <= e.toit + 2) { e.etat = 'bas'; e.age = 0; }
+  } else if (e.etat === 'bas') {
+    if (e.age > 0.35) { e.etat = 'montee'; e.age = 0; }
+  } else {
+    e.y = Math.min(e.base, e.y + 120 * dt);
+    // Retour en douceur vers sa trajectoire.
+    const nx = e.cx + Math.sin(e.temps * e.vitesse + e.phase) * e.amp;
+    e.x += borner(nx - e.x, -80 * dt, 80 * dt);
+    if (e.y >= e.base && Math.abs(nx - e.x) < 1) { e.etat = 'haut'; e.repos = 1.6; }
+  }
+}
+
+// Rival : patrouille ; livreur devant lui sur son toit → alerte (« ! », 0,5 s) → charge jusqu'au bout → repos 1 s.
+function majRival(m, e, j, dt, evenements) {
+  e.age += dt;
+  if (e.etat === 'patrouille') {
+    e.x += e.vx * dt;
+    if (e.x < e.x1) { e.x = e.x1; e.vx = Math.abs(e.vx); }
+    if (e.x > e.x2) { e.x = e.x2; e.vx = -Math.abs(e.vx); }
+    e.dir = e.vx >= 0 ? 1 : -1;
+    const dx = j.x + LARGEUR / 2 - (e.x + e.w / 2);
+    const surSonToit = Math.abs(j.y - e.base) < 14 && j.x + LARGEUR > e.x1 - 60 && j.x < e.x2 + e.w + 30;
+    if (!m.attente && surSonToit && dx * e.dir > 0 && Math.abs(dx) < 180) {
+      e.etat = 'alerte';
+      e.age = 0;
+      evenements.push({ type: 'charge' });
+    }
+  } else if (e.etat === 'alerte') {
+    if (e.age >= 0.5) { e.etat = 'charge'; e.age = 0; }
+  } else if (e.etat === 'charge') {
+    e.x += e.dir * e.vCharge * dt;
+    if (e.x <= e.x1 || e.x >= e.x2) {
+      e.x = borner(e.x, e.x1, e.x2);
+      e.etat = 'repos';
+      e.age = 0;
+    }
+  } else if (e.age >= 1) {
+    e.etat = 'patrouille';
+    e.vx = -e.dir * e.vBase;
+  }
+}
+
+// Arroseur : fait les cent pas, se tourne vers le livreur et lance une bombe à eau en cloche (visée sur sa position).
+function majArroseur(m, e, j, dt, evenements) {
+  e.x += e.vx * dt;
+  if (e.x < e.x1) { e.x = e.x1; e.vx = Math.abs(e.vx); }
+  if (e.x > e.x2) { e.x = e.x2; e.vx = -Math.abs(e.vx); }
+  if (e.lance > 0) e.lance = Math.max(0, e.lance - dt * 1.5);
+  e.recharge -= dt;
+  const dx = j.x + LARGEUR / 2 - (e.x + e.w / 2);
+  e.dir = dx >= 0 ? 1 : -1;
+  if (e.recharge > 0 || m.attente || Math.abs(dx) > e.portee || Math.abs(j.y - e.base) > 140 || m.projectiles.length >= 8) return;
+  e.recharge = e.periode;
+  e.lance = 1;
+  const T = 0.9;
+  const depart = e.y + e.h;
+  m.projectiles.push({
+    id: `p${(m.compteurProjectiles = (m.compteurProjectiles || 0) + 1)}`, type: 'ballon', ...TAILLES.ballon,
+    x: e.x + e.w / 2 - TAILLES.ballon.w / 2, y: depart,
+    vx: borner(dx / T, -260, 260), vy: borner((j.y - depart) / T + 0.5 * GRAVITE_BALLON * T, 120, 520), age: 0,
+  });
+  evenements.push({ type: 'lance' });
+}
+
+// Hauteur du toit plein sous x (décor fixe), sinon null (trou).
+function solSous(m, x) {
+  const liste = m.plateformesDecor || m.plateformes;
+  let y = null;
+  for (let i = 0; i < liste.length; i += 1) {
+    const p = liste[i];
+    if (!p.flottante && !p.mobile && x >= p.x && x <= p.x + p.w) y = y == null ? p.y : Math.max(y, p.y);
+  }
+  return y;
+}
+
+// Bombes à eau et colis piégés : ils tombent, éclatent au sol ; rend vrai si le livreur est touché.
+function majProjectiles(m, j, dt, evenements) {
+  const liste = m.projectiles || [];
+  let touche = false;
+  for (let i = liste.length - 1; i >= 0; i -= 1) {
+    const b = liste[i];
+    b.age += dt;
+    b.vy -= (b.type === 'bombe' ? 520 : GRAVITE_BALLON) * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    let fini = b.age > 4 || b.y < LIMITE_CHUTE;
+    if (!fini && b.vy < 0) {
+      const sol = b.sol != null ? b.sol : solSous(m, b.x + b.w / 2);
+      if (sol != null && b.y <= sol) {
+        fini = true;
+        if (b.type === 'bombe') evenements.push({ type: 'bombe' });
+      }
+    }
+    if (!fini && !m.attente && Math.abs(b.x - j.x) < 40 && chevauche(j, b, 2)) {
+      fini = true;
+      touche = true;
+    }
+    if (fini) liste.splice(i, 1);
+  }
+  return touche;
+}
+
+/**
+ * Drone géant du château : en veille jusqu'à l'entrée dans l'arène, puis vol
+ * (va-et-vient hors de portée, colis piégés lâchés à intervalle), alerte
+ * (clignote au-dessus du livreur), piqué, reste en bas (on lui saute dessus),
+ * remonte. Rend 'touche' si le livreur le heurte autrement que par-dessus.
+ */
+function majBoss(m, j, dt, evenements, avantY, cmd) {
+  const b = m.boss;
+  if (!b) return null;
+  b.age += dt;
+  if (b.etat === 'vaincu') {
+    b.y -= 90 * dt;
+    return null;
+  }
+  const A = b.arene;
+  const haut = A.y + HAUT_BOSS;
+  if (b.etat === 'veille') {
+    if (!m.attente && j.x >= A.x1 + 30) {
+      b.etat = 'vol';
+      b.age = 0;
+      annoncer(m, 'bossArrive');
+    }
+    return null;
+  }
+  if (b.etat === 'vol') {
+    // Va-et-vient d'un bout à l'autre de l'arène.
+    if (Math.abs(b.x - b.cible) < 4) b.cible = b.cible <= (A.x1 + A.x2) / 2 - b.w / 2 ? A.x2 - b.w : A.x1;
+    b.x += borner(b.cible - b.x, -b.vitesse * dt, b.vitesse * dt);
+    b.y += (haut + Math.sin(b.age * 2.2) * 6 - b.y) * Math.min(1, dt * 3);
+    b.bombe -= dt;
+    if (b.bombe <= 0) {
+      b.bombe = b.periodeBombe;
+      const salve = b.salve && b.pv < b.pvMax ? [-70, 0, 70] : [0];
+      salve.forEach((vx) => m.projectiles.push({
+        id: `p${(m.compteurProjectiles = (m.compteurProjectiles || 0) + 1)}`, type: 'bombe', ...TAILLES.bombe,
+        x: b.x + b.w / 2 - TAILLES.bombe.w / 2, y: b.y - TAILLES.bombe.h, vx, vy: -30, sol: A.y, age: 0,
+      }));
+    }
+    if (b.age >= b.dureeVol) {
+      b.etat = 'alerte';
+      b.age = 0;
+      b.cibleX = borner(j.x + LARGEUR / 2 - b.w / 2, A.x1, A.x2 - b.w);
+      evenements.push({ type: 'pique' });
+    }
+  } else if (b.etat === 'alerte') {
+    b.x += borner(b.cibleX - b.x, -220 * dt, 220 * dt);
+    if (b.age >= 0.8) { b.etat = 'pique'; b.age = 0; }
+  } else if (b.etat === 'pique') {
+    b.y = Math.max(A.y + BAS_BOSS, b.y - 300 * dt);
+    if (b.y <= A.y + BAS_BOSS) { b.etat = 'bas'; b.age = 0; }
+  } else if (b.etat === 'bas') {
+    if (b.age >= b.dureeBas) { b.etat = 'remonte'; b.age = 0; }
+  } else if (b.etat === 'touche') {
+    b.y = Math.min(haut, b.y + 200 * dt);
+    if (b.age >= 0.6) { b.etat = 'remonte'; b.age = 0; }
+  } else {
+    b.y = Math.min(haut, b.y + 150 * dt);
+    if (b.y >= haut) { b.etat = 'vol'; b.age = 0; }
+  }
+  if (m.attente || b.etat === 'touche' || !chevauche(j, b, 4)) return null;
+  const parDessus = j.vy < 0 && avantY >= b.y + b.h - 12;
+  if (!parDessus && !(m.etoile > 0)) return 'touche';
+  if (parDessus) {
+    j.vy = cmd.sautTenu ? REBOND_TENU : REBOND;
+    j.enSaut = !!cmd.sautTenu;
+    j.tenue = TENUE_MAX;
+  }
+  b.pv -= 1;
+  const pts = points(m, POINTS.bossCoup);
+  m.score += pts;
+  popup(m, b.x + b.w / 2, b.y + b.h, `+${pts}`);
+  if (b.pv <= 0) {
+    b.etat = 'vaincu';
+    b.age = 0;
+    m.porte.fermee = false;
+    m.score += points(m, POINTS.boss);
+    m.projectiles = m.projectiles.filter((p) => p.type !== 'bombe');
+    annoncer(m, 'bossVaincu');
+    evenements.push({ type: 'bossVaincu' });
+  } else {
+    b.etat = 'touche';
+    b.age = 0;
+    annoncer(m, 'bossTouche');
+    evenements.push({ type: 'bossTouche' });
+  }
+  return null;
 }
 
 /**
@@ -1896,7 +2664,24 @@ export function reapparaitre(m, xMort) {
       p.reforme = 0;
     }
   });
-  const { p, x } = pointDeReprise(m, xMort);
+  // Reprise au dernier drapeau pris, sinon au départ ; le chrono revient au moins à celui du drapeau.
+  let limiteX = xMort;
+  if (m.drapeaux) {
+    const cp = m.reprise;
+    const sol = cp && m.plateformes.find((q) => q.id === cp.sol);
+    m.dernierSol = sol || m.plateformes[0];
+    limiteX = Math.min(xMort, (sol ? cp.x : m.depart.x + 80) + LARGEUR);
+    m.reste = Math.max(m.reste, cp ? cp.reste : m.limite);
+  }
+  if (m.boss && m.boss.etat !== 'vaincu') {
+    const b = m.boss;
+    b.etat = 'veille';
+    b.age = 0;
+    b.y = b.arene.y + HAUT_BOSS;
+    b.x = Math.round((b.arene.x1 + b.arene.x2) / 2 - b.w / 2);
+  }
+  if (m.projectiles) m.projectiles.length = 0;
+  const { p, x } = pointDeReprise(m, limiteX);
   m.joueur = nouveauJoueur(x, hautDe(p));
   m.joueur.sol = p;
   m.dernierSol = p;
@@ -2095,6 +2880,34 @@ function sousPas(m, dtPas, cmdBrut, evenements) {
     if (t.dir < 0 && j.x > lo) j.x = Math.max(lo, nx);
     else if (t.dir > 0 && j.x < hi) j.x = Math.min(hi, nx);
   }
+  // Rafales : au sol sur un toit venteux, le livreur est poussé, jamais hors du toit.
+  const vents = m.vents || [];
+  for (let i = 0; i < vents.length; i += 1) {
+    const v = vents[i];
+    const f = ventSouffle(v, m.horloge);
+    if (f > 0.05 && !v.annonce && !m.attente && j.x + LARGEUR > v.x1 - 120 && j.x < v.x2) {
+      v.annonce = true;
+      annoncer(m, 'rafale');
+      evenements.push({ type: 'rafale' });
+    }
+    const s = j.sol;
+    if (f <= 0 || m.attente || !s || s.id !== v.sol || j.dansEau || j.x + LARGEUR < v.x1 || j.x > v.x2) continue;
+    const lo = s.x + 6;
+    const hi = s.x + s.w - LARGEUR - 6;
+    const nx = j.x + v.force * f * v.dir * dt;
+    if (v.dir < 0 && j.x > lo) j.x = Math.max(lo, nx);
+    else if (v.dir > 0 && j.x < hi) j.x = Math.min(hi, nx);
+  }
+  // Drapeaux : passé le mât, la reprise se fait là (chrono du moment gardé).
+  const drapeaux = m.drapeaux || [];
+  for (let i = 0; i < drapeaux.length; i += 1) {
+    const d = drapeaux[i];
+    if (d.pris || m.attente || j.x + LARGEUR / 2 < d.x) continue;
+    d.pris = true;
+    m.reprise = { sol: d.sol, x: d.x, reste: m.reste };
+    annoncer(m, 'drapeau');
+    evenements.push({ type: 'drapeau' });
+  }
   if (j.sautDouble) evenements.push({ type: 'doubleSaut' });
   if (j.grimpe) evenements.push({ type: 'grimpe' });
   // Glisser vers le bas sur une bouche d'aération : on entre dans le conduit.
@@ -2172,6 +2985,22 @@ function sousPas(m, dtPas, cmdBrut, evenements) {
     }
   }
 
+  // Colis dorés cachés.
+  const S = TAILLES.special;
+  const speciaux = m.speciaux || [];
+  for (let i = 0; i < speciaux.length; i += 1) {
+    const c = speciaux[i];
+    if (c.pris || Math.abs(c.x - j.x) > 60 || !chevauche(j, { x: c.x, y: c.y, w: S, h: S }, 1)) continue;
+    c.pris = true;
+    m.speciauxPris += 1;
+    const pts = points(m, POINTS.special);
+    m.score += pts;
+    popup(m, c.x + S / 2, c.y + S, `+${pts}`);
+    annoncer(m, 'special');
+    m.annonce.n = m.speciauxPris;
+    evenements.push({ type: 'special' });
+  }
+
   // Gêneurs.
   for (let i = 0; i < m.geneurs.length; i += 1) {
     const e = m.geneurs[i];
@@ -2189,6 +3018,12 @@ function sousPas(m, dtPas, cmdBrut, evenements) {
       e.dir = nx >= e.x ? 1 : -1;
       e.x = nx;
       e.y = e.base + Math.sin(e.temps * 2.3 + e.phase) * 6;
+    } else if (e.type === 'mouette') {
+      majMouette(m, e, j, dt, evenements);
+    } else if (e.type === 'rival') {
+      majRival(m, e, j, dt, evenements);
+    } else if (e.type === 'arroseur') {
+      majArroseur(m, e, j, dt, evenements);
     } else {
       e.x += e.vx * dt;
       if (e.x < e.x1) { e.x = e.x1; e.vx = Math.abs(e.vx); }
@@ -2213,19 +3048,17 @@ function sousPas(m, dtPas, cmdBrut, evenements) {
       popup(m, e.x + e.w / 2, e.y + e.h, `+${pts}`);
       evenements.push({ type: 'ecarte' });
     } else if (m.invul <= 0) {
-      if (m.grand) {
-        // Grand livreur : il perd sa taille au lieu d'une vie, et reste en place.
-        m.grand = false;
-        m.invul = INVUL_REPRISE;
-        annoncer(m, 'encaisse');
-        evenements.push({ type: 'encaisse' });
-        continue;
-      }
-      perdreVie(m, evenements, 'touche');
-      if (m.etat !== 'jeu') return;
-      reapparaitre(m, j.x);
-      return;
+      // Grand livreur : il perd sa taille au lieu d'une vie, et reste en place.
+      if (coup(m, evenements, j) || m.etat !== 'jeu') return;
     }
+  }
+
+  // Bombes à eau et colis piégés, puis drone du château.
+  if (m.projectiles && m.projectiles.length && majProjectiles(m, j, dt, evenements)) {
+    if (coup(m, evenements, j) || m.etat !== 'jeu') return;
+  }
+  if (m.boss && majBoss(m, j, dt, evenements, avantY, cmd) === 'touche') {
+    if (coup(m, evenements, j) || m.etat !== 'jeu') return;
   }
 
   // Poissons et requins du bassin profond. Le requin prévient (alerte) avant de foncer.
@@ -2283,11 +3116,23 @@ function sousPas(m, dtPas, cmdBrut, evenements) {
   }
 
   // Porte du client.
-  if (j.sol && j.sol.arrivee && j.x + LARGEUR >= m.porte.x + 10) {
+  if (m.porteAnnonce > 0) m.porteAnnonce -= dt;
+  if (j.sol && j.sol.arrivee && j.x + LARGEUR >= m.porte.x + 10 && m.porte.fermee) {
+    // Château : rideau baissé tant que le drone vole.
+    j.x = m.porte.x + 10 - LARGEUR - 0.5;
+    j.vx = Math.min(0, j.vx);
+    if (!(m.porteAnnonce > 0)) {
+      m.porteAnnonce = 3;
+      annoncer(m, 'porteFermee');
+    }
+  } else if (j.sol && j.sol.arrivee && j.x + LARGEUR >= m.porte.x + 10) {
     m.etat = 'livre';
     const restant = Math.max(0, Math.floor(m.reste));
     m.bonusTemps = restant * POINTS.seconde;
-    m.score += POINTS.livraison + m.bonusTemps;
+    // Étoiles : livré, les 3 colis dorés, aucune vie perdue dans le niveau.
+    const tous = (m.speciaux || []).length > 0 && m.speciauxPris >= m.speciaux.length;
+    m.etoilesNiveau = 1 + (tous ? 1 : 0) + (m.viesPerduesNiveau ? 0 : 1);
+    m.score += POINTS.livraison + m.bonusTemps + (m.etoilesNiveau - 1) * POINTS.etoile;
     evenements.push({ type: 'livre' });
   }
 }

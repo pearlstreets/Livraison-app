@@ -49,12 +49,13 @@ import useBalayage from '../utils/jeux/gestes';
 import {CouchePopups, BanniereRecompense, RecapRecompenses, OR_FONCE} from '../components/jeux/RecompensesJeu';
 import {
   palette, pos, Decor, Dynamique, Eaux, PlongeesFond, PlongeesEau, Algues, Poissons, Tornades, Fond, Lointain, Nuages, Ciel, Livreur, Booster, ColisBrillant, Geneur, Boite,
+  Silhouettes, AvantPlan, Drapeau, ColisDore, Vents, Projectile, DroneBoss, GrillePorte, OmbreSol, solSous,
   ETOILES, GOUTTES, OR, LARGEUR_VUE, HAUTEUR_VUE_MIN, TRANCHE, PARALLAXE, styles as stylesDecor,
 } from '../components/jeux/DecorToits';
 import {
   JEU_TOITS, HAUTEUR, LARGEUR, SOL_ECRAN, VIES, POINTS, PALIER_PIECES, DUREES, DUREE_SORTIE,
   creerMonde, pas, avancee, visibles, genererFond, genererElementsMonde, mondeParId, decorNiveau,
-  reportPropre, partieNeuve, nettoyerSauvegarde, cleSauvegarde, chargerPartie, enregistrerPartie,
+  reportPropre, partieNeuve, nettoyerSauvegarde, cleSauvegarde, chargerPartie, enregistrerPartie, ventSouffle,
 } from '../utils/jeux/toits';
 
 // Vibration légère (Android) : facultative, le jeu marche sans.
@@ -81,7 +82,19 @@ const SONS_TOITS = {
   touche: 'choc', chute: 'choc', temps: 'sirene', ecarte: 'tranche', boite: 'ramasse', colis: 'ramasse',
   accroupi: 'accroupi', bonus: 'booster', encaisse: 'choc', ressort: 'saut',
   plouf: 'tranche', conduit: 'accroupi', sortieConduit: 'saut', doubleSaut: 'saut', noyade: 'choc',
+  drapeau: 'carte', special: 'vie', lance: 'tranche', charge: 'sifflet', pique: 'sirene', bossTouche: 'choc',
+  bossVaincu: 'record', rafale: 'accroupi', bombe: 'choc',
 };
+// Boss affiché dans le HUD (barre de vie) hors veille et après sa défaite.
+const BOSS_CACHE = {veille: true, vaincu: true};
+// Mécanique introduite par un monde : clé de texte jeuxToitsNouveauteXxx.
+const majuscule = mot => (mot ? mot.charAt(0).toUpperCase() + mot.slice(1) : '');
+// Chapitre du niveau (monde, niveau dans le monde, château) ; repli sur decorNiveau pour un ancien monde.
+function chapitreDe(mo) {
+  if (mo.chapitre && mo.chapitre.numero) return mo.chapitre;
+  const d = decorNiveau(mo.niveau || 1);
+  return d.numeroMonde && d.niveauDansMonde ? {numero: d.numeroMonde, niveauDansMonde: d.niveauDansMonde, chateau: !!d.chateau, nouveaute: d.nouveaute} : null;
+}
 // Bonus en cours affichés sous le score et objets qui sortent des caisses (MaterialCommunityIcons).
 const BOOSTERS = [
   {id: 'vol', icone: 'quadcopter', couleur: '#2D7FD3'},
@@ -348,8 +361,8 @@ export default function JeuToitsScreen({navigation}) {
         cmd.tenue = 0;
       }
       if (type === 'touche' || type === 'noyade' || type === 'chute' || type === 'temps') vibrer('perte');
-      else if (type === 'bonus' || type === 'encaisse' || type === 'ecarte' || type === 'boite') vibrer('fort');
-      else if (type === 'colis') vibrer('leger');
+      else if (type === 'bonus' || type === 'encaisse' || type === 'ecarte' || type === 'boite' || type === 'bossTouche' || type === 'special' || type === 'bossVaincu') vibrer('fort');
+      else if (type === 'colis' || type === 'drapeau' || type === 'bombe') vibrer('leger');
       if (SONS_TOITS[type]) bruit(SONS_TOITS[type]);
     }
     const e = echelle();
@@ -582,6 +595,13 @@ export default function JeuToitsScreen({navigation}) {
     const lx = cam.x * 0.2;
     const ntr = Math.floor(nx / TRANCHE);
     const ltr = Math.floor(lx / TRANCHE);
+    // Silhouettes de toits entre le lointain et le fond, fils de l'avant-plan plus rapides que le jeu.
+    const sx = cam.x * 0.32;
+    const str = Math.floor(sx / TRANCHE);
+    const ax = cam.x * 1.3;
+    const atr = Math.floor(ax / TRANCHE);
+    const platVis = visibles(m.plateformes, vx1, vx2);
+    const boss = m.boss;
     monde = (
       <>
         <View style={[StyleSheet.absoluteFill, {transform: [{translateX: -nx * s}]}]} pointerEvents="none">
@@ -599,6 +619,9 @@ export default function JeuToitsScreen({navigation}) {
             horloge={m.monde === 'jungle' ? m.horloge : 0}
           />
         </View>
+        <View style={[StyleSheet.absoluteFill, {transform: [{translateX: -sx * s}, {translateY: cam.y * s * 0.2}]}]} pointerEvents="none">
+          <Silhouettes x1={str * TRANCHE - 120} x2={str * TRANCHE + visW + TRANCHE + 120} s={s} pal={pal} />
+        </View>
         <View style={[StyleSheet.absoluteFill, {transform: [{translateX: -fx * s}, {translateY: cam.y * s * 0.3}]}]} pointerEvents="none">
           <Fond fond={fondRef.current} x1={ftranche * TRANCHE - 120} x2={ftranche * TRANCHE + visW + TRANCHE + 120} s={s} pal={pal} />
         </View>
@@ -614,26 +637,43 @@ export default function JeuToitsScreen({navigation}) {
           {visibles(m.baches || [], vx1, vx2).map(r => (
             <Bache key={`t${r.id}`} r={r} s={s} pal={pal} />
           ))}
-          {visibles(m.plateformes, vx1, vx2).map(p =>
+          <GrillePorte porte={m.porte} s={s} />
+          {visibles(m.drapeaux || [], vx1, vx2).map(d => (
+            <Drapeau key={`dr${d.id}`} d={d} s={s} horloge={m.horloge} />
+          ))}
+          <Vents vents={m.vents} x1={vx1} x2={vx2} s={s} horloge={m.horloge} souffle={ventSouffle} />
+          {platVis.map(p =>
             p.mobile || p.fragile ? <Dynamique key={`d${p.id}`} p={p} s={s} pal={pal} motif={m.motif} monde={m.monde} horloge={m.horloge} /> : null,
           )}
           {visibles(m.boites, vx1, vx2).map(b => (
             <Boite key={`b${b.id}`} b={b} s={s} pal={pal} horloge={m.horloge} />
           ))}
           {visibles(m.colis, vx1, vx2).map(c => (c.pris ? null : <ColisBrillant key={`c${c.id}`} c={c} m={m} s={s} />))}
+          {visibles(m.speciaux || [], vx1, vx2).map(c => (c.pris ? null : <ColisDore key={`cd${c.id}`} c={c} s={s} horloge={m.horloge} />))}
           {visibles(m.geneurs, vx1, vx2).map(g =>
-            g.actif && g.type === 'chat' ? (
-              <Chat key={`g${g.id}`} e={g} s={s} />
-            ) : g.actif ? (
-              <Geneur
-                key={`g${g.id}`}
-                e={g}
-                s={s}
-                aboie={g.type === 'chien' && Math.abs(g.x - j.x) < 150 && Math.floor(g.temps * 2.5) % 3 === 0}
-              />
+            g.actif ? (
+              <React.Fragment key={`g${g.id}`}>
+                {!(g.ecarte > 0) && <OmbreSol x={g.x} w={g.w} y={g.y} sol={solSous(platVis, g.x + g.w / 2, g.y)} s={s} />}
+                {g.type === 'chat' ? (
+                  <Chat e={g} s={s} />
+                ) : (
+                  <Geneur
+                    e={g}
+                    s={s}
+                    horloge={m.horloge}
+                    aboie={g.type === 'chien' && Math.abs(g.x - j.x) < 150 && Math.floor(g.temps * 2.5) % 3 === 0}
+                  />
+                )}
+              </React.Fragment>
             ) : null,
           )}
+          {boss && boss.arene && boss.etat !== 'vaincu' && <OmbreSol x={boss.x} w={boss.w || 64} y={boss.y} sol={boss.arene.y} s={s} />}
+          {boss && <DroneBoss b={boss} s={s} horloge={m.horloge} />}
+          {visibles(m.projectiles || [], vx1, vx2).map(p => (
+            <Projectile key={`pj${p.id}`} p={p} s={s} horloge={m.horloge} />
+          ))}
           <Tornades tornades={m.tornades} x1={vx1} x2={vx2} s={s} horloge={m.horloge} />
+          {!m.passage && !j.sol && <OmbreSol x={j.x} w={LARGEUR} y={j.y} sol={solSous(platVis, j.x + LARGEUR / 2, j.y)} s={s} />}
           {!m.passage && <AuraPouvoirs m={m} j={j} s={s} />}
           {!m.passage && (
             <Livreur
@@ -660,6 +700,9 @@ export default function JeuToitsScreen({navigation}) {
             </Text>
           ))}
         </View>
+        <View style={[StyleSheet.absoluteFill, {transform: [{translateX: -ax * s}]}]} pointerEvents="none">
+          <AvantPlan x1={atr * TRANCHE - 120} x2={atr * TRANCHE + visW + TRANCHE + 120} s={s} pal={pal} />
+        </View>
       </>
     );
   }
@@ -677,6 +720,12 @@ export default function JeuToitsScreen({navigation}) {
   const tempete = Math.max(0, Math.min(1, m.tempete || 0));
   const mondeInfo = mondeParId(m.monde);
   const recap = recompenses.recap(etat.score);
+  const chapitre = chapitreDe(m);
+  const nbSpeciaux = (m.speciaux || []).length ? 3 : 0;
+  const speciauxPris = m.speciauxPris || 0;
+  const vieBoss = m.boss && !BOSS_CACHE[m.boss.etat] && m.boss.pvMax ? Math.max(0, Math.min(1, m.boss.pv / m.boss.pvMax)) : null;
+  // Fenêtre « livre » : le niveau suivant ouvre-t-il un monde ou un château ?
+  const suivant = etat.phase === 'livre' ? decorNiveau(etat.niveau) : null;
 
   return (
     <View style={[styles.ecran, {paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12}]}>
@@ -698,7 +747,15 @@ export default function JeuToitsScreen({navigation}) {
         </View>
         <Ionicons name="timer-outline" size={14} color={urgent ? C.danger : C.texteDiscret} />
         <Text style={[styles.chrono, urgent && {color: C.danger}]}>{Math.max(0, Math.ceil(m.reste))}</Text>
-        <Text style={styles.decorNom} numberOfLines={1}>{t(CLE_MONDE[m.monde] || CLE_MONDE.ville)}</Text>
+        <Text style={styles.decorNom} numberOfLines={1}>
+          {chapitre
+            ? `${chapitre.chateau ? t('jeuxToitsNiveauChateau', {m: chapitre.numero}) : t('jeuxToitsNiveauMonde', {m: chapitre.numero, n: chapitre.niveauDansMonde})} · `
+            : ''}
+          {t(CLE_MONDE[m.monde] || CLE_MONDE.ville)}
+        </Text>
+        {Array.from({length: nbSpeciaux}, (_, i) => (
+          <MaterialCommunityIcons key={`sp${i}`} name="package-variant-closed" size={14} color={i < speciauxPris ? OR : C.bordureForte} />
+        ))}
       </View>
 
       {/* Ville */}
@@ -815,6 +872,17 @@ export default function JeuToitsScreen({navigation}) {
               </View>
             </View>
           )}
+          {vieBoss != null && (
+            <View style={styles.oxygene}>
+              <MaterialCommunityIcons name="quadcopter" size={16} color={C.danger} />
+              <Text style={[styles.oxygeneTexte, {color: C.danger}]} numberOfLines={1}>
+                {t('jeuxToitsBossVie')}
+              </Text>
+              <View style={[styles.oxygeneFond, styles.vieBossFond]}>
+                <View style={[styles.oxygenePlein, {width: `${vieBoss * 100}%`, backgroundColor: C.danger}]} />
+              </View>
+            </View>
+          )}
           {boosters.length > 0 && (
             <View style={styles.rangee}>
               {boosters.map(b => (
@@ -881,10 +949,33 @@ export default function JeuToitsScreen({navigation}) {
                 <MaterialCommunityIcons name="package-variant-closed" size={46} color={C.marque} />
                 <Text style={styles.titre}>{t('jeuxToitsLivre')}</Text>
                 <Text style={styles.texteDiscret}>{t('jeuNiveauReussi', {n: m.niveau})}</Text>
-                {decorNiveau(etat.niveau).monde !== m.monde && (
+                {suivant.niveauDansMonde === 1 && suivant.nouveaute && (
+                  <Text style={styles.texteDiscret}>{t(`jeuxToitsNouveaute${majuscule(suivant.nouveaute)}`)}</Text>
+                )}
+                {suivant.niveauDansMonde === 4 && <Text style={styles.texteDiscret}>{t('jeuxToitsChateauSuivant')}</Text>}
+                {suivant.monde !== m.monde && (
                   <Text style={styles.texteDiscret}>
-                    {t('jeuxToitsMondeSuivant', {nom: t(CLE_MONDE[decorNiveau(etat.niveau).monde] || CLE_MONDE.ville)})}
+                    {t('jeuxToitsMondeSuivant', {nom: t(CLE_MONDE[suivant.monde] || CLE_MONDE.ville)})}
                   </Text>
+                )}
+                {m.etoilesNiveau != null && (
+                  <>
+                    <View style={styles.etoiles}>
+                      {[0, 1, 2].map(i => (
+                        <MaterialCommunityIcons key={i} name={i < m.etoilesNiveau ? 'star' : 'star-outline'} size={34} color={i < m.etoilesNiveau ? OR : C.bordureForte} />
+                      ))}
+                    </View>
+                    {[
+                      {cle: 'livre', ok: true, texte: t('jeuxToitsEtoileLivre')},
+                      {cle: 'speciaux', ok: speciauxPris >= 3, texte: t('jeuxToitsEtoileSpeciaux', {n: speciauxPris})},
+                      {cle: 'sansFaute', ok: !m.viesPerduesNiveau, texte: t('jeuxToitsEtoileSansFaute')},
+                    ].map(l => (
+                      <View key={l.cle} style={styles.ligneEtoile}>
+                        <MaterialCommunityIcons name={l.ok ? 'check-circle' : 'circle-outline'} size={16} color={l.ok ? C.marque : C.texteDiscret} />
+                        <Text style={styles.texteEtoile}>{l.texte}</Text>
+                      </View>
+                    ))}
+                  </>
                 )}
                 <View style={styles.lignes}>
                   <Text style={styles.texte}>{t('jeuxToitsColisNiveau', {n: m.colisNiveau})}</Text>
@@ -1320,6 +1411,10 @@ const styles = StyleSheet.create({
   texte: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
   texteDiscret: {color: C.texteDiscret, fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 18},
   lignes: {marginTop: 4, alignItems: 'center'},
+  etoiles: {flexDirection: 'row', gap: 6, marginTop: 10},
+  ligneEtoile: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4},
+  texteEtoile: {color: C.texteDoux, fontSize: 13},
+  vieBossFond: {width: 96},
   scoreFort: {color: C.texte, fontSize: 18, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   nouveauRecord: {color: OR_FONCE, fontSize: 17, fontWeight: '800', marginTop: 10, textAlign: 'center'},
   records: {marginTop: 6, marginBottom: 4},
