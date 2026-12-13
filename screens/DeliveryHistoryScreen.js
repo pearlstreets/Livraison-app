@@ -1,4 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, SectionList, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
@@ -71,7 +72,11 @@ export default function DeliveryHistoryScreen({ navigation }) {
   const { t } = useLanguage();
   const { colors } = useTheme();
   const s = stylesPour(colors);
-  const { user, deliveryHistory: historiqueBrut } = useAuth();
+  const { user, deliveryHistory: historiqueBrut, refreshHistory } = useAuth();
+  // Historique lu à l'ouverture de l'écran (plus au lancement de l'app).
+  useFocusEffect(useCallback(() => {
+    Promise.resolve(refreshHistory?.()).catch(() => {});
+  }, [refreshHistory]));
   // Particulier (cotransportage) : aucun bonus de demande affiché.
   const particulier = estCotransport(user);
   // Liste toujours exploitable, même si le contexte n'en fournit pas encore.
