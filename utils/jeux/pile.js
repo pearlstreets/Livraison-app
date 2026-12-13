@@ -461,3 +461,11 @@ export function recommencerNiveau(etat) {
 export function nouvellePartie(etat) {
   return departNiveau(partieNeuve(etat), 1, 0);
 }
+
+/**
+ * Vrai quand une partie entre en jeu (nouvelle partie, niveau suivant ou
+ * recommencé, reprise) : l'écran vide alors les morceaux encore en chute.
+ */
+export function entreEnJeu(avant, apres) {
+  return apres?.phase === 'jeu' && avant?.phase !== 'jeu';
+}
