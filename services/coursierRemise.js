@@ -90,3 +90,27 @@ export function motifRetour({ remisePhoto = false, refus = false } = {}) {
   if (remisePhoto) return 'door_impossible';
   return refus ? 'recipient_refused' : 'recipient_absent';
 }
+
+// « Problème de code » sur un envoi coursier : jamais de clôture locale.
+// Destinataire absent ou refus : retour à l'expéditeur par le serveur
+// (statut `returned` avec le motif). Autre problème (pas de code, code faux,
+// autre) : ticket seul, la course reste ouverte. Course boutique : `cloture`,
+// comportement d'avant.
+export function issueProblemeCode({ coursier = false, probleme, remisePhoto = false } = {}) {
+  if (!coursier) return { action: 'cloture' };
+  if (probleme === 'client_absent' || probleme === 'client_refuse') {
+    return { action: 'retour', motif: motifRetour({ remisePhoto, refus: probleme === 'client_refuse' }) };
+  }
+  return { action: 'ticket' };
+}
+
+// Issue d'un envoi coursier clos, pour l'historique et les gains (entrée
+// brute du serveur) : `returned` (rendu à l'expéditeur), `cancelled_paid`
+// (annulé par l'expéditeur après l'acceptation, affectation close en
+// `delivered` avec le dédommagement), sinon null.
+export function issueCoursierHistorique(a) {
+  if (!a || typeof a !== 'object' || a.service_type !== 'courier') return null;
+  if (a.courier_status === 'returned') return 'returned';
+  if (a.courier_status === 'cancelled' && a.status === 'delivered') return 'cancelled_paid';
+  return null;
+}
