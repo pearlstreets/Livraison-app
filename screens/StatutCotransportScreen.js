@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { motifCotransport, statutModifiable } from '../services/cotransport';
+import { dirIcon } from '../lib/rtl';
 
 const BRAND = '#FF6A13';
 
@@ -41,17 +42,46 @@ export default function StatutCotransportScreen({ navigation }) {
   const titres = {
     assurance: 'cotransportInsuranceTitle',
     pays: 'cotransportStatusTitle',
-    vehicule: 'cotransportVehicleTitle',
     plafond: 'cotransportCapTitle',
   };
   const textes = {
     assurance: attestationEnvoyee ? 'cotransportInsuranceSent' : 'cotransportInsuranceText',
     pays: 'cotransportCountryText',
-    vehicule: 'cotransportVehicleText',
     plafond: 'cotransportCapText',
   };
   const titre = t(titres[motif] || 'cotransportBlockedTitle');
   const texte = t(textes[motif] || 'cotransportBlockedText');
+
+  // Véhicule : une question et deux grandes cartes à toucher (14/12/2026).
+  if (motif === 'vehicule') {
+    const carte = (icone, titreCle, ligneCle, onPress) => (
+      <Pressable
+        style={({ pressed }) => [s.carte, pressed && s.cartePressee]}
+        accessibilityRole="button"
+        accessibilityLabel={`${t(titreCle)}. ${t(ligneCle)}`}
+        onPress={onPress}
+      >
+        <View style={s.carteIcone}>
+          <Ionicons name={icone} size={30} color={BRAND} />
+        </View>
+        <View style={s.carteTextes}>
+          <Text style={s.carteTitre}>{t(titreCle)}</Text>
+          <Text style={s.carteLigne}>{t(ligneCle)}</Text>
+        </View>
+        <Ionicons name={dirIcon('chevron-forward')} size={20} color={colors.chevron} />
+      </Pressable>
+    );
+    return (
+      <ScrollView style={s.ecran} contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]}>
+        <Text style={s.question}>{t('cotransportHowDeliver')}</Text>
+        {carte('car-outline', 'cotransportByCar', 'cotransportByCarSub', () => ouvrirProfil('Vehicle'))}
+        {passageAE && carte('bicycle-outline', 'cotransportOtherVehicles', 'cotransportOtherVehiclesSub', () => ouvrirProfil('MonStatut'))}
+        <Pressable style={s.lienAide} accessibilityRole="link" hitSlop={8} onPress={() => ouvrirProfil('ContactSupport')}>
+          <Text style={s.lienAideTxt}>{t('cotransportHelpLink')}</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={s.ecran} contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]}>
@@ -81,12 +111,7 @@ export default function StatutCotransportScreen({ navigation }) {
       )}
       {passageAE && (
         <Pressable style={s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('MonStatut')}>
-          <Text style={s.boutonTxt}>{t(motif === 'vehicule' ? 'cotransportBecomeAE' : 'monStatutSubmit')}</Text>
-        </Pressable>
-      )}
-      {motif === 'vehicule' && (
-        <Pressable style={passageAE ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('Vehicle')}>
-          <Text style={passageAE ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportChangeVehicle')}</Text>
+          <Text style={s.boutonTxt}>{t('monStatutSubmit')}</Text>
         </Pressable>
       )}
       {assurance ? (
@@ -94,8 +119,8 @@ export default function StatutCotransportScreen({ navigation }) {
           {relecture ? <ActivityIndicator color={BRAND} /> : <Text style={s.boutonSecondaireTxt}>{t('cotransportRefresh')}</Text>}
         </Pressable>
       ) : (
-        <Pressable style={motif === 'vehicule' || passageAE ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('ContactSupport')}>
-          <Text style={motif === 'vehicule' || passageAE ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportContactSupport')}</Text>
+        <Pressable style={passageAE ? s.boutonSecondaire : s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('ContactSupport')}>
+          <Text style={passageAE ? s.boutonSecondaireTxt : s.boutonTxt}>{t('cotransportContactSupport')}</Text>
         </Pressable>
       )}
     </ScrollView>
@@ -113,4 +138,16 @@ const styles = (c) => StyleSheet.create({
   boutonTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
   boutonSecondaire: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: BRAND, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   boutonSecondaireTxt: { color: BRAND, fontWeight: '700', fontSize: 16 },
+  question: { fontSize: 28, fontWeight: '800', color: c.text, textAlign: 'center', marginBottom: 28 },
+  carte: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
+    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 20, paddingHorizontal: 16, marginBottom: 14,
+  },
+  cartePressee: { opacity: 0.7 },
+  carteIcone: { width: 60, height: 60, borderRadius: 30, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 14 },
+  carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
+  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
+  lienAide: { alignSelf: 'center', marginTop: 18, paddingVertical: 6 },
+  lienAideTxt: { fontSize: 14, color: c.textMuted, textDecorationLine: 'underline', textAlign: 'center' },
 });
