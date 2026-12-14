@@ -21,6 +21,7 @@ import { authService } from '../services/authService';
 import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
 import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate } from '../utils/stripeCompte';
+import BoutonRetour from '../components/BoutonRetour';
 
 // Sélecteurs natifs présents dans le binaire installé ? (OTA sur d'anciens
 // binaires : un choix dont le module manque est masqué au lieu de planter.)
@@ -825,9 +826,11 @@ export default function LoginScreen() {
       <SafeAreaView style={{flex:1}}>
         {/* Back arrow */}
         {(mode !== 'login') && (
-          <TouchableOpacity onPress={handleBack} style={{paddingHorizontal:16, paddingTop: insets.top + 12}}>
-            <Ionicons name={dirIcon('arrow-back')} size={26} color={dark ? colors.text : '#111'} />
-          </TouchableOpacity>
+          // iOS : le SafeAreaView pose deja la marge du haut, l'ajouter encore
+          // doublait le blanc. Android : ce SafeAreaView ne fait rien, inset lu.
+          <View style={{paddingHorizontal:12, paddingTop: (Platform.OS === 'android' ? insets.top : 0) + 8}}>
+            <BoutonRetour onPress={handleBack} />
+          </View>
         )}
 
         {/* Logo — fixed top (inscription/choix). En mode login il est rendu
