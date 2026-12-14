@@ -4,13 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import StatusBarShield from '../components/StatusBarShield';
-import { dirIcon } from '../lib/rtl';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
 import { uploadService } from '../services/uploadService';
 import { champNumeroActivite, passerAutoEntrepreneur } from '../services/cotransport';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -113,9 +113,7 @@ export default function MonStatutScreen({ navigation }) {
 
   const entete = (
     <View style={[s.entete, { paddingTop: insets.top + 8 }]}>
-      <Pressable onPress={retour} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
-        <Ionicons name={dirIcon('arrow-back')} size={24} color={colors?.text} />
-      </Pressable>
+      <BoutonRetour onPress={retour} accessibilityLabel={t('close')} />
     </View>
   );
 

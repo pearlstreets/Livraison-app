@@ -59,11 +59,12 @@ export function corpsJetonSociete(f, pays) {
     'account[company][address][postal_code]': f.postalCode.trim(),
     'account[company][address][city]': f.city.trim(),
     'account[company][address][country]': pays,
-    'account[company][owners_provided]': 'true',
-    'account[company][directors_provided]': 'true',
-    'account[company][executives_provided]': 'true',
     'account[tos_shown_and_accepted]': 'true',
   };
+  // « Fournis » seulement pour les personnes réellement saisies et envoyées
+  // (aucun administrateur n'est demandé : pas de directors_provided).
+  if (f.proprietairesFournis) champs['account[company][owners_provided]'] = 'true';
+  if (f.dirigeantsFournis) champs['account[company][executives_provided]'] = 'true';
   if (f.phone) champs['account[company][phone]'] = f.phone;
   return encoder(champs);
 }

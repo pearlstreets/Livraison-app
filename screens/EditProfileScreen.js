@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { uploadService } from '../services/uploadService';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -136,9 +137,7 @@ export default function EditProfileScreen({ navigation }) {
       <ScrollView style={s.container} contentContainerStyle={[s.content, { paddingTop: insets.top }]}>
         {/* Header */}
         <View style={s.headerRow}>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-          </Pressable>
+          <BoutonRetour onPress={() => navigation.goBack()} />
           <Text style={s.headerTitle} numberOfLines={1}>{t('account')}</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -187,7 +186,7 @@ const makeStyles = (dark, c) => {
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
   content: { paddingHorizontal: 24, paddingBottom: 40 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, paddingTop: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, paddingTop: 8 },
   headerTitle: { fontSize: 18, fontWeight: '800', color: k('#111', c.text), flex: 1, textAlign: 'center', marginHorizontal: 8 },
   photoWrap: { alignSelf: 'center', marginBottom: 4 },
   photo: { width: 100, height: 100, borderRadius: 50 },

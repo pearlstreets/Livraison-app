@@ -2,12 +2,12 @@ import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, TextInput, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { ticketService } from '../services/ticketService';
 import { formatTime as formatClock } from '../lib/i18nFormat';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 // Relecture du fil tant que le ticket est ouvert : la réponse du support
@@ -186,9 +186,7 @@ export default function TicketChatScreen({ navigation, route }) {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color="#fff" />
-        </Pressable>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.headerTitle} numberOfLines={1}>{t('ticketSupport')}</Text>
           {ticketId ? <Text style={s.headerSub} numberOfLines={1}>{t('ticketTitle')} #{ticketId}</Text> : null}

@@ -12,8 +12,8 @@ import {
   chargerDocumentsSeuil, donneesConnues, ecouter, envoyerDocumentSeuil, texteBlocage,
 } from '../services/documentsSeuil';
 import { formatAmount, formatDayMonth, formatTime } from '../lib/i18nFormat';
-import { dirIcon } from '../lib/rtl';
 import useSecureScreen from '../hooks/useSecureScreen';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -294,9 +294,7 @@ export default function DocumentsSeuilScreen({ navigation }) {
     <>
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-        </Pressable>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <Text style={s.headerTitle}>{t('docsSeuilTitre')}</Text>
         <View style={{ width: 24 }} />
       </View>
