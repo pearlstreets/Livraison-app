@@ -7,7 +7,7 @@ import { ecranDeplie, largeurMoitie } from '../utils/deuxEcrans';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { isValidEmail, sanitizeInput, isStrongPassword } from '../utils/validation';
+import { isValidEmail, sanitizeInput, isStrongPassword, lireDateFinValidite } from '../utils/validation';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { uploadService } from '../services/uploadService';
@@ -236,6 +236,9 @@ export default function LoginScreen() {
   const [docPhoto, setDocPhoto] = useState(null);
   const [docProofAddress, setDocProofAddress] = useState(null);
   const [docRcPro, setDocRcPro] = useState(null);
+  // Fins de validité de l'assurance et du permis (JJ/MM/AAAA), facultatives.
+  const [finRcPro, setFinRcPro] = useState('');
+  const [finPermis, setFinPermis] = useState('');
   const [docUrssaf, setDocUrssaf] = useState(null);
 
   // Modals
@@ -475,16 +478,19 @@ export default function LoginScreen() {
     // demandé. Le backend l'exige aussi, la liste ci-dessous étant tout ce que
     // l'écran envoie.
     ...(VEHICLES_REQUIRING_LICENSE.has(vehicle) ? [
-      { slot: 'driver_license', url: 'driver_license_url', label: t('driverLicense'), aide: t('docHelpLicense'), value: docLicense, setter: setDocLicense, icon: 'car-outline', pdf: true },
+      { slot: 'driver_license', url: 'driver_license_url', label: t('driverLicense'), aide: t('docHelpLicense'), value: docLicense, setter: setDocLicense, icon: 'car-outline', pdf: true,
+        fin: { champ: 'driver_license_expiry_date', valeur: finPermis, setter: setFinPermis, passee: 'docFinPermisPassee' } },
     ] : []),
     { slot: 'proof_of_address', url: 'proof_of_address_url', label: t('docProofOfAddress'), aide: t('docHelpAddress'), value: docProofAddress, setter: setDocProofAddress, icon: 'home-outline', pdf: true },
     // Particulier au Royaume-Uni ou en Irlande : attestation d'assurance
     // « hire and reward », envoyée dans le champ de la RC Pro.
     ...(assuranceParticulier ? [
-      { slot: 'rc_pro', url: 'rc_pro_url', label: t('docInsuranceHireReward'), aide: t('docHelpInsuranceHireReward'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true },
+      { slot: 'rc_pro', url: 'rc_pro_url', label: t('docInsuranceHireReward'), aide: t('docHelpInsuranceHireReward'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true,
+        fin: { champ: 'rc_pro_expiry_date', valeur: finRcPro, setter: setFinRcPro, passee: 'docFinRcProPassee' } },
     ] : []),
     ...(isPro ? [
-      { slot: 'rc_pro', url: 'rc_pro_url', label: t('docRcPro'), aide: t('docHelpRcPro'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true },
+      { slot: 'rc_pro', url: 'rc_pro_url', label: t('docRcPro'), aide: t('docHelpRcPro'), value: docRcPro, setter: setDocRcPro, icon: 'shield-checkmark-outline', pdf: true,
+        fin: { champ: 'rc_pro_expiry_date', valeur: finRcPro, setter: setFinRcPro, passee: 'docFinRcProPassee' } },
       ...(legalStatus === 'societe' ? [{ slot: 'kbis', url: 'kbis_doc_url', label: t('docKbiss'), aide: t('docHelpKbis'), value: docKbiss, setter: setDocKbiss, icon: 'document-text-outline', pdf: true }] : []),
     ] : []),
   ];
@@ -687,6 +693,14 @@ export default function LoginScreen() {
     if (isPro && paysSiret && siretEtat === 'ferme') { setError(t('siretClosed')); return; }
     if (ibanPropre.length < 15) { setError(t('errorIban')); return; }
     if (docFields.some(f => !f.value?.uri)) { setError(t('errorDocsRequired') || 'Tous les documents sont obligatoires.'); return; }
+    // Fins de validité saisies : date réelle, pas déjà passée.
+    const finsValidite = {};
+    for (const f of docFields) {
+      if (!f.fin) continue;
+      const lue = lireDateFinValidite(f.fin.valeur);
+      if (lue.erreur) { setError(t(lue.erreur === 'passee' ? f.fin.passee : 'docFinInvalide')); return; }
+      if (lue.iso) finsValidite[f.fin.champ] = lue.iso;
+    }
     const liste = associesVisibles ? associes : [];
     if (societeStripe) {
       const associeIncomplet = (a) => !a.firstName?.trim() || !a.lastName?.trim() || !a.email?.trim()
@@ -775,6 +789,7 @@ export default function LoginScreen() {
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
       vehicle_type: vehicle, role: isPro ? 'professionaluser' : 'user', documents: docUrls,
+      ...finsValidite,
       // CGU des livreurs Pearl Delivery : acceptées par tous les statuts.
       cgu_acceptees: true, cgu_version: CGU_VERSION,
       ...(isPro ? {} : {
@@ -784,6 +799,9 @@ export default function LoginScreen() {
     }); } catch { result = null; }
     setLoading(false);
     if (result && result.ok) { termineRef.current = true; effacerBrouillonConnexion(); effacerBrouillonInscription(); setPendingValidation(true); return; }
+    // Fin de validité refusée (date passée) : message traduit.
+    const champFin = result?.champs && ['rc_pro_expiry_date', 'driver_license_expiry_date'].find((c) => result.champs[c]);
+    if (champFin) { setError(t(champFin === 'rc_pro_expiry_date' ? 'docFinRcProPassee' : 'docFinPermisPassee')); return; }
     // Numéro fiscal refusé : message traduit sous le champ (jamais le texte brut).
     const erreurFiscale = !!result?.champs?.tax_id;
     if (erreurFiscale) setTaxIdErreur(t('errorTaxId'));
@@ -1346,6 +1364,14 @@ export default function LoginScreen() {
                   </View>
                 );
               })}
+
+              {/* Fin de validité de l'assurance et du permis (facultative). */}
+              {docFields.filter((doc) => doc.fin).map((doc) => (
+                <View key={`fin-${doc.slot}`}>
+                  <Text style={p.label}>{t('docFinValidite', { doc: doc.label })}</Text>
+                  <TextInput style={p.input} value={doc.fin.valeur} onChangeText={(v) => doc.fin.setter(formaterDate(v))} placeholder={t('birthDatePlaceholder')} placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="number-pad" maxLength={10} />
+                </View>
+              ))}
 
               {stripeActif && (
                 <Pressable style={p.checkRow} onPress={() => setStripeAccepte((v) => !v)}>
