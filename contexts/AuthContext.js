@@ -457,7 +457,7 @@ export function AuthProvider({ children }) {
       // Compte pas encore validé (403 « pending validation ») : l'écran
       // d'attente, jamais « mot de passe incorrect ».
       // Nouveaux serveurs : code « compte_en_attente » dans la réponse.
-      if (e?.status === 403 && (estCompteEnAttente(e?.code) || /pending validation/i.test(e?.serverMessage || ''))) {
+      if (e?.status === 403 && (estCompteEnAttente(e?.code) || (!e?.code && /pending validation/i.test(e?.serverMessage || '')))) {
         return { ok: false, pending: true, error: 'pending_validation' };
       }
       // Statut et coupure réseau remontés à l'écran : seul un refus des
