@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,21 +10,21 @@ import { useTheme } from '../contexts/ThemeContext';
 
 const BRAND = '#FF6A13';
 
-// Valeurs backend : bicycle / car / walk
+// Valeurs backend : bicycle / car / walk. Une ligne courte par véhicule : les
+// tailles d'envoi reçues (même règle qu'à l'inscription).
 const VEHICLES = [
-  { id: 'bicycle', icon: 'bicycle', labelKey: 'bike' },
-  { id: 'car', icon: 'car-outline', labelKey: 'car' },
-  { id: 'walk', icon: 'walk-outline', labelKey: 'walk' },
+  { id: 'car', icon: 'car-outline', labelKey: 'car', ligneKey: 'vehicleSizes_car' },
+  { id: 'bicycle', icon: 'bicycle', labelKey: 'bike', ligneKey: 'vehicleSizes_bicycle' },
+  { id: 'walk', icon: 'walk-outline', labelKey: 'walk', ligneKey: 'vehicleSizes_walk' },
 ];
 
-// Véhicules qui ont un texte courierSizesFor_<véhicule>.
-const COURIER_SIZES_VEHICLES = ['walk', 'bicycle', 'scooter', 'car'];
-
+// Une question, trois grandes cartes, un bouton (même esprit que l'écran
+// « Comment livrez-vous ? », 14/12/2026).
 export default function VehicleScreen({ navigation }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const { dark, colors } = useTheme();
-  const s = useMemo(() => makeStyles(dark, colors), [dark, colors]);
+  const { colors } = useTheme();
+  const s = useMemo(() => makeStyles(colors), [colors]);
   const { user, updateUser } = useAuth();
   // user.vehicle contient la valeur backend (bicycle/car/walk)
   const currentVehicle = user?.vehicle || 'bicycle';
@@ -50,64 +50,73 @@ export default function VehicleScreen({ navigation }) {
     ]);
   }
 
+  const inchange = selected === currentVehicle;
+
   return (
-    <>
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <View style={[s.headerRow, { paddingTop: insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()}>
+    <View style={s.container}>
+      <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('back')}>
           <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
         </Pressable>
-        <Text style={s.headerTitle} numberOfLines={1}>{t('vehicleTitle')}</Text>
-        <View style={{ width: 24 }} />
       </View>
-
-      <Text style={s.subtitle}>{t('selectVehicle')}</Text>
-
-      <View style={s.list}>
-        {VEHICLES.map(v => {
+      <ScrollView contentContainerStyle={s.contenu}>
+        <Text style={s.question}>{t('cotransportHowDeliver')}</Text>
+        {VEHICLES.map((v) => {
           const active = selected === v.id;
           return (
-            <Pressable key={v.id} style={[s.vehicleRow, active && s.vehicleRowActive]} onPress={() => setSelected(v.id)}>
-              <View style={[s.iconCircle, active && { backgroundColor: BRAND + '20' }]}>
-                <Ionicons name={v.icon} size={28} color={active ? BRAND : (dark ? colors.textMuted : '#666')} />
+            <Pressable
+              key={v.id}
+              style={({ pressed }) => [s.carte, active && s.carteActive, pressed && s.cartePressee]}
+              onPress={() => setSelected(v.id)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={`${t(v.labelKey)}. ${t(v.ligneKey)}`}
+            >
+              <View style={s.carteIcone}>
+                <Ionicons name={v.icon} size={30} color={BRAND} />
               </View>
-              <Text style={[s.vehicleLabel, active && { color: BRAND, fontWeight: '800' }]}>{t(v.labelKey) || v.id}</Text>
-              {active && <Ionicons name="checkmark-circle" size={24} color={BRAND} />}
+              <View style={s.carteTextes}>
+                <Text style={s.carteTitre}>{t(v.labelKey) || v.id}</Text>
+                <Text style={s.carteLigne}>{t(v.ligneKey)}</Text>
+              </View>
+              <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={active ? BRAND : colors.chevron} />
             </Pressable>
           );
         })}
+      </ScrollView>
+      <View style={s.pied}>
+        <Pressable
+          style={[s.saveBtn, inchange && s.saveBtnInactif]}
+          onPress={handleSave}
+          disabled={inchange || saving}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: inchange || saving }}
+        >
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={s.saveTxt}>{t('save') || 'Enregistrer'}</Text>}
+        </Pressable>
       </View>
-
-      {/* Envois de documents et colis : tailles reçues avec le véhicule choisi
-          (même texte qu'à l'inscription). */}
-      {COURIER_SIZES_VEHICLES.includes(selected) && (
-        <Text style={s.sizesHint}>{t(`courierSizesFor_${selected}`)}</Text>
-      )}
-
-      <Pressable style={[s.saveBtn, selected === currentVehicle && { opacity: 0.4 }]} onPress={handleSave} disabled={selected === currentVehicle || saving}>
-        <Text style={s.saveTxt}>{t('save') || 'Enregistrer'}</Text>
-      </Pressable>
-    </ScrollView>
-    <StatusBarShield />
-    </>
+      <StatusBarShield />
+    </View>
   );
 }
 
-// Styles selon le mode : en clair, valeurs d'origine à l'identique.
-const makeStyles = (dark, c) => {
-  const k = (clair, sombre) => (dark ? sombre : clair);
-  return StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
-  headerTitle: { flex: 1, textAlign: 'center', marginHorizontal: 8, fontSize: 18, fontWeight: '800', color: k('#111', c.text) },
-  subtitle: { color: k('#888', c.textFaint), fontSize: 14, paddingHorizontal: 16, marginBottom: 16 },
-  list: { marginHorizontal: 16 },
-  vehicleRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: k('#fff', c.card), borderRadius: 16, padding: 16, marginBottom: 10 },
-  vehicleRowActive: { borderWidth: 2, borderColor: BRAND },
-  iconCircle: { width: 52, height: 52, borderRadius: 26, backgroundColor: k('#f0f0f0', c.borderStrong), alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-  vehicleLabel: { flex: 1, marginRight: 8, fontSize: 17, fontWeight: '600', color: k('#111', c.text) },
-  sizesHint: { color: k('#666', c.textMuted), fontSize: 13, lineHeight: 18, paddingHorizontal: 16, marginTop: 6 },
-  saveBtn: { backgroundColor: BRAND, borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginHorizontal: 16, marginTop: 16 },
-  saveTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
-  });
-};
+  headerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 4 },
+  contenu: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24 },
+  question: { fontSize: 28, fontWeight: '800', color: c.text, marginBottom: 24 },
+  carte: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
+    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 18, paddingHorizontal: 16, marginBottom: 14,
+  },
+  carteActive: { borderColor: BRAND, borderWidth: 2, paddingVertical: 17, paddingHorizontal: 15 },
+  cartePressee: { opacity: 0.7 },
+  carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 14 },
+  carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
+  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
+  pied: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20 },
+  saveBtn: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  saveBtnInactif: { opacity: 0.4 },
+  saveTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
+});
