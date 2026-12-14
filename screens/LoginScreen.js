@@ -747,24 +747,39 @@ export default function LoginScreen() {
     setError((result && result.error) || t('genericError'));
   };
 
-  // Demande envoyée, compte en attente de validation : une pastille, un
-  // titre, une ligne grise, un seul bouton en bas (14/12/2026).
+  // Pending validation page
   if (pendingValidation) {
     return (
       <SafeAreaView style={{flex:1, backgroundColor: dark ? colors.bg : '#fff'}}>
-        <ScrollView contentContainerStyle={{flexGrow:1, justifyContent:'center', alignItems:'center', paddingHorizontal:32, paddingBottom:40}}>
-          <View style={s.attenteIcone}>
-            <Ionicons name="time-outline" size={36} color={BRAND} />
+        <ScrollView contentContainerStyle={{flexGrow:1, justifyContent:'center', paddingHorizontal:32}}>
+          <View style={{alignItems:'center'}}>
+            <View style={{width:80, height:80, borderRadius:40, backgroundColor: dark ? '#3a2e14' : '#FEF3C7', alignItems:'center', justifyContent:'center', marginBottom:24}}>
+              <Ionicons name="time-outline" size={40} color="#F59E0B" />
+            </View>
+            <Text style={{fontSize:24, fontWeight:'900', color: dark ? colors.text : '#111', textAlign:'center', marginBottom:12}}>
+              {t('pendingTitle') || 'En attente de validation'}
+            </Text>
+            <Text style={{fontSize:15, color: dark ? colors.textMuted : '#6B7280', textAlign:'center', lineHeight:22, marginBottom:24}}>
+              {t('pendingMsg') || 'Vos documents sont en cours de vérification. Vous recevrez un email une fois approuvé.'}
+            </Text>
+            <View style={{backgroundColor: dark ? colors.card : '#F9FAFB', borderRadius:12, padding:16, width:'100%', marginBottom:24}}>
+              {[
+                { icon: 'mail-outline', text: t('pendingEmail') || 'Un email de confirmation vous sera envoyé' },
+                { icon: 'shield-checkmark-outline', text: t('pendingReview') || 'Vérification sous 24-48h ouvrées' },
+                { icon: 'notifications-outline', text: t('pendingNotif') || 'Vous serez notifié du résultat' },
+              ].map((item, i) => (
+                <View key={i} style={{flexDirection:'row', alignItems:'center', marginBottom: i < 2 ? 12 : 0}}>
+                  <Ionicons name={item.icon} size={20} color={BRAND} style={{marginRight:10}} />
+                  <Text style={{flex:1, fontSize:14, color: dark ? colors.textSoft : '#374151'}}>{item.text}</Text>
+                </View>
+              ))}
+            </View>
+            <Pressable onPress={() => { setPendingValidation(false); setMode('login'); setIsPro(null); setStep(1); setError(''); }}
+              style={{height:52, borderRadius:14, backgroundColor:BRAND, alignItems:'center', justifyContent:'center', width:'100%'}}>
+              <Text style={{color:'#fff', fontWeight:'700', fontSize:16}}>{t('pendingBackLogin') || 'Retour à la connexion'}</Text>
+            </Pressable>
           </View>
-          <Text style={s.attenteTitre}>{t('pendingTitle') || 'En attente de validation'}</Text>
-          <Text style={s.attenteTexte}>{t('pendingMsg')}</Text>
         </ScrollView>
-        <View style={{paddingHorizontal:24, paddingTop:8, paddingBottom: 20 + (Platform.OS === 'android' ? insets.bottom : 0)}}>
-          <Pressable onPress={() => { setPendingValidation(false); setMode('login'); setIsPro(null); setStep(1); setError(''); }}
-            style={s.attenteBouton} accessibilityRole="button">
-            <Text style={s.btnTxt}>{t('pendingBackLogin') || 'Retour à la connexion'}</Text>
-          </Pressable>
-        </View>
       </SafeAreaView>
     );
   }
@@ -1402,10 +1417,6 @@ const makeS = (dark, c) => {
   carteTextes: { flex: 1, marginHorizontal: 14 },
   carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
   carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
-  attenteIcone: { width: 72, height: 72, borderRadius: 36, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
-  attenteTitre: { fontSize: 26, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 18 },
-  attenteTexte: { fontSize: 15, color: c.textMuted, lineHeight: 22, marginTop: 10, textAlign: 'center' },
-  attenteBouton: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   });
 };
 
