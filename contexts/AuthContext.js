@@ -519,7 +519,9 @@ export function AuthProvider({ children }) {
       // pour corriger sur la page. Sinon un texte traduit, jamais l'anglais
       // générique de l'intercepteur.
       const tr = tRef.current;
-      if (e?.status >= 400 && e?.status < 500 && e?.serverMessage) return { ok: false, error: e.serverMessage };
+      // Erreurs par champ (400 « errors.tax_id »…) : affichées sous le champ.
+      const champs = (e?.serverData?.errors && typeof e.serverData.errors === 'object') ? e.serverData.errors : null;
+      if (e?.status >= 400 && e?.status < 500 && (e?.serverMessage || champs)) return { ok: false, error: e.serverMessage || '', champs };
       if (e?.isNetworkError && tr) return { ok: false, error: tr('errorNetwork') };
       if (e?.status === 429 && tr) return { ok: false, error: tr('errorTooManyRequests') };
       return { ok: false, error: tr ? tr('genericError') : 'register_failed' };

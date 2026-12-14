@@ -20,13 +20,19 @@ import { countryName } from '../data/countryNames';
 import { authService } from '../services/authService';
 import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
 import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
-import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate } from '../utils/stripeCompte';
+import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate, numeroFiscalValide } from '../utils/stripeCompte';
 import BoutonRetour from '../components/BoutonRetour';
 
 // Sélecteurs natifs présents dans le binaire installé ? (OTA sur d'anciens
 // binaires : un choix dont le module manque est masqué au lieu de planter.)
 const PHOTOS_DISPO = !!requireOptionalNativeModule('ExponentImagePicker');
 const FICHIERS_DISPO = !!requireOptionalNativeModule('ExpoDocumentPicker');
+// Nom lisible d'une pièce sans nom (brouillon ancien) : jamais d'erreur sur
+// un « % » mal formé dans l'URI.
+function nomDepuisUri(uri) {
+  const brut = String(uri || '').split('/').pop() || '';
+  try { return decodeURIComponent(brut); } catch { return brut; }
+}
 const BRAND = '#FF6A13'; // orange du logo de l'app (essai 04/11)
 const LOGO = require('../assets/icon.png');
 const MAX_LOGIN_FAILS = 3;
@@ -197,6 +203,8 @@ export default function LoginScreen() {
   const [city, setCity] = useState('');
   // Zone de livraison : ville ou le livreur veut livrer (pas forcement la sienne).
   const [taxId, setTaxId] = useState('');
+  // Erreur du numéro fiscal (format ou refus du serveur), affichée sous le champ.
+  const [taxIdErreur, setTaxIdErreur] = useState('');
   const [siret, setSiret] = useState('');
   // Fiche du registre lue depuis le SIRET (France) : remplit le nom,
   // l'adresse, le code postal et la ville. null | 'recherche' | 'ok' | 'introuvable' | 'ferme'
@@ -663,6 +671,7 @@ export default function LoginScreen() {
     const ibanPropre = iban.replace(/\s+/g, '').toUpperCase();
     const siretPropre = siret.replace(/\s+/g, '');
     if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (demandeFiscal && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
+    if (legalStatus === 'auto_entrepreneur' && !numeroFiscalValide(country, taxId)) { setTaxIdErreur(t('errorTaxId')); setError(t('errorTaxId')); return; }
     if (isPro && legalStatus !== 'auto_entrepreneur' && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (!dateValide(dob)) { setError(t('payoutSetupInvalidDob')); return; }
     if (isPro && !/^\d{14}$/.test(siretPropre)) { setError(t('errorSiret')); return; }
@@ -767,7 +776,9 @@ export default function LoginScreen() {
     }); } catch { result = null; }
     setLoading(false);
     if (result && result.ok) { termineRef.current = true; effacerBrouillonConnexion(); effacerBrouillonInscription(); setPendingValidation(true); return; }
-    setError((result && result.error) || t('genericError'));
+    const erreurFiscale = result?.champs?.tax_id;
+    if (erreurFiscale) setTaxIdErreur(Array.isArray(erreurFiscale) ? String(erreurFiscale[0] || '') : String(erreurFiscale));
+    setError((result && result.error) || (erreurFiscale ? (Array.isArray(erreurFiscale) ? String(erreurFiscale[0] || '') : String(erreurFiscale)) : '') || t('genericError'));
   };
 
   // Demande envoyée, compte en attente de validation : une pastille, un
@@ -1213,7 +1224,8 @@ export default function LoginScreen() {
                   {section('document-text-outline', t('sectionTax'))}
                   <Text style={p.hint}>{t('sectionTaxHint')}</Text>
                   <Text style={p.label}>{t('taxIdLabel')}</Text>
-                  <TextInput style={p.input} value={taxId} onChangeText={setTaxId} onFocus={() => setChampActif('taxId')} onBlur={() => setChampActif(null)} secureTextEntry={!!taxId && champActif !== 'taxId'} placeholder="1234567890123" placeholderTextColor={dark ? colors.textFaint : '#aaa'} autoCapitalize="characters" autoCorrect={false} maxLength={32} />
+                  <TextInput style={p.input} value={taxId} onChangeText={(v) => { setTaxId(v); if (taxIdErreur) setTaxIdErreur(''); }} onFocus={() => setChampActif('taxId')} onBlur={() => setChampActif(null)} secureTextEntry={!!taxId && champActif !== 'taxId'} placeholder="1234567890123" placeholderTextColor={dark ? colors.textFaint : '#aaa'} autoCapitalize="characters" autoCorrect={false} maxLength={32} />
+                  {!!taxIdErreur && <Text style={[p.hintSous, {color:'#EF4444'}]}>{taxIdErreur}</Text>}
                   <Text style={p.hintSous}>{t('taxIdHint')}</Text>
                 </>
               )}
@@ -1291,7 +1303,7 @@ export default function LoginScreen() {
                   );
                 }
                 const estImage = (doc.value.type || '').startsWith('image/');
-                const nomFichier = doc.value.name || decodeURIComponent(doc.value.uri.split('/').pop() || '');
+                const nomFichier = doc.value.name || nomDepuisUri(doc.value.uri);
                 const extension = (nomFichier.includes('.') ? nomFichier.split('.').pop() : (doc.value.type || '').split('/').pop() || '').toUpperCase().slice(0, 4);
                 return (
                   <View key={doc.slot} style={p.docDepose}>
