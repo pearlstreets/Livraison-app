@@ -818,7 +818,7 @@ export default function LoginScreen() {
 
         {/* Logo — fixed top (inscription/choix). En mode login il est rendu
             DANS le contenu centré du ScrollView pour être centré avec le form. */}
-        {((mode === 'choose') || (mode === 'signup' && step === 1)) && (
+        {mode === 'signup' && step === 1 && (
           <View style={{alignItems:'center', paddingTop:12, paddingBottom:4}}>
             <View style={[s.logoTuile, s.logoTuilePetite]}>
               <Image source={LOGO} style={s.logoImg} />
@@ -938,34 +938,32 @@ export default function LoginScreen() {
           )}
 
           {/* === CHOOSE TYPE === */}
+          {/* Une question, deux grandes cartes (même esprit que l'écran
+              « Comment livrez-vous ? », 14/12/2026). La ligne grise dit ce que
+              chaque statut implique : SIRET et RC Pro, ou plafond de revenus. */}
           {mode === 'choose' && (
             <>
+              <Text style={s.question}>{t('cotransportHowDeliver')}</Text>
               {[
-                { pro: true, icon: 'storefront', label: t('proPro') || 'Livreur Pro', desc: t('proProDesc') || 'Vous avez un établissement ou un statut professionnel',
-                  points: [['document-text-outline', t('choixProPoint1')], ['business-outline', t('choixProPoint2')], ['trending-up-outline', t('choixProPoint3')]] },
-                { pro: false, icon: 'bicycle', label: t('driverParticulier') || 'Livreur Particulier', desc: t('driverParticulierDesc') || 'Vous souhaitez livrer en complément de revenu',
-                  points: [['person-outline', t('choixPartPoint1')], ['wallet-outline', t('choixPartPoint2')], ['swap-horizontal-outline', t('choixPartPoint3')]] },
-              ].map((opt, i) => (
-                <TouchableOpacity key={i} onPress={() => { setIsPro(opt.pro); setMode('signup'); setStep(1); setError(''); }} style={s.carteChoix}>
-                  {/* Icône en haut au centre, titre et sous-titre centrés dessous. */}
-                  <View style={{width:52, height:52, borderRadius:16, backgroundColor: dark ? colors.cardAlt : '#FFF1E8', alignItems:'center', justifyContent:'center', marginBottom:12}}>
-                    <Ionicons name={opt.icon} size={26} color={BRAND} />
+                { pro: true, icon: 'storefront-outline', label: t('proPro') || 'Livreur Pro', ligne: t('choixProPoint1') },
+                { pro: false, icon: 'car-outline', label: t('driverParticulier') || 'Livreur Particulier', ligne: t('choixPartPoint2') },
+              ].map((opt) => (
+                <Pressable
+                  key={opt.label}
+                  onPress={() => { setIsPro(opt.pro); setMode('signup'); setStep(1); setError(''); }}
+                  style={({ pressed }) => [s.carteChoix, pressed && { opacity: 0.7 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${opt.label}. ${opt.ligne}`}
+                >
+                  <View style={s.carteIcone}>
+                    <Ionicons name={opt.icon} size={30} color={BRAND} />
                   </View>
-                  <View style={{alignSelf:'stretch'}}>
-                    <Text style={{fontSize:17, fontWeight:'800', color: dark ? colors.text : '#111', textAlign:'center'}}>{opt.label}</Text>
-                    <Text style={{fontSize:13, color: dark ? colors.textMuted : '#6B7280', marginTop:4, textAlign:'center'}}>{opt.desc}</Text>
-                    {/* Ce que chaque statut implique : documents (pro), plafond de revenus (particulier). */}
-                    <View style={s.points}>
-                      {opt.points.map(([icone, texte], j) => (
-                        <View key={j} style={s.point}>
-                          <Ionicons name={icone} size={15} color={BRAND} style={{marginTop:1}} />
-                          <Text style={s.pointTxt}>{texte}</Text>
-                        </View>
-                      ))}
-                    </View>
+                  <View style={s.carteTextes}>
+                    <Text style={s.carteTitre}>{opt.label}</Text>
+                    <Text style={s.carteLigne}>{opt.ligne}</Text>
                   </View>
-                  <Ionicons name={dirIcon('chevron-forward')} size={20} color={BRAND} style={{position:'absolute', right:14, top:32}} />
-                </TouchableOpacity>
+                  <Ionicons name={dirIcon('chevron-forward')} size={22} color={colors.chevron} />
+                </Pressable>
               ))}
             </>
           )}
@@ -1201,28 +1199,39 @@ export default function LoginScreen() {
               {!isPro && (
                 <>
                   {section('git-compare-outline', t('cotransportRoutesTitle'))}
-                  <Text style={p.hint}>{t('cotransportRoutesHint')}</Text>
+                  <Text style={p.hint}>{t('cotransportRoutesLigne')}</Text>
                   <TrajetsEditeur trajets={trajets} onChange={setTrajets} />
                 </>
               )}
 
               {section('bicycle-outline', t('sectionVehicle'))}
-              <View style={p.chipsRow}>
-                {SIGNUP_VEHICLES.map((v) => {
-                  const active = vehicle === v.id;
-                  const interdit = !isPro && v.id !== 'car';
-                  return (
-                    <TouchableOpacity key={v.id} onPress={() => setVehicle(v.id)} disabled={interdit} style={[p.vehicule, active && p.chipActif, v.id === 'walk' && {marginRight:0}, interdit && {opacity:0.4}]}>
-                      <Ionicons name={v.icon} size={22} color={active ? BRAND : '#9CA3AF'} />
-                      <Text style={[p.vehiculeTxt, active && {color:BRAND, fontWeight:'700'}]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t(v.labelKey) || v.id}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+              {/* Une grande carte par véhicule, la ligne grise donne les tailles
+                  d'envoi reçues (mêmes cartes que l'écran Véhicule du profil). */}
+              {SIGNUP_VEHICLES.map((v) => {
+                const active = vehicle === v.id;
+                const interdit = !isPro && v.id !== 'car';
+                return (
+                  <TouchableOpacity
+                    key={v.id}
+                    onPress={() => setVehicle(v.id)}
+                    disabled={interdit}
+                    style={[p.carte, active && p.carteActive, interdit && {opacity:0.4}]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active, disabled: interdit }}
+                    accessibilityLabel={`${t(v.labelKey) || v.id}. ${t(`vehicleSizes_${v.id}`)}`}
+                  >
+                    <View style={p.carteIcone}>
+                      <Ionicons name={v.icon} size={26} color={BRAND} />
+                    </View>
+                    <View style={p.carteTextes}>
+                      <Text style={p.carteTitre}>{t(v.labelKey) || v.id}</Text>
+                      <Text style={p.carteLigne}>{t(`vehicleSizes_${v.id}`)}</Text>
+                    </View>
+                    <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={active ? BRAND : colors.chevron} />
+                  </TouchableOpacity>
+                );
+              })}
               {!isPro && <Text style={p.hintSous}>{t('particulierCarOnly')}</Text>}
-              {/* Envois de documents et colis : tailles reçues selon le véhicule
-                  (miroir de TAILLES_PAR_VEHICULE côté serveur). */}
-              <Text style={p.hint}>{t(`courierSizesFor_${vehicle}`)}</Text>
 
               {section('card-outline', t('sectionPayouts'))}
               <Text style={p.hint}>{t('payoutSetupIntro')}</Text>
@@ -1232,21 +1241,35 @@ export default function LoginScreen() {
 
               {section('folder-open-outline', t('sectionDocuments'))}
               <Text style={p.hint}>{t('docsWhyIntro')}</Text>
-              {docFields.map((doc) => (
-                <TouchableOpacity key={doc.slot} onPress={() => pickDocument(doc.setter, doc.pdf)} style={[p.doc, doc.value?.uri && p.chipActif]}>
-                  <Ionicons name={doc.value?.uri ? 'checkmark-circle' : doc.icon} size={22} color={doc.value?.uri ? BRAND : '#9CA3AF'} style={{marginRight:12}} />
-                  <View style={{flex:1}}>
-                    <Text style={{fontSize:13, fontWeight:'600', color: dark ? colors.text : '#111'}}>{doc.label} *</Text>
-                    {!!doc.aide && <Text style={{fontSize:11, color: dark ? colors.textMuted : '#6B7280', marginTop:2}}>{doc.aide}</Text>}
-                    <Text style={{fontSize:11, color: doc.value?.uri ? BRAND : '#9CA3AF', marginTop:2}}>{doc.value?.uri ? (t('docUploaded') || 'Document ajouté') : (t('docTapUpload') || 'Appuyez pour ajouter')}</Text>
-                  </View>
-                  {doc.value?.uri && (
-                    <TouchableOpacity onPress={() => doc.setter(null)} style={{padding:4}}>
-                      <Ionicons name="close-circle" size={20} color="#EF4444" />
-                    </TouchableOpacity>
-                  )}
-                </TouchableOpacity>
-              ))}
+              {/* Une grande carte par pièce : titre, une ligne grise (à quoi elle
+                  sert, puis « Document ajouté »), + pour ajouter, croix pour retirer. */}
+              {docFields.map((doc) => {
+                const ajoute = !!doc.value?.uri;
+                return (
+                  <TouchableOpacity
+                    key={doc.slot}
+                    onPress={() => pickDocument(doc.setter, doc.pdf)}
+                    style={[p.carte, ajoute && p.carteActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${doc.label}. ${ajoute ? t('docUploaded') : t('docTapUpload')}`}
+                  >
+                    <View style={p.carteIcone}>
+                      <Ionicons name={ajoute ? 'checkmark' : doc.icon} size={26} color={BRAND} />
+                    </View>
+                    <View style={p.carteTextes}>
+                      <Text style={p.carteTitre}>{doc.label}</Text>
+                      <Text style={[p.carteLigne, ajoute && {color:BRAND}]}>{ajoute ? (t('docUploaded') || 'Document ajouté') : (doc.aide || t('docTapUpload'))}</Text>
+                    </View>
+                    {ajoute ? (
+                      <TouchableOpacity onPress={() => doc.setter(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
+                        <Ionicons name="close-circle" size={24} color={colors.chevron} />
+                      </TouchableOpacity>
+                    ) : (
+                      <Ionicons name="add-circle-outline" size={26} color={BRAND} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
 
               {stripeActif && (
                 <Pressable style={p.checkRow} onPress={() => setStripeAccepte((v) => !v)}>
@@ -1258,7 +1281,6 @@ export default function LoginScreen() {
                 </Pressable>
               )}
               <CaseCgu cochee={cguParticulier} onToggle={() => setCguParticulier((v) => !v)} url={urlCgu(null, lang)} />
-              {!cguParticulier && <Text style={p.hintSous}>{t('cotransportCguRequired')}</Text>}
               <Pressable style={[p.btn, (loading || !cguParticulier) && {opacity:0.6}]} onPress={handleSignup} disabled={loading || !cguParticulier}>
                 {loading ? <ActivityIndicator color="#fff" /> : <Text style={p.btnTxt}>{t('submitApplication') || 'Envoyer la demande'}</Text>}
               </Pressable>
@@ -1385,13 +1407,16 @@ const makeS = (dark, c) => {
     alignItems: 'center', marginTop: 28, ...ombre,
   },
   btnTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
-  points: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: k('#F3F4F6', c.border) },
-  point: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 4 },
-  pointTxt: { flex: 1, fontSize: 13, color: k('#374151', c.textSoft), marginLeft: 8, lineHeight: 18 },
+  // Choix du statut : titre en gros et grandes cartes (style de l'écran Véhicule).
+  question: { fontSize: 28, fontWeight: '800', color: c.text, marginBottom: 24 },
   carteChoix: {
-    flexDirection: 'column', alignItems: 'center', padding: 18, marginBottom: 14,
-    borderRadius: 18, borderWidth: 1, borderColor: k('#E5E7EB', c.border), backgroundColor: k('#fff', c.card), ...ombre,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
+    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 18, paddingHorizontal: 16, marginBottom: 14,
   },
+  carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 14 },
+  carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
+  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
   });
 };
 
@@ -1414,18 +1439,25 @@ const makeP = (dark, c) => {
   suggestions: { borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), borderRadius: 10, marginTop: 6, overflow: 'hidden' },
   pwdRow: { flexDirection: 'row', alignItems: 'center' },
   eyeBtn: { position: 'absolute', right: 10, padding: 4 },
-  chipsRow: { flexDirection: 'row', marginTop: 12 },
   chip: { flex: 1, flexDirection: 'row', alignItems: 'center', height: 45, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), marginRight: 10, backgroundColor: k('#fff', c.card) },
   chipActif: { borderColor: BRAND, backgroundColor: k('#FFF1E8', c.cardAlt) },
   chipTxt: { fontSize: 13, fontWeight: '600', color: k('#374151', c.textSoft), flexShrink: 1 },
-  vehicule: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), marginRight: 10, backgroundColor: k('#fff', c.card) },
-  vehiculeTxt: { maxWidth: '100%', paddingHorizontal: 4, fontSize: 11, marginTop: 4, fontWeight: '500', color: k('#6B7280', c.textMuted) },
   doc: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), marginTop: 10, backgroundColor: k('#fff', c.card) },
   carteAssocie: { borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), borderRadius: 12, padding: 12, marginTop: 12, backgroundColor: k('#FAFAFA', c.card) },
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 22 },
   checkTxt: { flex: 1, fontSize: 13, color: k('#333', c.textSoft), lineHeight: 19 },
   lien: { color: BRAND, fontWeight: '700', textDecorationLine: 'underline' },
-  btn: { height: 46, backgroundColor: BRAND, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
-  btnTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  btn: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+  btnTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
+  // Grandes cartes (véhicule, documents), comme l'écran Véhicule du profil.
+  carte: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
+    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 14, paddingHorizontal: 14, marginTop: 12,
+  },
+  carteActive: { borderColor: BRAND, borderWidth: 2, paddingVertical: 13, paddingHorizontal: 13 },
+  carteIcone: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 12 },
+  carteTitre: { fontSize: 16, fontWeight: '700', color: c.text },
+  carteLigne: { fontSize: 13, color: c.textMuted, marginTop: 3 },
   });
 };
