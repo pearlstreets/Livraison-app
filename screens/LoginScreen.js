@@ -661,7 +661,7 @@ export default function LoginScreen() {
     const ibanPropre = iban.replace(/\s+/g, '').toUpperCase();
     const siretPropre = siret.replace(/\s+/g, '');
     if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (!isPro && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
-    if (isPro && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
+    if (isPro && legalStatus !== 'auto_entrepreneur' && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (!dateValide(dob)) { setError(t('payoutSetupInvalidDob')); return; }
     if (isPro && !/^\d{14}$/.test(siretPropre)) { setError(t('errorSiret')); return; }
     if (isPro && siretEtat === 'introuvable') { setError(t('siretNotFound')); return; }
@@ -1052,7 +1052,7 @@ export default function LoginScreen() {
                   {(siretEtat === 'introuvable' || siretEtat === 'ferme') && (
                     <View style={p.siretLigne}><Ionicons name="alert-circle" size={16} color="#EF4444" /><Text style={[p.hintSous, {marginTop:0, marginLeft:6, color:'#EF4444', flex:1}]}>{t(siretEtat === 'ferme' ? 'siretClosed' : 'siretNotFound')}</Text></View>
                   )}
-                  <Text style={p.label}>{t('companyName') || "Nom de l'établissement"}</Text>
+                  <Text style={p.label}>{t(legalStatus === 'auto_entrepreneur' ? 'companyNameAe' : 'companyNameSociete')}</Text>
                   <TextInput style={p.input} value={companyName} onChangeText={setCompanyName} placeholder={t('shopPlaceholder')} placeholderTextColor={dark ? colors.textFaint : '#aaa'} />
                 </>
               )}
