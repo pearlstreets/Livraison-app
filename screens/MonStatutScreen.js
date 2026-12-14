@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, Text, TextInput, Pressable, TouchableOpacity, ActivityIndicator, Alert, StyleSheet } from 'react-native';
+import { ScrollView, View, Text, TextInput, Pressable, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -112,125 +112,129 @@ export default function MonStatutScreen({ navigation }) {
   const retour = () => { try { navigation?.goBack?.(); } catch { /* navigation indisponible */ } };
 
   const entete = (
-    <View style={[s.entete, { paddingTop: insets.top + 16 }]}>
+    <View style={[s.entete, { paddingTop: insets.top + 8 }]}>
       <Pressable onPress={retour} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
         <Ionicons name={dirIcon('arrow-back')} size={24} color={colors?.text} />
       </Pressable>
-      <Text style={s.titre} numberOfLines={1}>{t('monStatutTitle')}</Text>
-      <View style={{ width: 24 }} />
     </View>
   );
 
   if (fait) {
     return (
-      <>
-        <ScrollView style={s.ecran} contentContainerStyle={{ paddingBottom: 40 }}>
-          {entete}
-          <View style={s.corps}>
-            <View style={s.icone}><Ionicons name="checkmark-circle-outline" size={32} color={BRAND} /></View>
-            <Text style={s.titreFait}>{t('monStatutDoneTitle')}</Text>
-            <Text style={s.texteFait}>{fait.message}</Text>
-            <Pressable style={s.bouton} onPress={retour} accessibilityRole="button">
-              <Text style={s.boutonTxt}>{t('monStatutDoneButton')}</Text>
-            </Pressable>
-          </View>
+      <View style={s.ecran}>
+        {entete}
+        <ScrollView contentContainerStyle={s.centre}>
+          <View style={s.icone}><Ionicons name="checkmark-circle-outline" size={36} color={BRAND} /></View>
+          <Text style={s.titreFait}>{t('monStatutDoneTitle')}</Text>
+          <Text style={s.texteFait}>{fait.message}</Text>
         </ScrollView>
+        <View style={s.pied}>
+          <Pressable style={s.bouton} onPress={retour} accessibilityRole="button">
+            <Text style={s.boutonTxt}>{t('monStatutDoneButton')}</Text>
+          </Pressable>
+        </View>
         <StatusBarShield />
-      </>
+      </View>
     );
   }
 
   const numeroFauxVisible = numeroPropre.length > 0 && !champ.valide(numeroPropre) && (!champ.siret || numeroPropre.length >= 14);
+  const docAjoute = !!rcPro?.uri;
 
+  // Un titre, une ligne, le numéro, l'attestation en grande carte, la case à
+  // cocher et un seul bouton en bas (14/12/2026).
   return (
-    <>
-      <ScrollView style={s.ecran} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        {entete}
-        <View style={s.corps}>
-          <View style={s.carte}>
-            <Text style={s.etiquette}>{t('monStatutCurrent')}</Text>
-            <Text style={s.statut}>{t('monStatutParticulier')}</Text>
-          </View>
-          <Text style={s.explication}>{t('monStatutExplain')}</Text>
+    <KeyboardAvoidingView style={s.ecran} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {entete}
+      <ScrollView contentContainerStyle={s.contenu} keyboardShouldPersistTaps="handled">
+        <Text style={s.titre}>{t('monStatutHeading')}</Text>
+        <Text style={s.chapo}>{t('monStatutLead')}</Text>
 
-          <Text style={s.section}>{t(champ.label)}</Text>
-          <TextInput
-            style={s.input}
-            value={numero}
-            onChangeText={(v) => { setNumero(v); setErreur(''); }}
-            keyboardType={champ.clavier}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={40}
-            placeholderTextColor={colors?.textFaint || '#aaa'}
-          />
+        <Text style={s.section}>{t(champ.label)}</Text>
+        <TextInput
+          style={s.input}
+          value={numero}
+          onChangeText={(v) => { setNumero(v); setErreur(''); }}
+          keyboardType={champ.clavier}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={40}
+          placeholderTextColor={colors?.textFaint || '#aaa'}
+        />
+        {fiche === 'recherche' ? (
+          <View style={s.ligne}><ActivityIndicator size="small" color={BRAND} /><Text style={[s.aide, s.ligneTxt]}>{t('siretSearching')}</Text></View>
+        ) : fiche === 'ok' ? (
+          <View style={s.ligne}><Ionicons name="checkmark-circle" size={16} color={BRAND} /><Text style={[s.aide, s.ligneTxt, { color: BRAND }]}>{t('siretFound')}</Text></View>
+        ) : (fiche === 'introuvable' || fiche === 'ferme') ? (
+          <View style={s.ligne}><Ionicons name="alert-circle" size={16} color="#EF4444" /><Text style={[s.aide, s.ligneTxt, { color: '#EF4444' }]}>{t(fiche === 'ferme' ? 'siretClosed' : 'siretNotFound')}</Text></View>
+        ) : numeroFauxVisible ? (
+          <Text style={[s.aide, { color: '#EF4444' }]}>{t(champ.siret ? 'errorSiret' : 'monStatutNumInvalid')}</Text>
+        ) : (
           <Text style={s.aide}>{t(champ.aide)}</Text>
-          {fiche === 'recherche' && (
-            <View style={s.ligne}><ActivityIndicator size="small" color={BRAND} /><Text style={[s.aide, s.ligneTxt]}>{t('siretSearching')}</Text></View>
-          )}
-          {fiche === 'ok' && (
-            <View style={s.ligne}><Ionicons name="checkmark-circle" size={16} color={BRAND} /><Text style={[s.aide, s.ligneTxt, { color: BRAND }]}>{t('siretFound')}</Text></View>
-          )}
-          {(fiche === 'introuvable' || fiche === 'ferme') && (
-            <View style={s.ligne}><Ionicons name="alert-circle" size={16} color="#EF4444" /><Text style={[s.aide, s.ligneTxt, { color: '#EF4444' }]}>{t(fiche === 'ferme' ? 'siretClosed' : 'siretNotFound')}</Text></View>
-          )}
-          {numeroFauxVisible && <Text style={[s.aide, { color: '#EF4444' }]}>{t(champ.siret ? 'errorSiret' : 'monStatutNumInvalid')}</Text>}
+        )}
 
-          <TouchableOpacity onPress={choisirAttestation} style={[s.doc, rcPro?.uri && s.docActif]} accessibilityRole="button">
-            <Ionicons name={rcPro?.uri ? 'checkmark-circle' : 'shield-checkmark-outline'} size={22} color={rcPro?.uri ? BRAND : '#9CA3AF'} style={{ marginRight: 12 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.docTitre}>{t('docRcPro')} *</Text>
-              <Text style={s.docAide}>{t('docHelpRcPro')}</Text>
-              <Text style={[s.docAide, { color: rcPro?.uri ? BRAND : '#9CA3AF' }]}>{rcPro?.uri ? t('docUploaded') : t('docTapUpload')}</Text>
-            </View>
-            {rcPro?.uri && (
-              <TouchableOpacity onPress={() => setRcPro(null)} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={t('close')}>
-                <Ionicons name="close-circle" size={20} color="#EF4444" />
-              </TouchableOpacity>
-            )}
-          </TouchableOpacity>
+        <TouchableOpacity onPress={choisirAttestation} style={[s.carte, docAjoute && s.carteActive]} accessibilityRole="button" accessibilityLabel={`${t('docRcPro')}. ${docAjoute ? t('docUploaded') : t('docTapUpload')}`}>
+          <View style={s.carteIcone}>
+            <Ionicons name={docAjoute ? 'checkmark' : 'shield-checkmark-outline'} size={28} color={BRAND} />
+          </View>
+          <View style={s.carteTextes}>
+            <Text style={s.carteTitre}>{t('docRcPro')}</Text>
+            <Text style={[s.carteLigne, docAjoute && { color: BRAND }]}>{docAjoute ? t('docUploaded') : t('docTapUpload')}</Text>
+          </View>
+          {docAjoute ? (
+            <TouchableOpacity onPress={() => setRcPro(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
+              <Ionicons name="close-circle" size={24} color={colors?.chevron || '#9CA3AF'} />
+            </TouchableOpacity>
+          ) : (
+            <Ionicons name="add-circle-outline" size={26} color={BRAND} />
+          )}
+        </TouchableOpacity>
 
-          <Pressable style={s.caseLigne} onPress={() => setConfirme((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: confirme }}>
-            <Ionicons name={confirme ? 'checkbox' : 'square-outline'} size={22} color={confirme ? BRAND : '#9CA3AF'} style={{ marginRight: 10 }} />
-            <Text style={s.caseTxt}>{t('monStatutConfirm')}</Text>
-          </Pressable>
-
-          {!!erreur && <Text style={s.erreur}>{erreur}</Text>}
-          <Pressable style={[s.bouton, !pret && s.boutonInactif]} onPress={envoyer} disabled={!pret} accessibilityRole="button" accessibilityState={{ disabled: !pret }}>
-            {envoi ? <ActivityIndicator color="#fff" /> : <Text style={s.boutonTxt}>{reseau ? t('retry') : t('monStatutSubmit')}</Text>}
-          </Pressable>
-        </View>
+        <Pressable style={s.caseLigne} onPress={() => setConfirme((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: confirme }}>
+          <Ionicons name={confirme ? 'checkbox' : 'square-outline'} size={24} color={confirme ? BRAND : '#9CA3AF'} />
+          <Text style={s.caseTxt}>{t('monStatutConfirm')}</Text>
+        </Pressable>
       </ScrollView>
+      <View style={s.pied}>
+        {!!erreur && <Text style={s.erreur}>{erreur}</Text>}
+        <Pressable style={[s.bouton, !pret && s.boutonInactif]} onPress={envoyer} disabled={!pret} accessibilityRole="button" accessibilityState={{ disabled: !pret }}>
+          {envoi ? <ActivityIndicator color="#fff" /> : <Text style={s.boutonTxt}>{reseau ? t('retry') : t('send')}</Text>}
+        </Pressable>
+      </View>
       <StatusBarShield />
-    </>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = (c) => StyleSheet.create({
   ecran: { flex: 1, backgroundColor: c?.bg },
-  entete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
-  titre: { flex: 1, textAlign: 'center', marginHorizontal: 8, fontSize: 18, fontWeight: '800', color: c?.text },
-  corps: { paddingHorizontal: 16 },
-  carte: { backgroundColor: c?.card, borderRadius: 12, padding: 14, borderWidth: 1, borderColor: c?.border },
-  etiquette: { fontSize: 12, color: c?.textMuted },
-  statut: { fontSize: 17, fontWeight: '800', color: c?.text, marginTop: 4 },
-  explication: { fontSize: 14, color: c?.textSoft, lineHeight: 20, marginTop: 14 },
-  section: { fontSize: 15, fontWeight: '700', color: c?.text, marginTop: 22 },
-  input: { height: 48, borderWidth: 1, borderColor: c?.border, borderRadius: 10, paddingHorizontal: 12, marginTop: 8, fontSize: 16, color: c?.text, backgroundColor: c?.card },
-  aide: { fontSize: 12, color: c?.textMuted, lineHeight: 17, marginTop: 6 },
-  ligne: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  entete: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 4 },
+  contenu: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24 },
+  titre: { fontSize: 28, fontWeight: '800', color: c?.text },
+  chapo: { fontSize: 15, color: c?.textMuted, lineHeight: 21, marginTop: 8 },
+  section: { fontSize: 15, fontWeight: '700', color: c?.text, marginTop: 28 },
+  input: { height: 54, borderWidth: 1, borderColor: c?.borderStrong, borderRadius: 14, paddingHorizontal: 16, marginTop: 8, fontSize: 18, color: c?.text, backgroundColor: c?.card },
+  aide: { fontSize: 13, color: c?.textMuted, lineHeight: 18, marginTop: 8 },
+  ligne: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   ligneTxt: { marginTop: 0, marginLeft: 6, flex: 1 },
-  doc: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: c?.border, borderRadius: 10, padding: 12, marginTop: 22, backgroundColor: c?.card },
-  docActif: { borderColor: BRAND },
-  docTitre: { fontSize: 13, fontWeight: '600', color: c?.text },
-  docAide: { fontSize: 11, color: c?.textMuted, marginTop: 2 },
-  caseLigne: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 18 },
-  caseTxt: { flex: 1, fontSize: 14, color: c?.text, lineHeight: 20 },
-  erreur: { fontSize: 13, color: c?.danger || '#EF4444', marginTop: 16, textAlign: 'center' },
-  bouton: { height: 48, backgroundColor: BRAND, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 20 },
-  boutonInactif: { opacity: 0.5 },
-  boutonTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  icone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c?.cardAlt, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginTop: 24 },
-  titreFait: { fontSize: 22, fontWeight: '800', color: c?.text, textAlign: 'center', marginTop: 12 },
-  texteFait: { fontSize: 15, color: c?.textSoft, lineHeight: 22, marginTop: 12, textAlign: 'center' },
+  carte: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: c?.card, borderRadius: 18,
+    borderWidth: 1, borderColor: c?.borderStrong, paddingVertical: 18, paddingHorizontal: 16, marginTop: 24,
+  },
+  carteActive: { borderColor: BRAND },
+  carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c?.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 14 },
+  carteTitre: { fontSize: 18, fontWeight: '700', color: c?.text },
+  carteLigne: { fontSize: 14, color: c?.textMuted, marginTop: 4 },
+  caseLigne: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 22 },
+  caseTxt: { flex: 1, fontSize: 14, color: c?.textSoft, lineHeight: 20, marginLeft: 12 },
+  pied: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20 },
+  erreur: { fontSize: 13, color: c?.danger || '#EF4444', marginBottom: 10, textAlign: 'center' },
+  bouton: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  boutonInactif: { opacity: 0.4 },
+  boutonTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
+  centre: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32, paddingBottom: 40 },
+  icone: { width: 72, height: 72, borderRadius: 36, backgroundColor: c?.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  titreFait: { fontSize: 26, fontWeight: '800', color: c?.text, textAlign: 'center', marginTop: 18 },
+  texteFait: { fontSize: 15, color: c?.textMuted, lineHeight: 22, marginTop: 10, textAlign: 'center' },
 });
