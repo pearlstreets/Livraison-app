@@ -84,7 +84,7 @@ const styles = (c) => StyleSheet.create({
   contenu: { paddingHorizontal: 24, paddingBottom: 24 },
   titre: { fontSize: 28, fontWeight: '800', color: c.text },
   chapo: { fontSize: 15, color: c.textMuted, lineHeight: 21, marginTop: 8 },
-  section: { fontSize: 17, fontWeight: '700', color: c.text, marginTop: 28 },
+  section: { fontSize: 16, fontWeight: '700', color: c.text, marginTop: 28 },
   aide: { fontSize: 13, color: c.textMuted, lineHeight: 18, marginTop: 6 },
   pied: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16 },
   motif: { fontSize: 13, color: c.textMuted, marginBottom: 10, textAlign: 'center' },
