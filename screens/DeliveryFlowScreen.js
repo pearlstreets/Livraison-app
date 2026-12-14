@@ -24,6 +24,8 @@ import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
 import { ecouterTempsReel } from '../services/tempsReelCourses';
 import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode } from '../services/coursierRemise';
+import { signalerProblemeRemise, renvoyerProblemesRemiseEnAttente } from '../services/problemeRemise';
+import { messageRaisonServeur } from '../lib/raisonsServeur';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
 // (aucun saut possible). 'delivered' est envoyé à part, avec le code.
@@ -993,7 +995,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
   // Preuves gardées sur le téléphone lors d'une course précédente : renvoi.
   useEffect(() => {
-    if (!order._isMock) renvoyerPreuvesEnAttente().catch(() => {});
+    if (!order._isMock) { renvoyerPreuvesEnAttente().catch(() => {}); renvoyerProblemesRemiseEnAttente(); }
   }, [order._isMock]);
 
   // QR code du ticket lu par l'appareil : vérifié par le serveur pour cette
@@ -1155,8 +1157,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       } else {
         setRetourBusy(false);
       }
-      const raison = typeof e?.serverData?.reason === 'string' && e.serverData.reason.trim() ? e.serverData.reason.trim() : e?.serverMessage;
-      Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : (raison || t('statusUpdateError')));
+      // Code du serveur traduit, jamais son texte brut.
+      Alert.alert(t('error'), e?.isNetworkError ? t('errorNetwork') : messageRaisonServeur(e, t));
     }
   }, [retourBusy, assignmentId, entrerRetour, quitterCourseAnnulee, t]);
   const demanderRetour = useCallback(() => {
@@ -2042,6 +2044,52 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                   passerEnRetour(issue.motif);
                   return;
                 }
+                // Course boutique (15/12/2026) : le serveur enregistre le
+                // problème à la remise (course annulée, ticket support,
+                // remboursement si le client refuse). Le client absent avec
+                // consigne « retour au commerçant » garde son flux plus bas.
+                // Réseau coupé ou erreur serveur : signalement gardé sur le
+                // téléphone et renvoyé plus tard, la course est quittée.
+                if (assignmentId && !coursier && !(selectedCodeProblem === 'client_absent' && absentPolicy === 'return')) {
+                  setCodeTicketSending(true);
+                  const libelleFr = (problem && translations.fr[problem.labelKey]) || translations.fr.otherProblem;
+                  const texte = codeProblemDesc.trim();
+                  // « Client absent » part en motif « autre » : libellé en tête.
+                  const descriptionServeur = selectedCodeProblem === 'client_absent' ? `${libelleFr}${texte ? `\n${texte}` : ''}` : texte;
+                  const resultat = await signalerProblemeRemise(assignmentId, selectedCodeProblem, descriptionServeur);
+                  const quitter = () => {
+                    setCodeTicketSending(false);
+                    markOrderReported(order.id);
+                    setShowCodeProblem(false);
+                    courseQuittee.current = true;
+                    const cancelledOrder = { ...order, status: 'cancelled', priceText: `${formatAmount(0)} €`, priceEur: 0, cancelledAt: new Date().toISOString(), reported: true };
+                    navigation.navigate('OrdersMain', { cancelledOrder });
+                  };
+                  if (resultat.etat === 'ok') { quitter(); return; }
+                  if (resultat.etat === 'en_attente') {
+                    quitter();
+                    Alert.alert(t('reportSent'), t('problemeRemiseEnAttente'));
+                    return;
+                  }
+                  if (resultat.etat === 'refus') {
+                    const err = resultat.erreur;
+                    // Course déjà close (réponse précédente perdue) ou plus à ce livreur.
+                    if (err?.code === 'transition_invalide' || err?.code === 'introuvable') {
+                      const statut = err?.code === 'introuvable' ? 'cancelled' : await deliveryService.getAssignmentStatus(assignmentId).catch(() => null);
+                      if (statut === 'cancelled') {
+                        if (err?.code === 'introuvable') Alert.alert(t('error'), t('orderNoLongerAvailable'));
+                        quitter();
+                        return;
+                      }
+                    }
+                    setCodeTicketSending(false);
+                    Alert.alert(t('error'), messageRaisonServeur(err, t, 'ticketCreateError'));
+                    return;
+                  }
+                  // Serveur sans cette adresse (pas encore à jour) : ticket
+                  // seul, comportement d'avant.
+                  setCodeTicketSending(false);
+                }
                 // Mappe le type de problème de code → PROBLEM_CHOICES backend.
                 const PROBLEM_MAP = { client_absent: 'client_absent', no_code: 'autre', wrong_code: 'autre', client_refuse: 'autre', other: 'autre' };
                 const problem_type = PROBLEM_MAP[selectedCodeProblem] || 'autre';
@@ -2098,8 +2146,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                         retourne = true;
                       } else {
                         setCodeTicketSending(false);
-                        const raison = typeof e?.serverData?.reason === 'string' && e.serverData.reason.trim() ? e.serverData.reason.trim() : e?.serverMessage;
-                        Alert.alert(t('error'), raison || t('statusUpdateError'));
+                        Alert.alert(t('error'), messageRaisonServeur(e, t));
                         return;
                       }
                     }

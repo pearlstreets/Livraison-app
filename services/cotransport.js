@@ -11,7 +11,11 @@ export const URL_COTRANSPORT = {
   statut: '/api/v1/delivery/driver/statut/',
 };
 
-export const CGU_VERSION = '2026-11-30';
+// CGU livreur du 15/12/2026 : une seule version pour TOUS les statuts
+// (particulier, auto-entrepreneur, société), mandat de facturation compris.
+export const CGU_VERSION = '2026-12-15';
+export const MANDAT_FACTURATION_VERSION = '2026-12-15';
+const CGU_VERSION_PRECEDENTE = '2026-11-30';
 const CGU_PAGE = 'https://pearlstreets.com/cgu-livreur';
 export const MAX_TRAJETS = 3;
 
@@ -87,8 +91,44 @@ export function trajetsPourServeur(liste) {
 // Profil renvoyé par le serveur ({data: profil} ou profil seul).
 const profilDe = (res) => res?.data?.data || res?.data || null;
 
-export async function accepterCgu() {
-  return profilDe(await api.post(URL_COTRANSPORT.cgu, { version: CGU_VERSION }));
+// CGU (et mandat de facturation) à accepter, quel que soit le statut : le
+// serveur renvoie `cgu_a_jour: false`. Champ absent (ancien serveur) : rien à
+// demander. Le particulier qui doit aussi saisir ses trajets passe par
+// cotransportAFaire.
+export function cguLivreurAFaire(user) {
+  return !!user && user.cgu_a_jour === false;
+}
+
+// État des CGU lu sur le serveur (GET driver/cgu/) : {cgu_a_jour,
+// cgu_en_grace, cgu_bloque, cgu_version_actuelle, cgu_url,
+// mandat_facturation_version, mandat_facturation_url, cgu_fin_grace}, ou null
+// (ancien serveur, réseau coupé). Ne rejette jamais.
+export async function lireEtatCgu() {
+  try {
+    const res = await api.get(URL_COTRANSPORT.cgu, { timeout: 10000 });
+    const cgu = res?.data?.cgu;
+    return cgu && typeof cgu === 'object' ? cgu : null;
+  } catch {
+    return null;
+  }
+}
+
+// Acceptation des CGU livreur et du mandat de facturation. Versions données
+// par le serveur (GET driver/cgu/) si elles sont connues, sinon celles de
+// l'app.
+export async function accepterCgu(etat) {
+  const version = typeof etat?.cgu_version_actuelle === 'string' && etat.cgu_version_actuelle ? etat.cgu_version_actuelle : CGU_VERSION;
+  const mandat = typeof etat?.mandat_facturation_version === 'string' && etat.mandat_facturation_version ? etat.mandat_facturation_version : MANDAT_FACTURATION_VERSION;
+  try {
+    return profilDe(await api.post(URL_COTRANSPORT.cgu, { version, mandat_facturation_version: mandat }));
+  } catch (e) {
+    // Serveur pas encore à jour (ne connaît que la version du 30/11) :
+    // version précédente, une seule fois.
+    if (!etat && e?.status === 400 && e?.code === 'cgu_version_inconnue') {
+      return profilDe(await api.post(URL_COTRANSPORT.cgu, { version: CGU_VERSION_PRECEDENTE }));
+    }
+    throw e;
+  }
 }
 
 export async function enregistrerTrajets(trajets, domicile) {
