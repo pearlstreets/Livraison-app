@@ -41,7 +41,7 @@ export default function StatutCotransportScreen({ navigation }) {
   const titres = {
     assurance: 'cotransportInsuranceTitle',
     pays: 'cotransportStatusTitle',
-    vehicule: 'cotransportStatusTitle',
+    vehicule: 'cotransportVehicleTitle',
     plafond: 'cotransportCapTitle',
   };
   const textes = {
@@ -81,7 +81,7 @@ export default function StatutCotransportScreen({ navigation }) {
       )}
       {passageAE && (
         <Pressable style={s.bouton} accessibilityRole="button" onPress={() => ouvrirProfil('MonStatut')}>
-          <Text style={s.boutonTxt}>{t('monStatutSubmit')}</Text>
+          <Text style={s.boutonTxt}>{t(motif === 'vehicule' ? 'cotransportBecomeAE' : 'monStatutSubmit')}</Text>
         </Pressable>
       )}
       {motif === 'vehicule' && (
@@ -104,7 +104,8 @@ export default function StatutCotransportScreen({ navigation }) {
 
 const styles = (c) => StyleSheet.create({
   ecran: { flex: 1, backgroundColor: c.bg },
-  contenu: { paddingHorizontal: 24, paddingBottom: 40 },
+  // Bloc centré verticalement entre le haut et la barre d'onglets.
+  contenu: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingBottom: 40 },
   icone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   titre: { fontSize: 22, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 12 },
   texte: { fontSize: 15, color: c.textSoft, lineHeight: 22, marginTop: 12, textAlign: 'center' },
