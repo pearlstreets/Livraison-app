@@ -1,14 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
-import { dirIcon } from '../lib/rtl';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import TrajetsEditeur, { ChampAdresse } from '../components/TrajetsEditeur';
 import { enregistrerTrajets, trajetComplet, trajetsDe } from '../services/cotransport';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -59,10 +58,8 @@ export default function MesTrajetsScreen({ navigation }) {
   return (
     <>
       <ScrollView style={s.ecran} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <View style={[s.entete, { paddingTop: insets.top + 16 }]}>
-          <Pressable onPress={() => navigation?.goBack?.()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('back')}>
-            <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-          </Pressable>
+        <View style={[s.entete, { paddingTop: insets.top + 8 }]}>
+          <BoutonRetour onPress={() => navigation?.goBack?.()} />
           <Text style={s.titre} numberOfLines={1}>{t('cotransportMyRoutes')}</Text>
           <View style={{ width: 24 }} />
         </View>

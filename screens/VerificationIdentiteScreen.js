@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, Pressable, TextInput, Alert, ActivityIndicator,
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dirIcon } from '../lib/rtl';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,6 +12,7 @@ import {
   garderVideoEnAttente, lireVideoEnAttente, oublierVideoEnAttente, erreurAReessayer,
 } from '../services/identiteService';
 import { marquerCameraIndisponible } from '../services/selfieCamera';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 const VERT = '#FF6A13';
@@ -353,9 +353,7 @@ export default function VerificationIdentiteScreen({ navigation, route }) {
 
   const entete = (
     <View style={s.headerRow}>
-      <Pressable onPress={quitter} hitSlop={10}>
-        <Ionicons name={dirIcon('arrow-back')} size={22} color={colors.text} />
-      </Pressable>
+      <BoutonRetour onPress={quitter} />
       <Text style={s.headerTitle} numberOfLines={1}>{t('idvTitre')}</Text>
       <View style={{ width: 22 }} />
     </View>
@@ -578,7 +576,7 @@ const makeStyles = (dark, c) => {
   const k = (clair, sombre) => (dark ? sombre : clair);
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg, paddingHorizontal: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingBottom: 8 },
   headerTitle: { flex: 1, textAlign: 'center', marginHorizontal: 8, fontSize: 16, fontWeight: '800', color: k('#111', c.text) },
 
   card: { backgroundColor: k('#fff', c.card), borderRadius: 12, padding: 16, marginBottom: 10 },

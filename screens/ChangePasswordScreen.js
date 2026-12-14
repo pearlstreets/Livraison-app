@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Alert, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -9,6 +8,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
 import useSecureScreen from '../hooks/useSecureScreen';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -89,9 +89,7 @@ export default function ChangePasswordScreen({ navigation }) {
       <ScrollView style={s.container} contentContainerStyle={[s.content, { paddingTop: insets.top }]}>
         {/* Header */}
         <View style={s.headerRow}>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-          </Pressable>
+          <BoutonRetour onPress={() => navigation.goBack()} />
           <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('changePassword') || 'Modifier le mot de passe'}</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -199,7 +197,7 @@ const makeStyles = (dark, c) => {
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
   content: { paddingHorizontal: 24, paddingBottom: 40 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, paddingTop: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, paddingTop: 8 },
   headerTitle: { flex: 1, textAlign: 'center', marginHorizontal: 8, fontSize: 18, fontWeight: '800', color: k('#111', c.text) },
 
   iconWrap: { alignItems: 'center', marginBottom: 28 },
