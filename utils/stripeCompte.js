@@ -70,7 +70,10 @@ export function corpsJetonSociete(f, pays) {
     'account[business_type]': 'company',
     'account[company][name]': f.companyName.trim(),
     // Société française : Stripe attend le SIREN = 9 premiers chiffres du SIRET.
-    'account[company][tax_id]': sirenDuSiret(f.siret),
+    // Ailleurs : le numéro d'immatriculation de l'entreprise, entier.
+    'account[company][tax_id]': PAYS_FISCAL_13.includes(String(pays || '').toUpperCase())
+      ? sirenDuSiret(f.siret)
+      : String(f.siret || '').replace(/[\s.\-/]/g, '').toUpperCase(),
     'account[company][address][line1]': f.line1.trim(),
     'account[company][address][postal_code]': f.postalCode.trim(),
     'account[company][address][city]': f.city.trim(),
