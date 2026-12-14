@@ -74,15 +74,8 @@ import NotificationsReglagesScreen from './screens/NotificationsReglagesScreen';
 import MesTrajetsScreen from './screens/MesTrajetsScreen';
 import MonStatutScreen from './screens/MonStatutScreen';
 import { texteSelonStatut } from './utils/texteSelonStatut';
-import JeuxScreen from './screens/JeuxScreen';
-import JeuToitsScreen from './screens/JeuToitsScreen';
-import JeuSommetScreen from './screens/JeuSommetScreen';
-import JeuDroneScreen from './screens/JeuDroneScreen';
-import JeuSlalomScreen from './screens/JeuSlalomScreen';
-import JeuCoupeScreen from './screens/JeuCoupeScreen';
-import JeuMemoireScreen from './screens/JeuMemoireScreen';
-import JeuBasketScreen from './screens/JeuBasketScreen';
-import JeuPileScreen from './screens/JeuPileScreen';
+// Mini-jeux (≈ 1,2 Mo de code) chargés à leur ouverture seulement
+// (getComponent plus bas), plus au lancement de l'app.
 import { ecranDeplie, largeurMoitie, tabletteDeplie } from './utils/deuxEcrans';
 import { createDeuxEcransNavigator, AuMilieu } from './navigation/DeuxEcransStack';
 import { signalerTailleRacine, surveillerRepliEcran, restaurerEcranApresRepli, noterEtatNavigation } from './utils/repliEcran';
@@ -305,15 +298,15 @@ function MenuStackScreen() {
       <MenuStack.Screen name="NotificationsReglages" component={NotificationsReglagesScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="MesTrajets" component={MesTrajetsScreen} options={{ headerShown: false }} />
       <MenuStack.Screen name="MonStatut" component={MonStatutScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Jeux" component={JeuxScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuToits" component={JeuToitsScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuSommet" component={JeuSommetScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuDrone" component={JeuDroneScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuSlalom" component={JeuSlalomScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuCoupe" component={JeuCoupeScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuMemoire" component={JeuMemoireScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuBasket" component={JeuBasketScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="JeuPile" component={JeuPileScreen} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Jeux" getComponent={() => require('./screens/JeuxScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuToits" getComponent={() => require('./screens/JeuToitsScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuSommet" getComponent={() => require('./screens/JeuSommetScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuDrone" getComponent={() => require('./screens/JeuDroneScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuSlalom" getComponent={() => require('./screens/JeuSlalomScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuCoupe" getComponent={() => require('./screens/JeuCoupeScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuMemoire" getComponent={() => require('./screens/JeuMemoireScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuBasket" getComponent={() => require('./screens/JeuBasketScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="JeuPile" getComponent={() => require('./screens/JeuPileScreen').default} options={{ headerShown: false }} />
     </MenuStack.Navigator>
   );
 }
