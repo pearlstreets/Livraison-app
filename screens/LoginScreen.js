@@ -347,6 +347,8 @@ export default function LoginScreen() {
   // serveur et Stripe c'est une société ; la question des 25 % est réglée.
   const associeUnique = isPro && proStatus === 'societe_unique';
   const legalStatus = isPro ? (associeUnique ? 'societe' : proStatus) : 'particulier';
+  // Numéro fiscal personnel (DAC7) : particulier et auto-entrepreneur, pas les sociétés.
+  const demandeFiscal = legalStatus === 'particulier' || legalStatus === 'auto_entrepreneur';
   // Particulier : pays ouverts seulement, voiture seulement (le serveur refuse
   // aussi les autres cas, son message s'affiche tel quel).
   const particulierPaysOk = isPro !== false || PAYS_PARTICULIER.includes(country);
@@ -660,7 +662,7 @@ export default function LoginScreen() {
     // Page 2 : tout le reste, puis envoi de la demande.
     const ibanPropre = iban.replace(/\s+/g, '').toUpperCase();
     const siretPropre = siret.replace(/\s+/g, '');
-    if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (!isPro && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
+    if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (demandeFiscal && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (isPro && legalStatus !== 'auto_entrepreneur' && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (!dateValide(dob)) { setError(t('payoutSetupInvalidDob')); return; }
     if (isPro && !/^\d{14}$/.test(siretPropre)) { setError(t('errorSiret')); return; }
@@ -748,7 +750,7 @@ export default function LoginScreen() {
       phone: phone.trim(), phoneCode: selectedPhoneCountry.phoneCode, country, companyName: companyName.trim(),
       legal_status: legalStatus,
       legal_address: `${address.trim()}, ${postalCode.trim()} ${city.trim()}`,
-      postal_code: postalCode.trim(), city: city.trim(), birth_date: dateIso(dob), tax_id: isPro ? '' : taxId.trim(),
+      postal_code: postalCode.trim(), city: city.trim(), birth_date: dateIso(dob), tax_id: demandeFiscal ? taxId.trim() : '',
       siret: isPro ? siretPropre : '',
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
@@ -1203,7 +1205,7 @@ export default function LoginScreen() {
                 </>
               )}
 
-              {!isPro && (
+              {demandeFiscal && (
                 <>
                   {section('document-text-outline', t('sectionTax'))}
                   <Text style={p.hint}>{t('sectionTaxHint')}</Text>
