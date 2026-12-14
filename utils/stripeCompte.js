@@ -48,13 +48,29 @@ function encoder(champs) {
   return Object.entries(champs).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
 }
 
+// SIREN = 9 premiers chiffres du SIRET (espaces et points retirés).
+export function sirenDuSiret(siret) {
+  return String(siret || '').replace(/[\s.]/g, '').slice(0, 9);
+}
+
+// Numéro fiscal personnel (auto-entrepreneur) : 13 chiffres en France et en
+// outre-mer (FR, GP, MQ, RE, GF, YT), espaces acceptés ; ailleurs 4 à 32
+// caractères alphanumériques. Même règle que le serveur.
+const PAYS_FISCAL_13 = ['FR', 'GP', 'MQ', 'RE', 'GF', 'YT'];
+export function numeroFiscalValide(pays, valeur) {
+  const v = String(valeur || '').trim();
+  if (PAYS_FISCAL_13.includes(String(pays || '').toUpperCase())) return /^\d{13}$/.test(v.replace(/\s/g, ''));
+  return /^[A-Za-z0-9]{4,32}$/.test(v);
+}
+
 // Société (25/11/2026) : jeton de compte entreprise. f = champs de la page
 // d'inscription (raison sociale, SIRET, adresse, téléphone E.164).
 export function corpsJetonSociete(f, pays) {
   const champs = {
     'account[business_type]': 'company',
     'account[company][name]': f.companyName.trim(),
-    'account[company][tax_id]': f.siret.replace(/\s/g, ''),
+    // Société française : Stripe attend le SIREN = 9 premiers chiffres du SIRET.
+    'account[company][tax_id]': sirenDuSiret(f.siret),
     'account[company][address][line1]': f.line1.trim(),
     'account[company][address][postal_code]': f.postalCode.trim(),
     'account[company][address][city]': f.city.trim(),
