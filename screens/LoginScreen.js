@@ -21,7 +21,9 @@ import { authService } from '../services/authService';
 import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
 import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate, numeroFiscalValide } from '../utils/stripeCompte';
+import { estPaysSiret, numeroActiviteNormalise } from '../lib/numeroActivite';
 import BoutonRetour from '../components/BoutonRetour';
+import { cleRefusConnexion } from '../lib/refusConnexion';
 
 // Sélecteurs natifs présents dans le binaire installé ? (OTA sur d'anciens
 // binaires : un choix dont le module manque est masqué au lieu de planter.)
@@ -349,6 +351,8 @@ export default function LoginScreen() {
   }, [sauverInscription]);
 
   const selectedCountry = COUNTRIES.find(c => c.code === country) || COUNTRIES[0];
+  // SIRET (14 chiffres, fiche du registre) seulement en France et outre-mer.
+  const paysSiret = estPaysSiret(country);
   const selectedPhoneCountry = COUNTRIES.find(c => c.code === phoneCountry) || COUNTRIES[0];
   const phoneFmt = phoneFmtFor(phoneCountry);
   // SASU, EURL : une société dont le livreur est l'associé unique. Pour le
@@ -546,7 +550,8 @@ export default function LoginScreen() {
     // le mot de passe.
     if (result && result.network) { setError(t('errorNetwork')); return; }
     if (result && result.status === 429) { setError(t('errorTooManyRequests')); return; }
-    if (result && result.status === 403) { setError(t('loginNoDriverAccount')); return; }
+    // Compte refusé ou suspendu (code du serveur) : message dédié ; sans code, message habituel.
+    if (result && result.status === 403) { setError(t(cleRefusConnexion(result.code) || 'loginNoDriverAccount')); return; }
     if (result && result.status !== 401) { setError(t('genericError')); return; }
     loginFailsRef.current += 1;
     if (loginFailsRef.current >= MAX_LOGIN_FAILS) {
@@ -669,14 +674,17 @@ export default function LoginScreen() {
     }
     // Page 2 : tout le reste, puis envoi de la demande.
     const ibanPropre = iban.replace(/\s+/g, '').toUpperCase();
-    const siretPropre = siret.replace(/\s+/g, '');
+    // Numéro d'activité selon le pays : SIRET en France et outre-mer, numéro
+    // d'immatriculation de l'entreprise ailleurs (mêmes règles que le serveur).
+    const numeroActivite = isPro ? numeroActiviteNormalise(siret, country) : null;
+    const siretPropre = numeroActivite || siret.replace(/\s+/g, '');
     if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (demandeFiscal && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (legalStatus === 'auto_entrepreneur' && !numeroFiscalValide(country, taxId)) { setTaxIdErreur(t('errorTaxId')); setError(t('errorTaxId')); return; }
     if (isPro && legalStatus !== 'auto_entrepreneur' && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (!dateValide(dob)) { setError(t('payoutSetupInvalidDob')); return; }
-    if (isPro && !/^\d{14}$/.test(siretPropre)) { setError(t('errorSiret')); return; }
-    if (isPro && siretEtat === 'introuvable') { setError(t('siretNotFound')); return; }
-    if (isPro && siretEtat === 'ferme') { setError(t('siretClosed')); return; }
+    if (isPro && !numeroActivite) { setError(t(paysSiret ? 'errorSiret' : 'errorNumeroEntreprise')); return; }
+    if (isPro && paysSiret && siretEtat === 'introuvable') { setError(t('siretNotFound')); return; }
+    if (isPro && paysSiret && siretEtat === 'ferme') { setError(t('siretClosed')); return; }
     if (ibanPropre.length < 15) { setError(t('errorIban')); return; }
     if (docFields.some(f => !f.value?.uri)) { setError(t('errorDocsRequired') || 'Tous les documents sont obligatoires.'); return; }
     const liste = associesVisibles ? associes : [];
@@ -776,9 +784,11 @@ export default function LoginScreen() {
     }); } catch { result = null; }
     setLoading(false);
     if (result && result.ok) { termineRef.current = true; effacerBrouillonConnexion(); effacerBrouillonInscription(); setPendingValidation(true); return; }
-    const erreurFiscale = result?.champs?.tax_id;
-    if (erreurFiscale) setTaxIdErreur(Array.isArray(erreurFiscale) ? String(erreurFiscale[0] || '') : String(erreurFiscale));
-    setError((result && result.error) || (erreurFiscale ? (Array.isArray(erreurFiscale) ? String(erreurFiscale[0] || '') : String(erreurFiscale)) : '') || t('genericError'));
+    // Numéro fiscal refusé : message traduit sous le champ (jamais le texte brut).
+    const erreurFiscale = !!result?.champs?.tax_id;
+    if (erreurFiscale) setTaxIdErreur(t('errorTaxId'));
+    const messageGenerique = !result?.error || result.error === t('genericError');
+    setError((erreurFiscale && messageGenerique ? t('errorTaxId') : '') || (result && result.error) || t('genericError'));
   };
 
   // Demande envoyée, compte en attente de validation : une pastille, un
@@ -794,7 +804,7 @@ export default function LoginScreen() {
           <Text style={s.attenteTexte}>{t('pendingMsg')}</Text>
           <View style={s.attenteEtapes}>
             {[
-              { icon: 'mail-outline', text: t('pendingEmail') || 'Un email de confirmation vous sera envoyé' },
+              { icon: 'mail-outline', text: t('pendingEmail') },
               { icon: 'shield-checkmark-outline', text: t('pendingReview') || 'Vérification sous 24-48h ouvrées' },
               { icon: 'notifications-outline', text: t('pendingNotif') || 'Vous serez notifié du résultat' },
             ].map((item, i) => (
@@ -1057,8 +1067,12 @@ export default function LoginScreen() {
                       );
                     })}
                   </View>
-                  <Text style={p.label}>{t('siretLabel')}</Text>
-                  <TextInput style={p.input} value={siret} onChangeText={(v) => setSiret(v.replace(/[^\d ]/g, ''))} placeholder="123 456 789 00012" placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="number-pad" maxLength={17} />
+                  <Text style={p.label}>{t(paysSiret ? 'siretLabel' : 'numeroEntrepriseLabel')}</Text>
+                  {paysSiret ? (
+                    <TextInput style={p.input} value={siret} onChangeText={(v) => setSiret(v.replace(/[^\d ]/g, ''))} placeholder="123 456 789 00012" placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="number-pad" maxLength={17} />
+                  ) : (
+                    <TextInput style={p.input} value={siret} onChangeText={(v) => setSiret(v.replace(/[^A-Za-z0-9 .\-/]/g, ''))} autoCapitalize="characters" autoCorrect={false} placeholderTextColor={dark ? colors.textFaint : '#aaa'} maxLength={30} />
+                  )}
                   {siretEtat === 'recherche' && (
                     <View style={p.siretLigne}><ActivityIndicator size="small" color={BRAND} /><Text style={[p.hintSous, {marginTop:0, marginLeft:6, flex:1}]}>{t('siretSearching')}</Text></View>
                   )}
