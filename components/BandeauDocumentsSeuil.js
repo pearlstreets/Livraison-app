@@ -52,6 +52,25 @@ export default function BandeauDocumentsSeuil({ donnees, onPress, style }) {
   );
 }
 
+// Bandeau discret de l'accueil : CGU livreur à accepter pendant le délai de
+// grâce (« Plus tard » choisi). Mêmes carte et teintes que le rappel des
+// documents ; `date` : dernier jour pour accepter, déjà mis en forme.
+export function BandeauCgu({ date, onPress, style }) {
+  const { t } = useLanguage();
+  const { dark } = useTheme();
+  const couleurs = (dark ? COULEURS_SOMBRE : COULEURS).orange;
+  return (
+    <Pressable style={[s.carte, couleurs.carte, style]} onPress={onPress} accessibilityRole="button">
+      <Ionicons name="document-text-outline" size={22} color={couleurs.texte.color} style={{ marginRight: 10 }} />
+      <View style={{ flex: 1 }}>
+        <Text style={[s.titre, couleurs.texte]}>{t('cguBandeauTitre')}</Text>
+        <Text style={[s.texte, couleurs.texte]}>{date ? t('cguLivreurAvant', { date }) : t('cguBandeauTexte')}</Text>
+      </View>
+      <Ionicons name={dirIcon('chevron-forward')} size={18} color={couleurs.texte.color} />
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
   carte: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1 },
   titre: { fontSize: 15, fontWeight: '800' },
