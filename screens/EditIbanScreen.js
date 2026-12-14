@@ -1,12 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Keyboard } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import useSecureScreen from '../hooks/useSecureScreen';
 import { useTheme } from '../contexts/ThemeContext';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -60,10 +60,8 @@ export default function EditIbanScreen({ navigation }) {
 
   return (
     <View style={s.container}>
-      <View style={[s.headerRow, { paddingTop: insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-        </Pressable>
+      <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <Text style={s.headerTitle} numberOfLines={1}>{t('paymentMethod')}</Text>
         <View style={{ width: 24 }} />
       </View>

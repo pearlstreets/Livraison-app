@@ -6,11 +6,11 @@ import { useTheme } from '../contexts/ThemeContext';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { mapsAvailable } from '../lib/maps';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import * as Location from 'expo-location';
 import { deliveryService } from '../services/deliveryService';
 import { enPoints, recoller, ecartAuTrace } from '../lib/itineraire';
 import { lienApplePlansVers } from '../lib/carteDemande';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -186,9 +186,7 @@ export default function MapScreen({ route, navigation }) {
         </View>
       )}
 
-      <Pressable onPress={() => navigation?.goBack?.()} style={[styles.back, { top: (insets?.top || 0) + 8 }]}>
-        <Ionicons name={dirIcon('arrow-back')} size={22} color={colors.text} />
-      </Pressable>
+      <BoutonRetour onPress={() => navigation?.goBack?.()} style={[styles.back, { top: (insets?.top || 0) + 8 }]} />
 
       <View style={[styles.card, { paddingBottom: (insets?.bottom || 0) + 12 }]}>
         {!!(order.shopName || order.restaurant) && (
@@ -226,7 +224,7 @@ export default function MapScreen({ route, navigation }) {
 }
 
 const makeStyles = (c, dark) => StyleSheet.create({
-  back: { position: 'absolute', left: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, elevation: 4, zIndex: 1000 },
+  back: { position: 'absolute', left: 12, zIndex: 1000 },
   card: { position: 'absolute', left: 12, right: 12, bottom: 12, backgroundColor: c.card, borderRadius: 18, padding: 14, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, elevation: 8 },
   shopRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   shop: { fontSize: 16, fontWeight: '800', color: c.text, flexShrink: 1 },

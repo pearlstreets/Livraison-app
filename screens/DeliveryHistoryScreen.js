@@ -2,7 +2,6 @@ import React, { useMemo, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, SectionList, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { texteSelonStatut } from '../utils/texteSelonStatut';
@@ -11,6 +10,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { formatDayMonth, isSameDay } from '../lib/i18nFormat';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -142,10 +142,8 @@ export default function DeliveryHistoryScreen({ navigation }) {
     <View style={s.container}>
       {/* Header + Stats fixés en haut */}
       <View style={{ backgroundColor: colors.bg }}>
-        <View style={[s.headerRow, { paddingTop: insets.top }]}>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-          </Pressable>
+        <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+          <BoutonRetour onPress={() => navigation.goBack()} />
           <Text style={s.headerTitle} numberOfLines={1}>{t('historyTitle')}</Text>
           <View style={{ width: 24 }} />
         </View>
