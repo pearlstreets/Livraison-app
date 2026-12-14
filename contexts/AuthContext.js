@@ -493,6 +493,8 @@ export function AuthProvider({ children }) {
       [
         'legal_address', 'birth_date', 'tax_id', 'postal_code', 'city', 'delivery_zone', 'siret',
         'vat_number', 'iban', 'iban_holder_name', 'account_token', 'person_tokens',
+        // Fins de validité de l'assurance et du permis (AAAA-MM-JJ).
+        'rc_pro_expiry_date', 'driver_license_expiry_date',
       ].forEach((k) => { if (data[k]) payload[k] = data[k]; });
       // Particulier (cotransportage, 30/11/2026) : CGU acceptées, trajets
       // habituels et domicile s'il a pu être géocodé.
@@ -663,13 +665,16 @@ export function AuthProvider({ children }) {
 
   // Remplace un document du dossier livreur par un fichier deja envoye sur S3.
   // Attend la reponse du serveur : l'ecran n'annonce le succes que s'il est reel.
-  const updateDocument = useCallback(async (field, url) => {
-    const res = await authService.updateProfile({ [field]: url });
+  // `extra` : champs envoyés avec la pièce (fin de validité de l'assurance
+  // ou du permis).
+  const updateDocument = useCallback(async (field, url, extra) => {
+    const supplement = extra && typeof extra === 'object' ? extra : {};
+    const res = await authService.updateProfile({ [field]: url, ...supplement });
     if (res?.revalidation_requise && res.data) {
       applyProfile(res.data);
       return res;
     }
-    setUser((prev) => (prev ? { ...prev, [field]: url } : prev));
+    setUser((prev) => (prev ? { ...prev, [field]: url, ...supplement } : prev));
     return res;
   }, [applyProfile]);
 

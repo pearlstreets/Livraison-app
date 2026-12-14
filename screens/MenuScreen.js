@@ -130,7 +130,9 @@ export default function MenuScreen({ navigation }) {
           try {
             await deleteAccount();
           } catch (e) {
-            Alert.alert(t('error'), t('deleteAccountError'));
+            // Course en cours (409 course_en_cours) : message du serveur.
+            const enCours = e?.status === 409 && e?.code === 'course_en_cours';
+            Alert.alert(t('error'), (enCours && e?.serverMessage) || t('deleteAccountError'));
           }
         },
       },
