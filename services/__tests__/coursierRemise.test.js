@@ -65,6 +65,13 @@ describe('annulationCourse', () => {
     expect(annulationCourse(infosCourse({ status: 'accepted', courier_status: 'accepted' })).annulee).toBe(false);
     expect(annulationCourse(null).annulee).toBe(false);
   });
+
+  it('commande annulée par le client ou le pro, affectation encore acceptée : annulée, sans dédommagement', () => {
+    expect(annulationCourse(infosCourse({ status: 'accepted', order_status: 'cancelled' })))
+      .toEqual({ annulee: true, paye: false, frais: null });
+    expect(annulationCourse(infosCourse({ status: 'picked_up', order_status: 'Refunded' })).annulee).toBe(true);
+    expect(annulationCourse(infosCourse({ status: 'accepted', order_status: 'preparing' })).annulee).toBe(false);
+  });
 });
 
 describe('etatRetourServeur', () => {
