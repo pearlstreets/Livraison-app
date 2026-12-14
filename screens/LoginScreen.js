@@ -22,6 +22,7 @@ import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
 import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate, numeroFiscalValide } from '../utils/stripeCompte';
 import BoutonRetour from '../components/BoutonRetour';
+import { cleRefusConnexion } from '../lib/refusConnexion';
 
 // Sélecteurs natifs présents dans le binaire installé ? (OTA sur d'anciens
 // binaires : un choix dont le module manque est masqué au lieu de planter.)
@@ -546,7 +547,8 @@ export default function LoginScreen() {
     // le mot de passe.
     if (result && result.network) { setError(t('errorNetwork')); return; }
     if (result && result.status === 429) { setError(t('errorTooManyRequests')); return; }
-    if (result && result.status === 403) { setError(t('loginNoDriverAccount')); return; }
+    // Compte refusé ou suspendu (code du serveur) : message dédié ; sans code, message habituel.
+    if (result && result.status === 403) { setError(t(cleRefusConnexion(result.code) || 'loginNoDriverAccount')); return; }
     if (result && result.status !== 401) { setError(t('genericError')); return; }
     loginFailsRef.current += 1;
     if (loginFailsRef.current >= MAX_LOGIN_FAILS) {

@@ -848,7 +848,8 @@ export default function OrdersScreen({ navigation, route }) {
               <View style={styles.opensSoonCard}>
                 <Ionicons name="time-outline" size={28} color="#FF6A13" />
                 <Text style={styles.opensSoonTitle}>{t('deliveryOpensSoonTitle')}</Text>
-                <Text style={styles.opensSoonText}>{t('deliveryOpensSoonText')}</Text>
+                {/* « Simuler une course » : seulement si le bouton de simulation est proposé. */}
+                <Text style={styles.opensSoonText}>{t(canSimulate ? 'deliveryOpensSoonText' : 'deliveryOpensSoonTextSansSimulation')}</Text>
               </View>
             )}
             {displayedAvailable.length > 0 ? (
