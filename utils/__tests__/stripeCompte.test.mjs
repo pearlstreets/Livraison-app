@@ -14,6 +14,11 @@ test('jeton société : tax_id = SIREN', () => {
   assert.match(corps, /account%5Bcompany%5D%5Btax_id%5D=732829320(&|$)/);
 });
 
+test('jeton société hors France : numéro d\'immatriculation entier', () => {
+  const corps = corpsJetonSociete({ companyName: 'X', siret: '123.456.789-01', line1: 'a', postalCode: '00100', city: 'Roma' }, 'IT');
+  assert.match(corps, /account%5Bcompany%5D%5Btax_id%5D=12345678901(&|$)/);
+});
+
 test('numéro fiscal : 13 chiffres en France et outre-mer, espaces acceptés', () => {
   assert.equal(numeroFiscalValide('FR', '12 34 567 890 123'), true);
   assert.equal(numeroFiscalValide('RE', '1234567890123'), true);
