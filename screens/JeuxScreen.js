@@ -24,6 +24,7 @@ import { deliveryService } from '../services/deliveryService';
 import { formaterNombre } from '../components/BandeauClassement';
 import { peutSimuler } from '../utils/simulation';
 import { chargerReglagesSon, changerReglageSon, reglagesSon } from '../utils/sonJeux';
+import BoutonRetour from '../components/BoutonRetour';
 
 const OR = '#F2B705';
 const MEDAILLES = { 1: '#F2B705', 2: '#A7B1BC', 3: '#CD7F32' };
@@ -102,9 +103,7 @@ export default function JeuxScreen({ navigation }) {
   return (
     <View style={[s.ecran, { paddingTop: insets.top + 8 }]}>
       <View style={s.entete}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10} accessibilityLabel={t('jeuFermer')}>
-          <Ionicons name="chevron-back" size={26} color={colors.text} />
-        </Pressable>
+        <BoutonRetour onPress={() => navigation.goBack()} accessibilityLabel={t('jeuFermer')} />
         {/* Titre au centre de l'écran : cale de la même largeur que le bouton retour. */}
         <Text style={[s.titre, s.centre]} numberOfLines={1}>{t('jeuxTitre')}</Text>
         <View style={{ width: 26 }} />

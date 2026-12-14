@@ -11,6 +11,7 @@ import { isValidEmail, sanitizeInput, isStrongPassword } from '../utils/validati
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { uploadService } from '../services/uploadService';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import useSecureScreen from '../hooks/useSecureScreen';
 import { noterBrouillonConnexion, lireBrouillonConnexion, effacerBrouillonConnexion } from '../utils/repliEcran';
 import { ecrireBrouillonInscription, lireBrouillonInscription, effacerBrouillonInscription } from '../utils/brouillonInscription';
@@ -20,7 +21,12 @@ import { authService } from '../services/authService';
 import TrajetsEditeur, { CaseCgu } from '../components/TrajetsEditeur';
 import { CGU_VERSION, PAYS_ASSURANCE_PARTICULIER, PAYS_PARTICULIER, geocoderAdresse, trajetComplet, trajetsPourServeur, urlCgu } from '../services/cotransport';
 import { contratStripe, CONFIDENTIALITE_LIVREUR, creerJetonCompte, creerJetonPersonne, creerJetonSociete, dateIso, dateValide, formaterDate } from '../utils/stripeCompte';
+import BoutonRetour from '../components/BoutonRetour';
 
+// Sélecteurs natifs présents dans le binaire installé ? (OTA sur d'anciens
+// binaires : un choix dont le module manque est masqué au lieu de planter.)
+const PHOTOS_DISPO = !!requireOptionalNativeModule('ExponentImagePicker');
+const FICHIERS_DISPO = !!requireOptionalNativeModule('ExpoDocumentPicker');
 const BRAND = '#FF6A13'; // orange du logo de l'app (essai 04/11)
 const LOGO = require('../assets/icon.png');
 const MAX_LOGIN_FAILS = 3;
@@ -226,6 +232,13 @@ export default function LoginScreen() {
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [phonePickerVisible, setPhonePickerVisible] = useState(false);
   const [langPickerVisible, setLangPickerVisible] = useState(false);
+  // Aperçu en grand d'une pièce image déposée (uri), null = fermé.
+  const [apercuDoc, setApercuDoc] = useState(null);
+  // Feuille du bas d'une pièce : { slot, vue: 'source' (d'où ajouter) |
+  // 'menu' (pièce déposée : voir, remplacer, supprimer) }, null = fermée.
+  const [feuilleDoc, setFeuilleDoc] = useState(null);
+  // Action à lancer une fois la feuille partie (sélecteur, alerte, aperçu).
+  const actionApresFeuille = useRef(null);
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -334,6 +347,8 @@ export default function LoginScreen() {
   // serveur et Stripe c'est une société ; la question des 25 % est réglée.
   const associeUnique = isPro && proStatus === 'societe_unique';
   const legalStatus = isPro ? (associeUnique ? 'societe' : proStatus) : 'particulier';
+  // Numéro fiscal personnel (DAC7) : particulier et auto-entrepreneur, pas les sociétés.
+  const demandeFiscal = legalStatus === 'particulier' || legalStatus === 'auto_entrepreneur';
   // Particulier : pays ouverts seulement, voiture seulement (le serveur refuse
   // aussi les autres cas, son message s'affiche tel quel).
   const particulierPaysOk = isPro !== false || PAYS_PARTICULIER.includes(country);
@@ -405,27 +420,32 @@ export default function LoginScreen() {
     return () => { actif = false; };
   }, [mode, step, isPro, country, siretChiffres]);
 
-  // Photos (selfie, ID card) use the image library; paperwork (KBIS, RIB,
-  // proof of address, RC Pro, URSSAF) also accepts a PDF via the file picker.
-  const pickDocument = async (setter, allowPdf = false) => {
+  // Source choisie dans la feuille du bas : appareil photo, photothèque, ou
+  // fichier (images, plus PDF pour la paperasse : KBIS, justificatif, RC Pro…).
+  const pickDocument = async (setter, allowPdf, source) => {
     // Erreur du sélecteur : message au lieu d'une promesse rejetée sans suite.
     try {
-    if (allowPdf) {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/*', 'application/pdf'],
-        copyToCacheDirectory: true,
-      });
+      if (source === 'file') {
+        const result = await DocumentPicker.getDocumentAsync({
+          type: allowPdf ? ['image/*', 'application/pdf'] : ['image/*'],
+          copyToCacheDirectory: true,
+        });
+        if (!result.canceled && result.assets?.length > 0) {
+          const asset = result.assets[0];
+          setter({ uri: asset.uri, size: asset.size ?? null, type: asset.mimeType ?? 'application/octet-stream', name: asset.name ?? null });
+        }
+        return;
+      }
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) { Alert.alert(t('cameraDeniedTitle'), t('cameraDeniedMsg')); return; }
+      }
+      const options = { mediaTypes: ['images'], quality: 0.7 };
+      const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (!result.canceled && result.assets?.length > 0) {
         const asset = result.assets[0];
-        setter({ uri: asset.uri, size: asset.size ?? null, type: asset.mimeType ?? 'application/octet-stream' });
+        setter({ uri: asset.uri, size: asset.fileSize ?? null, type: asset.mimeType ?? 'image/jpeg', name: asset.fileName ?? null });
       }
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
-    if (!result.canceled && result.assets?.length > 0) {
-      const asset = result.assets[0];
-      setter({ uri: asset.uri, size: asset.fileSize ?? null, type: asset.mimeType ?? 'image/jpeg' });
-    }
     } catch {
       Alert.alert(t('docUploadError') || "Impossible d'ajouter le document. Veuillez réessayer.");
     }
@@ -642,8 +662,8 @@ export default function LoginScreen() {
     // Page 2 : tout le reste, puis envoi de la demande.
     const ibanPropre = iban.replace(/\s+/g, '').toUpperCase();
     const siretPropre = siret.replace(/\s+/g, '');
-    if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (!isPro && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
-    if (isPro && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
+    if (!prenom.trim() || !nom.trim() || !phone.trim() || !address.trim() || !postalCode.trim() || !city.trim() || (demandeFiscal && !taxId.trim())) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
+    if (isPro && legalStatus !== 'auto_entrepreneur' && !companyName.trim()) { setError(t('errorEmpty') || 'Veuillez remplir tous les champs'); return; }
     if (!dateValide(dob)) { setError(t('payoutSetupInvalidDob')); return; }
     if (isPro && !/^\d{14}$/.test(siretPropre)) { setError(t('errorSiret')); return; }
     if (isPro && siretEtat === 'introuvable') { setError(t('siretNotFound')); return; }
@@ -693,6 +713,9 @@ export default function LoginScreen() {
           const tel = `${selectedPhoneCountry.phoneCode}${phone.replace(/\D/g, '').replace(/^0/, '')}`;
           jeton = await creerJetonSociete(cle, {
             companyName, siret: siretPropre, line1: address, postalCode, city, phone: tel,
+            // Représentant (dirigeant) toujours envoyé ; associés seulement
+            // si la question des propriétaires a reçu une réponse.
+            dirigeantsFournis: true, proprietairesFournis: !!proprio,
           }, paysStripe);
           if (!jeton.id) { setLoading(false); setError(jeton.erreur || t('stripeSetupError')); return; }
           const personnes = [
@@ -730,7 +753,7 @@ export default function LoginScreen() {
       phone: phone.trim(), phoneCode: selectedPhoneCountry.phoneCode, country, companyName: companyName.trim(),
       legal_status: legalStatus,
       legal_address: `${address.trim()}, ${postalCode.trim()} ${city.trim()}`,
-      postal_code: postalCode.trim(), city: city.trim(), birth_date: dateIso(dob), tax_id: isPro ? '' : taxId.trim(),
+      postal_code: postalCode.trim(), city: city.trim(), birth_date: dateIso(dob), tax_id: demandeFiscal ? taxId.trim() : '',
       siret: isPro ? siretPropre : '',
       iban: ibanPropre, iban_holder_name: legalStatus === 'societe' ? companyName.trim() : `${prenom.trim()} ${nom.trim()}`,
       account_token: accountToken, person_tokens: personTokens,
@@ -808,9 +831,11 @@ export default function LoginScreen() {
       <SafeAreaView style={{flex:1}}>
         {/* Back arrow */}
         {(mode !== 'login') && (
-          <TouchableOpacity onPress={handleBack} style={{paddingHorizontal:16, paddingTop: insets.top + 12}}>
-            <Ionicons name={dirIcon('arrow-back')} size={26} color={dark ? colors.text : '#111'} />
-          </TouchableOpacity>
+          // iOS : le SafeAreaView pose deja la marge du haut, l'ajouter encore
+          // doublait le blanc. Android : ce SafeAreaView ne fait rien, inset lu.
+          <View style={{paddingHorizontal:12, paddingTop: (Platform.OS === 'android' ? insets.top : 0) + 8}}>
+            <BoutonRetour onPress={handleBack} />
+          </View>
         )}
 
         {/* Logo — fixed top (inscription/choix). En mode login il est rendu
@@ -1032,7 +1057,7 @@ export default function LoginScreen() {
                   {(siretEtat === 'introuvable' || siretEtat === 'ferme') && (
                     <View style={p.siretLigne}><Ionicons name="alert-circle" size={16} color="#EF4444" /><Text style={[p.hintSous, {marginTop:0, marginLeft:6, color:'#EF4444', flex:1}]}>{t(siretEtat === 'ferme' ? 'siretClosed' : 'siretNotFound')}</Text></View>
                   )}
-                  <Text style={p.label}>{t('companyName') || "Nom de l'établissement"}</Text>
+                  <Text style={p.label}>{t(legalStatus === 'auto_entrepreneur' ? 'companyNameAe' : 'companyNameSociete')}</Text>
                   <TextInput style={p.input} value={companyName} onChangeText={setCompanyName} placeholder={t('shopPlaceholder')} placeholderTextColor={dark ? colors.textFaint : '#aaa'} />
                 </>
               )}
@@ -1183,7 +1208,7 @@ export default function LoginScreen() {
                 </>
               )}
 
-              {!isPro && (
+              {demandeFiscal && (
                 <>
                   {section('document-text-outline', t('sectionTax'))}
                   <Text style={p.hint}>{t('sectionTaxHint')}</Text>
@@ -1240,32 +1265,59 @@ export default function LoginScreen() {
               {section('folder-open-outline', t('sectionDocuments'))}
               <Text style={p.hint}>{t('docsWhyIntro')}</Text>
               {/* Une carte compacte par pièce : titre, une ligne grise (à quoi elle
-                  sert, puis « Document ajouté »), + pour ajouter, croix pour retirer. */}
+                  sert), + pour ajouter. Une fois déposée : vignette (ou icône +
+                  extension), titre, « Ajouté », et un lien « Modifier » qui ouvre
+                  la feuille du bas (voir, remplacer, supprimer). */}
               {docFields.map((doc) => {
                 const ajoute = !!doc.value?.uri;
+                if (!ajoute) {
+                  return (
+                    <TouchableOpacity
+                      key={doc.slot}
+                      onPress={() => setFeuilleDoc({ slot: doc.slot, vue: 'source' })}
+                      style={p.carte}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${doc.label}. ${t('docTapUpload')}`}
+                    >
+                      <View style={p.carteIcone}>
+                        <Ionicons name={doc.icon} size={20} color={BRAND} />
+                      </View>
+                      <View style={p.carteTextes}>
+                        <Text style={p.carteTitre}>{doc.label}</Text>
+                        <Text style={p.carteLigne}>{doc.aide || t('docTapUpload')}</Text>
+                      </View>
+                      <Ionicons name="add-circle-outline" size={22} color={BRAND} />
+                    </TouchableOpacity>
+                  );
+                }
+                const estImage = (doc.value.type || '').startsWith('image/');
+                const nomFichier = doc.value.name || decodeURIComponent(doc.value.uri.split('/').pop() || '');
+                const extension = (nomFichier.includes('.') ? nomFichier.split('.').pop() : (doc.value.type || '').split('/').pop() || '').toUpperCase().slice(0, 4);
                 return (
-                  <TouchableOpacity
-                    key={doc.slot}
-                    onPress={() => pickDocument(doc.setter, doc.pdf)}
-                    style={[p.carte, ajoute && p.carteActive]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${doc.label}. ${ajoute ? t('docUploaded') : t('docTapUpload')}`}
-                  >
-                    <View style={p.carteIcone}>
-                      <Ionicons name={ajoute ? 'checkmark' : doc.icon} size={20} color={BRAND} />
-                    </View>
-                    <View style={p.carteTextes}>
-                      <Text style={p.carteTitre}>{doc.label}</Text>
-                      <Text style={[p.carteLigne, ajoute && {color:BRAND}]}>{ajoute ? (t('docUploaded') || 'Document ajouté') : (doc.aide || t('docTapUpload'))}</Text>
-                    </View>
-                    {ajoute ? (
-                      <TouchableOpacity onPress={() => doc.setter(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
-                        <Ionicons name="close-circle" size={20} color={colors.chevron} />
+                  <View key={doc.slot} style={p.docDepose}>
+                    {estImage ? (
+                      <TouchableOpacity onPress={() => setApercuDoc(doc.value.uri)} accessibilityRole="imagebutton" accessibilityLabel={`${t('docView')} : ${doc.label}`}>
+                        <Image source={{ uri: doc.value.uri }} style={p.docVignette} />
                       </TouchableOpacity>
                     ) : (
-                      <Ionicons name="add-circle-outline" size={22} color={BRAND} />
+                      <View style={[p.docVignette, p.docVignetteFichier]}>
+                        <Ionicons name="document-text-outline" size={20} color={p.docTitre.color} />
+                        {!!extension && <Text style={p.docExtension}>{extension}</Text>}
+                      </View>
                     )}
-                  </TouchableOpacity>
+                    <View style={p.carteTextes}>
+                      <Text style={p.docTitre} numberOfLines={1} ellipsizeMode="tail">{doc.label}</Text>
+                      <View style={p.docEtat}>
+                        <Ionicons name="checkmark" size={14} color={p.docEtatTxt.color} />
+                        <Text style={p.docEtatTxt} numberOfLines={1} ellipsizeMode="middle">
+                          {t('docAdded')}{!estImage && nomFichier ? ` · ${nomFichier}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity onPress={() => setFeuilleDoc({ slot: doc.slot, vue: 'menu' })} style={p.docModifier} accessibilityRole="button" accessibilityLabel={`${t('docEdit')} : ${doc.label}`}>
+                      <Text style={p.docModifierTxt}>{t('docEdit')}</Text>
+                    </TouchableOpacity>
+                  </View>
                 );
               })}
 
@@ -1310,6 +1362,65 @@ export default function LoginScreen() {
 
         {/* iOS hide suggestions */}
         {Platform.OS === 'ios' && <InputAccessoryView nativeID="noSuggest"><View /></InputAccessoryView>}
+
+        {/* Feuille du bas d'une pièce : d'où l'ajouter (appareil photo,
+            photothèque, fichier ; pas de fichier pour la photo de profil), ou,
+            pièce déposée, voir / remplacer / supprimer. Chaque action ferme
+            d'abord la feuille : sélecteur, alerte et aperçu s'ouvrent une fois
+            la feuille partie (iOS refuse deux présentations à la fois). */}
+        {(() => {
+          const doc = feuilleDoc && docFields.find((f) => f.slot === feuilleDoc.slot);
+          const vue = feuilleDoc?.vue;
+          const fermer = () => setFeuilleDoc(null);
+          // iOS ignore un sélecteur présenté pendant que la feuille se retire :
+          // l'action part à onDismiss, filet à 800 ms (300 ms sur Android).
+          const lancerAction = () => { const a = actionApresFeuille.current; actionApresFeuille.current = null; if (a) a(); };
+          const fermerPuis = (action) => { actionApresFeuille.current = action; fermer(); setTimeout(lancerAction, Platform.OS === 'ios' ? 800 : 300); };
+          const estImage = !!doc?.value?.uri && (doc.value.type || '').startsWith('image/');
+          const ligne = (cle, icone, texte, onPress, rouge) => (
+            <TouchableOpacity key={cle} style={p.feuilleLigne} onPress={onPress} accessibilityRole="button">
+              <Ionicons name={icone} size={20} color={rouge ? p.feuilleTxtRouge.color : p.feuilleTxt.color} />
+              <Text style={[p.feuilleTxt, rouge && p.feuilleTxtRouge]}>{texte}</Text>
+            </TouchableOpacity>
+          );
+          const lignes = !doc ? [] : vue === 'source' ? [
+            PHOTOS_DISPO && ligne('camera', 'camera-outline', t('docSourceCamera'), () => fermerPuis(() => pickDocument(doc.setter, doc.pdf, 'camera'))),
+            PHOTOS_DISPO && ligne('library', 'images-outline', t('docSourceLibrary'), () => fermerPuis(() => pickDocument(doc.setter, doc.pdf, 'library'))),
+            FICHIERS_DISPO && doc.slot !== 'profile_photo' && ligne('file', 'document-outline', t('docSourceFile'), () => fermerPuis(() => pickDocument(doc.setter, doc.pdf, 'file'))),
+          ] : [
+            estImage && ligne('view', 'eye-outline', t('docView'), () => fermerPuis(() => setApercuDoc(doc.value.uri))),
+            ligne('replace', 'swap-horizontal-outline', t('docReplace'), () => setFeuilleDoc({ slot: doc.slot, vue: 'source' })),
+            ligne('delete', 'trash-outline', t('docDelete'), () => fermerPuis(() => Alert.alert(t('docDeleteConfirm'), undefined, [
+              { text: t('cancel'), style: 'cancel' },
+              { text: t('docDelete'), style: 'destructive', onPress: () => doc.setter(null) },
+            ])), true),
+          ];
+          return (
+            <Modal visible={!!doc} animationType="fade" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={fermer} onDismiss={lancerAction}>
+              <Pressable style={p.feuilleFond} onPress={fermer} accessibilityRole="button" accessibilityLabel={t('cancel')} />
+              {!!doc && (
+                <View style={[p.feuille, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+                  <View style={p.feuillePoignee} />
+                  <Text style={p.feuilleTitre} numberOfLines={1}>{doc.label}</Text>
+                  {lignes}
+                  <TouchableOpacity style={p.feuilleAnnuler} onPress={fermer} accessibilityRole="button">
+                    <Text style={p.feuilleAnnulerTxt}>{t('cancel')}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </Modal>
+          );
+        })()}
+
+        {/* Aperçu en grand d'une pièce déposée : un toucher n'importe où ferme. */}
+        <Modal visible={!!apercuDoc} animationType="fade" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={() => setApercuDoc(null)}>
+          <Pressable style={p.apercuFond} onPress={() => setApercuDoc(null)} accessibilityRole="button" accessibilityLabel={t('close')}>
+            {!!apercuDoc && <Image source={{ uri: apercuDoc }} style={p.apercuImage} resizeMode="contain" />}
+            <TouchableOpacity onPress={() => setApercuDoc(null)} style={[p.apercuFermer, { top: insets.top + 8 }]} accessibilityRole="button" accessibilityLabel={t('close')}>
+              <Ionicons name="close" size={26} color="#fff" />
+            </TouchableOpacity>
+          </Pressable>
+        </Modal>
 
         {/* Country Picker */}
         <Modal visible={countryPickerVisible} animationType="none" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={() => setCountryPickerVisible(false)}>
@@ -1467,5 +1578,31 @@ const makeP = (dark, c) => {
   carteTextes: { flex: 1, marginHorizontal: 10 },
   carteTitre: { fontSize: 13, fontWeight: '600', color: k('#111', c.text) },
   carteLigne: { fontSize: 12, lineHeight: 16, color: k('#6B7280', c.textMuted), marginTop: 2 },
+  // Pièce déposée, sobre : bord fin gris, vignette 48, titre sur une ligne,
+  // « Ajouté » en gris, un seul lien « Modifier » (feuille du bas).
+  docDepose: {
+    flexDirection: 'row', alignItems: 'center', minHeight: 56, backgroundColor: k('#fff', c.input), borderRadius: 12,
+    borderWidth: 1, borderColor: k('#DDDDDD', c.inputBorder), paddingVertical: 4, paddingHorizontal: 10, marginTop: 10,
+  },
+  docVignette: { width: 48, height: 48, borderRadius: 8, backgroundColor: k('#F7F7F7', c.cardAlt) },
+  docVignetteFichier: { alignItems: 'center', justifyContent: 'center' },
+  docExtension: { fontSize: 9, fontWeight: '700', color: k('#222222', c.text), marginTop: 1 },
+  docTitre: { fontSize: 15, fontWeight: '600', color: k('#222222', c.text) },
+  docEtat: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  docEtatTxt: { flexShrink: 1, fontSize: 13, color: k('#717171', c.textMuted), marginStart: 4 },
+  docModifier: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  docModifierTxt: { fontSize: 14, fontWeight: '600', color: k('#222222', c.text), textDecorationLine: 'underline' },
+  feuilleFond: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  feuille: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: k('#fff', c.card), borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 8 },
+  feuillePoignee: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: k('#DDDDDD', c.inputBorder), marginBottom: 12 },
+  feuilleTitre: { fontSize: 15, fontWeight: '600', color: k('#222222', c.text), textAlign: 'center', marginBottom: 6 },
+  feuilleLigne: { flexDirection: 'row', alignItems: 'center', minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: k('#EBEBEB', c.border) },
+  feuilleTxt: { fontSize: 16, color: k('#222222', c.text), marginStart: 14 },
+  feuilleTxtRouge: { color: k('#C13515', '#FF8A80') },
+  feuilleAnnuler: { minHeight: 48, borderRadius: 8, borderWidth: 1, borderColor: k('#222222', c.text), alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  feuilleAnnulerTxt: { fontSize: 16, fontWeight: '600', color: k('#222222', c.text) },
+  apercuFond: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
+  apercuImage: { width: '100%', height: '80%' },
+  apercuFermer: { position: 'absolute', end: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.15)' },
   });
 };

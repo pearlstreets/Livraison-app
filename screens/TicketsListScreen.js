@@ -1,7 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useFocusEffect } from '@react-navigation/native';
@@ -11,6 +10,7 @@ import { ticketService } from '../services/ticketService';
 import { useAuth } from '../contexts/AuthContext';
 
 import { formatDayMonth } from '../lib/i18nFormat';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -113,10 +113,8 @@ export default function TicketsListScreen({ navigation }) {
   return (
     <>
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <View style={[s.headerRow, { paddingTop: insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-        </Pressable>
+      <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('ticketsTitle')}</Text>
         <View style={{ width: 24 }} />
       </View>

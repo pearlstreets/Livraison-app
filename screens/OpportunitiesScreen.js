@@ -9,6 +9,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { deliveryService } from '../services/deliveryService';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -59,10 +60,8 @@ export default function OpportunitiesScreen({ navigation }) {
   return (
     <>
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <View style={[s.headerRow, { paddingTop: insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-        </Pressable>
+      <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <Text style={s.headerTitle} numberOfLines={1}>{t('opportunitiesTitle')}</Text>
         <View style={{ width: 24 }} />
       </View>

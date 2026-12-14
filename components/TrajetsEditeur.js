@@ -125,7 +125,7 @@ export default function TrajetsEditeur({ trajets, onChange }) {
   );
 }
 
-// Case obligatoire des CGU livreur particulier, avec lien vers la page.
+// Case obligatoire des CGU livreur, le nom des conditions dans la phrase est le lien vers la page.
 export function CaseCgu({ cochee, onToggle, url }) {
   const { colors } = useTheme();
   const { t } = useLanguage();
@@ -134,8 +134,11 @@ export function CaseCgu({ cochee, onToggle, url }) {
     <Pressable style={s.caseLigne} onPress={onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: !!cochee }}>
       <Ionicons name={cochee ? 'checkbox' : 'square-outline'} size={22} color={cochee ? BRAND : '#9CA3AF'} style={{ marginRight: 10 }} />
       <View style={{ flex: 1 }}>
-        <Text style={s.caseTxt}>{t('cotransportCguAccept')}</Text>
-        <Text style={[s.caseTxt, s.lien, { marginTop: 4 }]} onPress={() => { if (url) Linking.openURL(url).catch(() => {}); }} accessibilityRole="link">{t('cotransportCguLink')}</Text>
+        <Text style={s.caseTxt}>
+          {t('acceptCguAvant')}
+          <Text style={s.lien} onPress={() => { if (url) Linking.openURL(url).catch(() => {}); }} accessibilityRole="link">{t('acceptCguLien')}</Text>
+          {t('acceptCguApres')}
+        </Text>
       </View>
     </Pressable>
   );
@@ -155,5 +158,5 @@ const styles = (c) => StyleSheet.create({
   ajouterTxt: { fontSize: 13, fontWeight: '600', color: BRAND },
   caseLigne: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 22 },
   caseTxt: { flex: 1, fontSize: 13, color: c.textSoft, lineHeight: 19 },
-  lien: { color: BRAND, fontWeight: '700', textDecorationLine: 'underline' },
+  lien: { color: BRAND, fontWeight: '600', textDecorationLine: 'underline' },
 });

@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { formatRange, weekdayShortNames } from '../lib/i18nFormat';
 import { useTheme } from '../contexts/ThemeContext';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -62,9 +63,9 @@ export default function WeekDetailScreen({ route, navigation }) {
     <View style={s.container}>
     <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
       {/* Header navigation */}
-      <Pressable style={[s.backBtn, { paddingTop: insets.top }]} onPress={() => navigation.goBack()}>
-        <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-      </Pressable>
+      <View style={[s.backBtn, { paddingTop: insets.top + 8 }]}>
+        <BoutonRetour onPress={() => navigation.goBack()} />
+      </View>
 
       {/* Week selector */}
       <Text style={s.weekRange}>{formatRange(week.start, week.end) || week.range}</Text>
@@ -146,7 +147,7 @@ const makeStyles = (c) => {
   const p = (clair, sombre) => (c.dark ? sombre : clair);
   return StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
-  backBtn: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
+  backBtn: { paddingHorizontal: 12, paddingBottom: 8, alignItems: 'flex-start' },
   weekRange: { textAlign: 'center', fontSize: 15, color: p('#666', c.textMuted), marginBottom: 4 },
   totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24, marginBottom: 20 },
   totalAmount: { fontSize: 36, fontWeight: '900', color: c.text, flexShrink: 1 },
