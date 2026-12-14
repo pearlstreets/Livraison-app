@@ -147,7 +147,7 @@ const styles = (c) => StyleSheet.create({
   suggestions: { borderWidth: 1, borderColor: c.inputBorder, borderRadius: 10, marginTop: 6, overflow: 'hidden', backgroundColor: c.card },
   suggestion: { paddingVertical: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: c.border },
   suggestionTxt: { fontSize: 13, color: c.text },
-  aide: { fontSize: 11, color: c.textMuted, marginTop: 4 },
+  aide: { fontSize: 12, lineHeight: 17, color: c.textMuted, marginTop: 6 },
   carte: { borderWidth: 1, borderColor: c.inputBorder, borderRadius: 12, padding: 12, marginTop: 12, backgroundColor: c.card },
   entete: { flexDirection: 'row', alignItems: 'center' },
   titre: { flex: 1, fontSize: 14, fontWeight: '700', color: c.text },
