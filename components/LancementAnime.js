@@ -43,7 +43,9 @@ const DELAI_MS = 100;
 const APPARITION_MS = 300;
 const ROULE_MS = 1150;
 const FIN_TRAIT_MS = 260;
-const DUREE_MIN_MS = 2300;
+// Fin réelle de l'animation (100 + 300 + 1150 + ~460 ms, point posé) :
+// plus d'attente au-delà (2300 ms avant le 14/12).
+const DUREE_MIN_MS = 2000;
 
 // Centre du vélo et inclinaison pour une distance s le long du tracé
 // (s négatif : sur le prolongement de la barre, sous le P).
