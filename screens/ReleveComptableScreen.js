@@ -2,11 +2,11 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dirIcon } from '../lib/rtl';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useCurrency } from '../contexts/CurrencyContext';
 import api from '../services/api';
 import { useTheme } from '../contexts/ThemeContext';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 const URL_RELEVE = '/api/v1/delivery/driver/releve-comptable/';
@@ -118,10 +118,8 @@ export default function ReleveComptableScreen({ navigation }) {
 
   return (
     <View style={s.container}>
-      <View style={[s.headerRow, { paddingTop: insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={10}>
-          <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-        </Pressable>
+      <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+        <BoutonRetour onPress={() => navigation.goBack()} />
         <Text style={s.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t('releveComptable')}</Text>
         <View style={{ width: 24 }} />
       </View>
