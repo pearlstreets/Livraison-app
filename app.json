@@ -16,7 +16,7 @@
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Votre position est utilisée pour vous proposer les commandes proches quand vous êtes en ligne, y compris téléphone verrouillé, et pour suivre vos livraisons en temps réel.",
-        "NSCameraUsageDescription": "La caméra est utilisée pour la preuve de livraison.",
+        "NSCameraUsageDescription": "La caméra est utilisée pour photographier les documents de votre profil, prendre le selfie de vérification d'identité et la photo de preuve de livraison.",
         "NSPhotoLibraryUsageDescription": "Vos photos sont utilisées pour choisir votre photo de profil et joindre des preuves de livraison.",
         "NSPhotoLibraryAddUsageDescription": "Enregistrement des preuves de livraison dans la galerie.",
         "ITSAppUsesNonExemptEncryption": false,
@@ -90,7 +90,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "La caméra est utilisée pour la preuve de livraison.",
+          "cameraPermission": "La caméra est utilisée pour photographier les documents de votre profil, prendre le selfie de vérification d'identité et la photo de preuve de livraison.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

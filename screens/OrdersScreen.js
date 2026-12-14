@@ -19,6 +19,7 @@ import { envoyerPosition, positionObligatoire } from '../services/positionLivreu
 import { ouvrirVerification } from '../services/identiteService';
 import BandeauDocumentsSeuil from '../components/BandeauDocumentsSeuil';
 import { chargerDocumentsSeuil, donneesConnues, ecouter, estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
+import { estStripeIncomplet, signalerStripeIncomplet } from '../services/versementsIncomplets';
 import { chargerEtapes, cleCourse, enregistrerEtape, garderSeulement, lireEtape, oublierEtape } from '../services/etapesCourses';
 import { annoncerCourses, derniereReleve, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
 import { ecouterTempsReel, idCourse, tempsReelConnecte } from '../services/tempsReelCourses';
@@ -133,6 +134,8 @@ export function adaptAssignment(a, { revealCustomer = true } = {}) {
     pickupLng: a.pickup_lng,
     // méta
     status: a.status || '',
+    // Commande avec alcool : pièce d'identité contrôlée à la remise.
+    contientAlcool: a.contient_alcool === true,
     // Arrivée chez le client (serveur), base du minuteur d'attente.
     arrivedAt: a.arrived_at || null,
     // Offre réservée à ce livreur pour un temps limité (fin donnée par le
@@ -412,11 +415,32 @@ export default function OrdersScreen({ navigation, route }) {
     if (accountActive) restaurerCourses();
   }, [accountActive, online, restaurerCourses]);
 
-  // Course annulée (notification course_cancelled, App.js) : liste relue.
+  // Course annulée (notification course_cancelled ou course_annulee, App.js) :
+  // retirée tout de suite de l'écran si elle y est, message traduit si
+  // l'accueil est affiché (sinon l'écran de livraison le donne), liste relue.
+  const accueilAfficheRef = useRef(isFocused);
+  accueilAfficheRef.current = isFocused;
+  // Même annulation reçue deux fois (réception puis toucher) : un seul message.
+  const derniereAnnulation = useRef({ cle: '', le: 0 });
   useEffect(() => {
-    const abo = DeviceEventEmitter.addListener('courseAnnulee', () => { if (accountActive) restaurerCourses(); });
+    const abo = DeviceEventEmitter.addListener('courseAnnulee', (d) => {
+      try {
+        const idA = d && d.assignment_id != null ? String(d.assignment_id) : '';
+        const idO = d && d.order_id != null ? String(d.order_id) : '';
+        if (idA || idO) {
+          const visee = (o) => !!o && ((idA && String(o._assignmentId ?? '') === idA) || (idO && String(o.order_id ?? o.id ?? '') === idO));
+          setActive(prev => (Array.isArray(prev) && prev.some(visee) ? prev.filter(o => !visee(o)) : prev));
+          setAvailable(prev => (Array.isArray(prev) && prev.some(visee) ? prev.filter(o => !visee(o)) : prev));
+        }
+        const cleAnnulation = `${idA}|${idO}`;
+        const dejaVue = derniereAnnulation.current.cle === cleAnnulation && Date.now() - derniereAnnulation.current.le < 15000;
+        derniereAnnulation.current = { cle: cleAnnulation, le: Date.now() };
+        if (accueilAfficheRef.current && !dejaVue) Alert.alert(t('courseAnnuleeTitre'), t('courseAnnuleeParCommande'));
+      } catch (_) {}
+      if (accountActive) restaurerCourses();
+    });
     return () => abo.remove();
-  }, [accountActive, restaurerCourses]);
+  }, [accountActive, restaurerCourses, t]);
 
   const addMockOrder = useCallback(() => {
     setMockOrders(prev => [makeMockOrder(), ...prev]);
@@ -536,6 +560,13 @@ export default function OrdersScreen({ navigation, route }) {
         setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
         Alert.alert(t('error'), t('acceptDriverOffline'));
         if (typeof refreshProfile === 'function') refreshProfile().catch(() => {});
+        return false;
+      }
+      // Versements Stripe pas encore prêts : la course reste proposée, accès
+      // direct à la configuration des versements.
+      if (estStripeIncomplet(e)) {
+        setAvailable(prev => (prev.some(o => orderKey(o) === key) ? prev : [order, ...prev]));
+        signalerStripeIncomplet(t);
         return false;
       }
       // Attente côté serveur (acceptation en cours, course réservée) : la

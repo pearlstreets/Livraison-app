@@ -362,6 +362,19 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     retourInitial ? Math.max(initialStep, STEPS.indexOf('arrived')) : initialStep
   ));
   const [code, setCode] = useState(['', '', '', '']);
+  // Commande avec alcool (contient_alcool du serveur) : pièce d'identité du
+  // destinataire contrôlée (majeur) avant toute remise, envoyée avec 'delivered'.
+  // Repli sur has_alcohol (pastille alcool) si contient_alcool manque.
+  const alcool = order.contientAlcool === true || order.contient_alcool === true
+    || !!(order.has_alcohol || order.hasAlcohol);
+  const [pieceControlee, setPieceControlee] = useState(false);
+  const extraAlcool = alcool && pieceControlee ? { piece_identite_controlee: true } : undefined;
+  const refusPieceIdentite = useCallback((e) => {
+    if (e?.code !== 'piece_identite_requise') return false;
+    setPieceControlee(false);
+    Alert.alert(t('alcoolPieceTitre'), t('alcoolPieceRequise'));
+    return true;
+  }, [t]);
   const codeRefs = [useRef(), useRef(), useRef(), useRef()];
   const [hasCalled, setHasCalled] = useState(false);
   const [showCallPopup, setShowCallPopup] = useState(false);
@@ -846,6 +859,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
         recommencer();
         return;
       }
+      if (alcool && !pieceControlee) {
+        Alert.alert(t('alcoolPieceTitre'), t('alcoolPieceACocher'));
+        recommencer();
+        return;
+      }
       if (!assignmentId) { setTimeout(nextStep, 300); return; }
       // Le serveur fait autorité : la course n'est terminée que s'il accepte.
       // Réseau coupé (après un nouvel essai automatique) : le code reste
@@ -853,12 +871,13 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       const envoyer = () => {
         if (envoiCode.current) return;
         envoiCode.current = true;
-        deliveryService.updateDeliveryStatus(assignmentId, 'delivered', entered)
+        deliveryService.updateDeliveryStatus(assignmentId, 'delivered', entered, null, false, extraAlcool)
           .then(() => { setTimeout(nextStep, 300); })
           .catch((e) => {
             const msg = String(e?.serverMessage || '');
             // Réponse précédente perdue : le serveur a déjà clôturé la course.
             if (msg.includes("from 'delivered'")) { setTimeout(nextStep, 300); return; }
+            if (refusPieceIdentite(e)) { recommencer(); return; }
             if (e?.isNetworkError) {
               Alert.alert(t('error'), t('errorNetwork'), [
                 { text: t('cancel'), style: 'cancel', onPress: recommencer },
@@ -875,7 +894,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       };
       envoyer();
     }
-  }, [code, nextStep, t, assignmentId, REAL_CODE]);
+  }, [code, nextStep, t, assignmentId, REAL_CODE, alcool, pieceControlee, extraAlcool, refusPieceIdentite]);
 
   // Clôture SANS code parce que le client est absent. Le backend revalide la
   // consigne du commerçant : un refus (400) laisse la course ouverte.
@@ -891,7 +910,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       .updateDeliveryStatus(assignmentId, 'delivered', null, {
         outcome: absentPolicy,
         note,
-      })
+      }, false, extraAlcool)
       .then(() => {
         setAbsentBusy(false);
         setAbsentOpen(false);
@@ -905,10 +924,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
           setTimeout(nextStep, 300);
           return;
         }
+        if (refusPieceIdentite(e)) return;
         if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
         else Alert.alert(t('absentRefusedTitle'), t('absentRefusedMsg'));
       });
-  }, [assignmentId, absentBusy, absentNote, absentPolicy, nextStep, t]);
+  }, [assignmentId, absentBusy, absentNote, absentPolicy, nextStep, t, extraAlcool, refusPieceIdentite]);
 
   // Fermeture de l'appareil intégré : rend la photo (URI), null si fermé,
   // { erreur: true } si la caméra n'a pas pu démarrer, { ticketScanne: true }
@@ -1029,17 +1049,18 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       return;
     }
     try {
-      await deliveryService.updateDeliveryStatus(assignmentId, 'delivered', null, null, true);
+      await deliveryService.updateDeliveryStatus(assignmentId, 'delivered', null, null, true, extraAlcool);
       setDepotBusy(false);
       fin();
     } catch (e) {
       setDepotBusy(false);
       // Réponse précédente perdue : le serveur a déjà clôturé la course.
       if (String(e?.serverMessage || '').includes("from 'delivered'")) { fin(); return; }
+      if (refusPieceIdentite(e)) return;
       if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
       else echec('bagDoorRefused');
     }
-  }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t]);
+  }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t, extraAlcool, refusPieceIdentite]);
 
   // Retour à l'expéditeur enregistré par le serveur : étape « Rapportez
   // l'envoi » avec l'adresse et le contact de l'expéditeur donnés par le
@@ -1606,6 +1627,22 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               </View>
             </View>
 
+            {alcool && (
+              <Pressable
+                onPress={() => {
+                  const suivant = !pieceControlee;
+                  setPieceControlee(suivant);
+                  if (suivant) setTimeout(() => codeRefs[0].current?.focus(), 100);
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: pieceControlee }}
+                style={{ flexDirection: 'row', alignItems: 'center', padding: 12, marginBottom: 10, borderRadius: 12, borderWidth: 1, borderColor: pieceControlee ? BRAND : '#e74c3c', backgroundColor: pieceControlee ? BRAND + '12' : '#e74c3c12' }}
+              >
+                <Ionicons name={pieceControlee ? 'checkbox' : 'square-outline'} size={22} color={pieceControlee ? BRAND : '#e74c3c'} />
+                <Text style={[ss.stepSubCompact, { flex: 1, marginLeft: 10, marginTop: 0 }]}>{t('alcoolPieceControlee')}</Text>
+              </Pressable>
+            )}
+
             <View style={ss.codeRow}>
               {[0, 1, 2, 3].map(i => (
                 <TextInput
@@ -1616,7 +1653,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                   maxLength={1}
                   value={code[i]}
                   onChangeText={val => handleCodeInput(val, i)}
-                  autoFocus={i === 0}
+                  editable={!alcool || pieceControlee}
+                  autoFocus={i === 0 && !alcool}
                 />
               ))}
             </View>

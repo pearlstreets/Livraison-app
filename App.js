@@ -154,11 +154,12 @@ async function ouvrirDepuisNotification(reponse) {
     } catch (_) {}
   } catch (_) {}
 }
-// Course annulée (push « course_cancelled », DeliveryApp/notifications) :
+// Course annulée (push « course_cancelled », ou « course_annulee » du
+// contrat 14/12/2026, DeliveryApp/notifications) :
 // l'écran de livraison relit la course et la quitte si elle est annulée, la
 // liste des courses se relit sur le serveur.
 function signalerCourseAnnulee(donnees) {
-  if (donnees && donnees.action === 'course_cancelled') DeviceEventEmitter.emit('courseAnnulee', donnees);
+  if (donnees && (donnees.action === 'course_cancelled' || donnees.type === 'course_annulee')) DeviceEventEmitter.emit('courseAnnulee', donnees);
 }
 try {
   Notifications.addNotificationReceivedListener((notification) => {

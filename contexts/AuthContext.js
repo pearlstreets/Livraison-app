@@ -12,6 +12,8 @@ import { earningsService } from '../services/earningsService';
 import { ticketService } from '../services/ticketService';
 import { enregistrerAppareil } from '../services/pushDirect';
 import { estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
+import { estStripeIncomplet, signalerStripeIncomplet } from '../services/versementsIncomplets';
+import { cleErreurInscription, codesInscription } from '../lib/erreursInscription';
 import { issueCoursierHistorique } from '../services/coursierRemise';
 import { estCompteEnAttente } from '../lib/refusConnexion';
 
@@ -523,6 +525,12 @@ export function AuthProvider({ children }) {
       const tr = tRef.current;
       // Erreurs par champ (400 « errors.tax_id »…) : affichées sous le champ.
       const champs = (e?.serverData?.errors && typeof e.serverData.errors === 'object') ? e.serverData.errors : null;
+      // Refus 400 : message traduit d'après le code du champ refusé (contrat
+      // du 14/12/2026), message générique traduit sinon, jamais le texte brut.
+      if (e?.status === 400 && tr) {
+        const codes = codesInscription(e?.serverData);
+        return { ok: false, error: tr(cleErreurInscription(codes)), champs, codes };
+      }
       if (e?.status >= 400 && e?.status < 500 && (e?.serverMessage || champs)) return { ok: false, error: e.serverMessage || '', champs };
       if (e?.isNetworkError && tr) return { ok: false, error: tr('errorNetwork') };
       if (e?.status === 429 && tr) return { ok: false, error: tr('errorTooManyRequests') };
@@ -703,6 +711,11 @@ export function AuthProvider({ children }) {
         // sans erreur générique, avec l'accès à l'écran des documents.
         if (t && estDocumentsRequis(e)) {
           signalerDocumentsRequis(e, t);
+          return;
+        }
+        // Versements Stripe pas encore prêts : accès direct à leur configuration.
+        if (t && estStripeIncomplet(e)) {
+          signalerStripeIncomplet(t);
           return;
         }
         Alert.alert(t ? t('error') : '', e.serverMessage || (t ? t('genericError') : ''));
