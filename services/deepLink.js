@@ -54,6 +54,9 @@ export function resolveRoute(route, data) {
     case 'DocumentsSeuil':
       // Documents demandés au seuil de gains (RIB, identité, domicile).
       return DOCUMENTS_SEUIL;
+    case 'PayoutSetup':
+      // Versements Stripe à terminer (refus « stripe_incomplet »).
+      return { screen: 'Profil', params: { screen: 'PayoutSetup' } };
     case 'DeliveryHistory':
       // Jalon de livraisons, remerciement après course.
       return { screen: 'Profil', params: { screen: 'DeliveryHistory' } };
