@@ -386,11 +386,15 @@ export function AuthProvider({ children }) {
   const relectureRef = useRef(null);
   useEffect(() => {
     let actif = true;
+    // Seul le profil est attendu avant le premier écran (il décide de
+    // l'écran : connexion, statut, accueil). Gains, avertissements, tickets
+    // et opportunités sont relus ensuite, sans bloquer l'ouverture (avant le
+    // 14/12, 4 à 6 requêtes de plus étaient attendues).
     const relireProfil = async () => {
       const prof = await authService.getProfile();
       if (!actif) return;
       applyProfile(prof?.data || prof);
-      await refreshDemarrage();
+      refreshDemarrage().catch(() => {});
     };
     const relireEnArrierePlan = () => {
       relectureRef.current = setTimeout(async () => {
@@ -406,13 +410,20 @@ export function AuthProvider({ children }) {
     };
     (async () => {
       try {
-        await authService.reduireUserDataStocke();
+        // Lectures locales en parallèle (stockage et trousseau), une seule
+        // lecture du jeton.
+        const [, resterConnecte, jeton] = await Promise.all([
+          authService.reduireUserDataStocke(),
+          authService.chargerResterConnecte(),
+          secureStorage.getSecure('accessToken'),
+        ]);
+        let token = jeton;
         // « Rester connecté » décoché : la session ne survit pas à la
         // fermeture de l'app, retour à l'écran de connexion.
-        if (!(await authService.chargerResterConnecte()) && (await secureStorage.getSecure('accessToken'))) {
+        if (!resterConnecte && token) {
           await authService.logout().catch(() => {});
+          token = null;
         }
-        const token = await secureStorage.getSecure('accessToken');
         if (token) await relireProfil();
       } catch (e) {
         if (e?.isNetworkError && (await secureStorage.getSecure('accessToken').catch(() => null))) {
