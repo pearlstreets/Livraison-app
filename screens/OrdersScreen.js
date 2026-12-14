@@ -17,15 +17,20 @@ import { formatKm, formatMinutes } from '../lib/i18nFormat';
 import { deliveryService } from '../services/deliveryService';
 import { envoyerPosition, positionObligatoire } from '../services/positionLivreur';
 import { ouvrirVerification } from '../services/identiteService';
-import BandeauDocumentsSeuil from '../components/BandeauDocumentsSeuil';
+import BandeauDocumentsSeuil, { BandeauCgu } from '../components/BandeauDocumentsSeuil';
 import { chargerDocumentsSeuil, donneesConnues, ecouter, estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
 import { estStripeIncomplet, signalerStripeIncomplet } from '../services/versementsIncomplets';
 import { chargerEtapes, cleCourse, enregistrerEtape, garderSeulement, lireEtape, oublierEtape } from '../services/etapesCourses';
 import { annoncerCourses, derniereReleve, marquerCoursesAnnoncees, noterReleve } from '../services/sonCourse';
 import { ecouterTempsReel, idCourse, tempsReelConnecte } from '../services/tempsReelCourses';
 import { peutSimuler } from '../utils/simulation';
-import { cotransportAFaire, cotransportBloque } from '../services/cotransport';
+import { cguLivreurAFaire, cotransportAFaire, cotransportBloque, lireEtatCgu, motifCotransport, trajetsDe } from '../services/cotransport';
 import NouvellesConditionsScreen from './NouvellesConditionsScreen';
+
+// « Plus tard » choisi sur les nouvelles CGU : vaut jusqu'à la prochaine
+// ouverture de l'app (variable du module, remise à zéro au lancement).
+let cguReporteeCetteOuverture = false;
+import { renvoyerProblemesRemiseEnAttente } from '../services/problemeRemise';
 import StatutCotransportScreen from './StatutCotransportScreen';
 
 // Libellé de l'étape en cours d'une course acceptée (index DeliveryFlow).
@@ -293,9 +298,37 @@ const SIMULATION_POUR_TOUS = true;
 export default function OrdersScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { accountActive, addToHistory, isOnline, setIsOnline, user, refreshProfile } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { colors, dark } = useTheme();
   const { fmtPrice } = useCurrency();
+
+  // CGU livreur à accepter : état lu sur le serveur (GET driver/cgu/).
+  // undefined = pas encore lu, null = serveur muet (jamais bloquant).
+  // Bloquant seulement si le serveur dit cgu_bloque ; sinon (délai de grâce)
+  // écran une fois par ouverture avec « Plus tard », puis bandeau de rappel.
+  const cguConcernee = cguLivreurAFaire(user) || motifCotransport(user) === 'cgu';
+  const [etatCgu, setEtatCgu] = useState(undefined);
+  useEffect(() => {
+    if (!cguConcernee) return undefined;
+    let actif = true;
+    lireEtatCgu().then((e) => { if (actif) setEtatCgu(e); });
+    return () => { actif = false; };
+  }, [cguConcernee]);
+  const [cguReportee, setCguReportee] = useState(cguReporteeCetteOuverture);
+  const reporterCgu = useCallback(() => {
+    cguReporteeCetteOuverture = true;
+    setCguReportee(true);
+  }, []);
+  const cguBloque = etatCgu?.cgu_bloque === true;
+  const finGraceCgu = useMemo(() => {
+    if (!etatCgu?.cgu_en_grace || !etatCgu?.cgu_fin_grace) return '';
+    const d = new Date(etatCgu.cgu_fin_grace);
+    if (Number.isNaN(d.getTime())) return '';
+    try { return d.toLocaleDateString(lang || 'fr', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { return d.toISOString().slice(0, 10); }
+  }, [etatCgu, lang]);
+  const bandeauCgu = cguConcernee && !cguBloque && cguReportee
+    ? <BandeauCgu date={finGraceCgu} onPress={() => { cguReporteeCetteOuverture = false; setCguReportee(false); }} />
+    : null;
   // Couleurs du thème : en mode clair, valeurs identiques à l'écran d'origine.
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const gris = dark ? colors.textMuted : '#888';
@@ -606,6 +639,9 @@ export default function OrdersScreen({ navigation, route }) {
     }
   }, [navigation, t, restaurerCourses, refreshProfile]);
 
+  // Problèmes à la remise signalés hors réseau : renvoyés à l'ouverture.
+  useEffect(() => { renvoyerProblemesRemiseEnAttente(); }, []);
+
   const onResumeActive = useCallback((order) => {
     navigation.navigate('DeliveryFlow', { order, initialStep: etapeCourse(order) });
   }, [navigation]);
@@ -724,8 +760,18 @@ export default function OrdersScreen({ navigation, route }) {
 
   // Livreur particulier : nouvelles conditions (CGU, trajets) avant l'accueil.
   // Jamais pendant une course en cours, qui reste accessible.
-  if (cotransportAFaire(user) && active.length === 0) {
-    return <NouvellesConditionsScreen />;
+  // Tous les statuts (15/12/2026) : CGU livreur et mandat de facturation à
+  // accepter, même écran sans les trajets.
+  // Trajets du particulier manquants : écran bloquant comme avant. CGU seules :
+  // bloquant si cgu_bloque, sinon une fois par ouverture avec « Plus tard ».
+  const trajetsManquants = cotransportAFaire(user) && trajetsDe(user).length === 0;
+  if (active.length === 0 && (trajetsManquants || (cguConcernee && (cguBloque || (etatCgu !== undefined && !cguReportee))))) {
+    return (
+      <NouvellesConditionsScreen
+        etatInitial={etatCgu}
+        onPlusTard={!trajetsManquants && !cguBloque ? reporterCgu : undefined}
+      />
+    );
   }
   // Pays, véhicule ou attestation d'assurance : ce qu'il faut faire pour livrer.
   if (cotransportBloque(user) && active.length === 0) {
@@ -740,6 +786,7 @@ export default function OrdersScreen({ navigation, route }) {
         onStatusPress={() => (online ? setOnline(false) : passerEnLigne())}
       >
         <BandeauDocumentsSeuil donnees={docsSeuil} onPress={() => navigation.navigate('DocumentsSeuil')} />
+        {bandeauCgu}
         {!online && (
           <Pressable style={[styles.goOnlineBtn, { marginHorizontal: 0, marginBottom: 0 }]} onPress={passerEnLigne}>
             <Ionicons name="power" size={20} color="#fff" style={{ marginRight: 8 }} />
@@ -802,6 +849,7 @@ export default function OrdersScreen({ navigation, route }) {
       </View>
 
       <BandeauDocumentsSeuil donnees={docsSeuil} onPress={() => navigation.navigate('DocumentsSeuil')} />
+      {bandeauCgu}
 
       {/* Hors ligne message — centered vertically */}
       {!online && active.length === 0 && (
