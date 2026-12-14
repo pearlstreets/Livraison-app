@@ -22,6 +22,7 @@ import AppareilPhotoIntegre from '../components/AppareilPhotoIntegre';
 import { estCoursier, preuveParPhoto, PastillesColis } from '../components/ColisCoursier';
 import { lienApplePlansVers } from '../lib/carteDemande';
 import { cleCourse, enregistrerEtape, lireEtape, oublierEtape } from '../services/etapesCourses';
+import { ecouterTempsReel } from '../services/tempsReelCourses';
 import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode } from '../services/coursierRemise';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
@@ -765,7 +766,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     const surNotif = Notifications.addNotificationReceivedListener(() => { relireStatut(); });
     // Course annulée signalée par App.js (notification course_cancelled).
     const surAnnulation = DeviceEventEmitter.addListener('courseAnnulee', () => { relireStatut(); });
-    return () => { surEtat.remove(); surNotif.remove(); surAnnulation.remove(); };
+    // Commande annulée par le client, le pro ou l'admin : le serveur l'annonce
+    // en temps réel (order_cancelled) sans push ; la relecture tranche.
+    const desabonnerTempsReel = ecouterTempsReel((m) => { if (m && m.type === 'order_cancelled') relireStatut(); });
+    return () => { surEtat.remove(); surNotif.remove(); surAnnulation.remove(); desabonnerTempsReel(); };
   }, [assignmentId, relireStatut]);
 
   // Étape atteinte gardée sur le téléphone (reprise depuis l'accueil).
