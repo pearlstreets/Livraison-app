@@ -713,6 +713,9 @@ export default function LoginScreen() {
           const tel = `${selectedPhoneCountry.phoneCode}${phone.replace(/\D/g, '').replace(/^0/, '')}`;
           jeton = await creerJetonSociete(cle, {
             companyName, siret: siretPropre, line1: address, postalCode, city, phone: tel,
+            // Représentant (dirigeant) toujours envoyé ; associés seulement
+            // si la question des propriétaires a reçu une réponse.
+            dirigeantsFournis: true, proprietairesFournis: !!proprio,
           }, paysStripe);
           if (!jeton.id) { setLoading(false); setError(jeton.erreur || t('stripeSetupError')); return; }
           const personnes = [
