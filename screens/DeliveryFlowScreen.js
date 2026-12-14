@@ -2078,7 +2078,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                     return;
                   }
                   try {
-                    await deliveryService.updateDeliveryStatus(assignmentId, 'returned');
+                    await deliveryService.updateDeliveryStatus(assignmentId, 'returned', null, null, false, { photo_supported: true });
                     retourne = true;
                   } catch (e) {
                     if (e?.isNetworkError) {
