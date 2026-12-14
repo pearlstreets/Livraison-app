@@ -953,13 +953,13 @@ export default function LoginScreen() {
                   accessibilityLabel={`${opt.label}. ${opt.ligne}`}
                 >
                   <View style={s.carteIcone}>
-                    <Ionicons name={opt.icon} size={30} color={BRAND} />
+                    <Ionicons name={opt.icon} size={28} color={BRAND} />
                   </View>
                   <View style={s.carteTextes}>
                     <Text style={s.carteTitre}>{opt.label}</Text>
                     <Text style={s.carteLigne}>{opt.ligne}</Text>
                   </View>
-                  <Ionicons name={dirIcon('chevron-forward')} size={22} color={colors.chevron} />
+                  <Ionicons name={dirIcon('chevron-forward')} size={20} color={colors.chevron} />
                 </Pressable>
               ))}
             </>
@@ -1201,9 +1201,10 @@ export default function LoginScreen() {
                 </>
               )}
 
-              {section('bicycle-outline', t('sectionVehicle'))}
-              {/* Une grande carte par véhicule, la ligne grise donne les tailles
-                  d'envoi reçues (mêmes cartes que l'écran Véhicule du profil). */}
+              {/* Icône du véhicule choisi, au trait comme les autres sections. */}
+              {section(vehicle === 'bicycle' ? 'bicycle-outline' : (SIGNUP_VEHICLES.find((v) => v.id === vehicle)?.icon || 'car-outline'), t('sectionVehicle'))}
+              {/* Une carte compacte par véhicule, à l'échelle des champs ; la ligne
+                  grise donne les tailles d'envoi reçues. */}
               {SIGNUP_VEHICLES.map((v) => {
                 const active = vehicle === v.id;
                 const interdit = !isPro && v.id !== 'car';
@@ -1212,23 +1213,23 @@ export default function LoginScreen() {
                     key={v.id}
                     onPress={() => setVehicle(v.id)}
                     disabled={interdit}
-                    style={[p.carte, active && p.carteActive, interdit && {opacity:0.4}]}
+                    style={[p.carte, active && p.carteActive, interdit && p.carteInactive]}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: active, disabled: interdit }}
                     accessibilityLabel={`${t(v.labelKey) || v.id}. ${t(`vehicleSizes_${v.id}`)}`}
                   >
                     <View style={p.carteIcone}>
-                      <Ionicons name={v.icon} size={26} color={BRAND} />
+                      <Ionicons name={v.icon} size={20} color={BRAND} />
                     </View>
                     <View style={p.carteTextes}>
                       <Text style={p.carteTitre}>{t(v.labelKey) || v.id}</Text>
                       <Text style={p.carteLigne}>{t(`vehicleSizes_${v.id}`)}</Text>
                     </View>
-                    <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={active ? BRAND : colors.chevron} />
+                    <Ionicons name={interdit ? 'lock-closed-outline' : (active ? 'checkmark-circle' : 'ellipse-outline')} size={interdit ? 18 : 22} color={active ? BRAND : colors.chevron} />
                   </TouchableOpacity>
                 );
               })}
-              {!isPro && <Text style={p.hintSous}>{t('particulierCarOnly')}</Text>}
+              {!isPro && <Text style={p.hint}>{t('particulierCarOnly')}</Text>}
 
               {section('card-outline', t('sectionPayouts'))}
               <Text style={p.hint}>{t('payoutSetupIntro')}</Text>
@@ -1238,7 +1239,7 @@ export default function LoginScreen() {
 
               {section('folder-open-outline', t('sectionDocuments'))}
               <Text style={p.hint}>{t('docsWhyIntro')}</Text>
-              {/* Une grande carte par pièce : titre, une ligne grise (à quoi elle
+              {/* Une carte compacte par pièce : titre, une ligne grise (à quoi elle
                   sert, puis « Document ajouté »), + pour ajouter, croix pour retirer. */}
               {docFields.map((doc) => {
                 const ajoute = !!doc.value?.uri;
@@ -1251,7 +1252,7 @@ export default function LoginScreen() {
                     accessibilityLabel={`${doc.label}. ${ajoute ? t('docUploaded') : t('docTapUpload')}`}
                   >
                     <View style={p.carteIcone}>
-                      <Ionicons name={ajoute ? 'checkmark' : doc.icon} size={26} color={BRAND} />
+                      <Ionicons name={ajoute ? 'checkmark' : doc.icon} size={20} color={BRAND} />
                     </View>
                     <View style={p.carteTextes}>
                       <Text style={p.carteTitre}>{doc.label}</Text>
@@ -1259,10 +1260,10 @@ export default function LoginScreen() {
                     </View>
                     {ajoute ? (
                       <TouchableOpacity onPress={() => doc.setter(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('close')}>
-                        <Ionicons name="close-circle" size={24} color={colors.chevron} />
+                        <Ionicons name="close-circle" size={20} color={colors.chevron} />
                       </TouchableOpacity>
                     ) : (
-                      <Ionicons name="add-circle-outline" size={26} color={BRAND} />
+                      <Ionicons name="add-circle-outline" size={22} color={BRAND} />
                     )}
                   </TouchableOpacity>
                 );
@@ -1403,7 +1404,7 @@ const makeS = (dark, c) => {
     backgroundColor: BRAND, borderRadius: 14, height: 54, justifyContent: 'center',
     alignItems: 'center', marginTop: 28, ...ombre,
   },
-  btnTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  btnTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
   // Choix du statut : titre en gros et grandes cartes (style de l'écran Véhicule).
   question: { fontSize: 28, fontWeight: '800', color: c.text, marginBottom: 24 },
   carteChoix: {
@@ -1413,7 +1414,7 @@ const makeS = (dark, c) => {
   carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
   carteTextes: { flex: 1, marginHorizontal: 14 },
   carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
-  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
+  carteLigne: { fontSize: 14, lineHeight: 20, color: c.textMuted, marginTop: 4 },
   attenteIcone: { width: 72, height: 72, borderRadius: 36, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
   attenteTitre: { fontSize: 26, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 18 },
   attenteTexte: { fontSize: 15, color: c.textMuted, lineHeight: 22, marginTop: 10, textAlign: 'center' },
@@ -1434,7 +1435,7 @@ const makeP = (dark, c) => {
   sectionTxt: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: k('#111', c.text), marginLeft: 8 },
   hint: { fontSize: 12, color: k('#6B7280', c.textMuted), lineHeight: 17, marginTop: 6 },
   siretLigne: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-  hintSous: { fontSize: 11, color: k('#6B7280', c.textMuted), lineHeight: 16, marginTop: 5 },
+  hintSous: { fontSize: 12, color: k('#6B7280', c.textMuted), lineHeight: 17, marginTop: 6 },
   label: { fontSize: 12, fontWeight: '600', color: k('#111', c.text), marginBottom: 5, marginTop: 14 },
   input: { height: 45, backgroundColor: k('#fff', c.input), borderRadius: 10, borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), paddingHorizontal: 10, fontSize: 13, color: k('#111', c.text) },
   row: { flexDirection: 'row', alignItems: 'flex-end' },
@@ -1453,15 +1454,18 @@ const makeP = (dark, c) => {
   lien: { color: BRAND, fontWeight: '700', textDecorationLine: 'underline' },
   btn: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
   btnTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
-  // Grandes cartes (véhicule, documents), comme l'écran Véhicule du profil.
+  // Cartes compactes (véhicule, documents) à l'échelle des champs : même
+  // fond, bord et rayon que les champs, titre à la taille d'une valeur de
+  // champ, ligne grise à la taille des aides.
   carte: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
-    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 14, paddingHorizontal: 14, marginTop: 12,
+    flexDirection: 'row', alignItems: 'center', minHeight: 56, backgroundColor: k('#fff', c.input), borderRadius: 10,
+    borderWidth: 1, borderColor: k('rgba(0,0,0,0.15)', c.inputBorder), paddingVertical: 8, paddingHorizontal: 10, marginTop: 10,
   },
-  carteActive: { borderColor: BRAND, borderWidth: 2, paddingVertical: 13, paddingHorizontal: 13 },
-  carteIcone: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
-  carteTextes: { flex: 1, marginHorizontal: 12 },
-  carteTitre: { fontSize: 16, fontWeight: '700', color: c.text },
-  carteLigne: { fontSize: 13, color: c.textMuted, marginTop: 3 },
+  carteActive: { borderColor: BRAND, borderWidth: 1.5, paddingVertical: 7.5, paddingHorizontal: 9.5 },
+  carteInactive: { opacity: 0.55 },
+  carteIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteTextes: { flex: 1, marginHorizontal: 10 },
+  carteTitre: { fontSize: 13, fontWeight: '600', color: k('#111', c.text) },
+  carteLigne: { fontSize: 12, lineHeight: 16, color: k('#6B7280', c.textMuted), marginTop: 2 },
   });
 };
