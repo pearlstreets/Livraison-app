@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, KeyboardAvoidingView, Platform, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { ticketService } from '../services/ticketService';
+import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
 
@@ -72,10 +72,8 @@ export default function ContactSupportScreen({ navigation, route }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-        <View style={[s.headerRow, { paddingTop: insets.top }]}>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Ionicons name={dirIcon('arrow-back')} size={24} color={colors.text} />
-          </Pressable>
+        <View style={[s.headerRow, { paddingTop: insets.top + 8 }]}>
+          <BoutonRetour onPress={() => navigation.goBack()} />
           <Text style={s.headerTitle} numberOfLines={1}>{t('contactTitle')}</Text>
           <View style={{ width: 24 }} />
         </View>
