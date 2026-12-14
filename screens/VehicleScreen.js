@@ -73,7 +73,7 @@ export default function VehicleScreen({ navigation }) {
               accessibilityLabel={`${t(v.labelKey)}. ${t(v.ligneKey)}`}
             >
               <View style={s.carteIcone}>
-                <Ionicons name={v.icon} size={30} color={BRAND} />
+                <Ionicons name={v.icon} size={28} color={BRAND} />
               </View>
               <View style={s.carteTextes}>
                 <Text style={s.carteTitre}>{t(v.labelKey) || v.id}</Text>
@@ -114,7 +114,7 @@ const makeStyles = (c) => StyleSheet.create({
   carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
   carteTextes: { flex: 1, marginHorizontal: 14 },
   carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
-  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
+  carteLigne: { fontSize: 14, lineHeight: 20, color: c.textMuted, marginTop: 4 },
   pied: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 20 },
   saveBtn: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   saveBtnInactif: { opacity: 0.4 },
