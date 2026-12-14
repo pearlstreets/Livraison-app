@@ -33,6 +33,9 @@ export function infosCourse(brut) {
   return {
     status: typeof a.status === 'string' ? a.status : null,
     courierStatus: typeof a.courier_status === 'string' ? a.courier_status : null,
+    // Statut de la commande portée par la course : une commande annulée par
+    // le client, le pro ou l'admin laisse l'affectation en 'accepted'.
+    orderStatus: typeof a.order_status === 'string' ? a.order_status.trim().toLowerCase() : null,
     cancelFeePaid: a.cancel_fee_paid == null ? null : texte(a.cancel_fee_paid),
     returnToSender: a.return_to_sender === true,
     retour: {
@@ -55,7 +58,8 @@ function fraisVerses(frais) {
 // formaté du serveur, null s'il ne le donne pas).
 export function annulationCourse(info) {
   if (!info) return { annulee: false, paye: false, frais: null };
-  const annulee = info.status === 'cancelled' || info.courierStatus === 'cancelled';
+  const annulee = info.status === 'cancelled' || info.courierStatus === 'cancelled'
+    || ['cancelled', 'canceled', 'refunded'].includes(info.orderStatus);
   if (!annulee) return { annulee: false, paye: false, frais: null };
   const frais = fraisVerses(info.cancelFeePaid);
   return { annulee: true, paye: !!frais || info.status === 'delivered', frais };
