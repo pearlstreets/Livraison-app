@@ -837,6 +837,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     })
   ).current;
 
+  // Remise par photo après 5 codes faux (définie plus bas, après la caméra).
+  const remiseCodeBloqueRef = useRef(null);
+  const remiseCodeEnCours = useRef(false);
   const handleCodeInput = useCallback((text, index) => {
     // Validate: only accept single digits
     const digit = text.replace(/[^0-9]/g, '').slice(0, 1);
@@ -885,7 +888,13 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               ]);
               return;
             }
-            if (e?.status === 429) Alert.alert(t('error'), t('codeTooManyAttempts'));
+            // 5 codes faux : la remise se termine avec une photo de preuve.
+            if (e?.status === 429 && codeRefus(e, 'photo_remise_requise')) {
+              Alert.alert(t('error'), t('codeBloquePhotoMsg'), [
+                { text: t('cancel'), style: 'cancel' },
+                { text: t('codeBloquePhotoBtn'), onPress: () => { remiseCodeBloqueRef.current?.(); } },
+              ]);
+            } else if (e?.status === 429) Alert.alert(t('error'), t('codeTooManyAttempts'));
             else if (e?.status === 400 && /invalid delivery code|4 digits/i.test(msg)) Alert.alert(t('wrongCode'), t('wrongCodeMsg'));
             else Alert.alert(t('error'), t('statusUpdateError'));
             recommencer();
@@ -1061,6 +1070,37 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       else echec('bagDoorRefused');
     }
   }, [depotBusy, ouvrirCamera, assignmentId, remisePhoto, t, extraAlcool, refusPieceIdentite]);
+
+  // 5 codes faux (429 photo_remise_requise) : photo de la remise (kind
+  // delivery) reçue par le serveur, puis remise sans code. Même flux que le
+  // dépôt devant la porte.
+  const remiseCodeBloque = useCallback(async () => {
+    if (remiseCodeEnCours.current) return;
+    const uri = await ouvrirCamera(t('codeBloquePhotoHint'));
+    if (!uri) return;
+    if (uri === 'indisponible') { Alert.alert(t('error'), t('courierReturnPhotoFailed')); return; }
+    const fin = () => setStepIndex(STEPS.indexOf('done'));
+    if (!assignmentId) { fin(); return; }
+    remiseCodeEnCours.current = true;
+    try {
+      const etat = await envoyerPreuve(assignmentId, 'delivery', uri, { garder: false });
+      if (etat !== 'envoyee') { Alert.alert(t('error'), t('courierReturnPhotoFailed')); return; }
+      try {
+        await deliveryService.updateDeliveryStatus(assignmentId, 'delivered', null, null, false, extraAlcool);
+        fin();
+      } catch (e) {
+        // Réponse précédente perdue : le serveur a déjà clôturé la course.
+        if (String(e?.serverMessage || '').includes("from 'delivered'")) { fin(); return; }
+        if (refusPieceIdentite(e)) return;
+        if (e?.isNetworkError) Alert.alert(t('error'), t('errorNetwork'));
+        else if (codeRefus(e, 'photo_remise_requise')) Alert.alert(t('error'), t('courierReturnPhotoFailed'));
+        else Alert.alert(t('error'), t('statusUpdateError'));
+      }
+    } finally {
+      remiseCodeEnCours.current = false;
+    }
+  }, [ouvrirCamera, assignmentId, t, extraAlcool, refusPieceIdentite]);
+  remiseCodeBloqueRef.current = remiseCodeBloque;
 
   // Retour à l'expéditeur enregistré par le serveur : étape « Rapportez
   // l'envoi » avec l'adresse et le contact de l'expéditeur donnés par le
@@ -2019,6 +2059,24 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                 // Envoi coursier : jamais ce retour au commerçant, le retour à
                 // l'expéditeur a son propre bouton.
                 if (assignmentId && !coursier && selectedCodeProblem === 'client_absent' && absentPolicy === 'return') {
+                  // Preuve du passage chez le client : photo reçue par le
+                  // serveur avant le retour (même flux que le retour
+                  // expéditeur coursier). La fenêtre se ferme pour l'appareil.
+                  setShowCodeProblem(false);
+                  await new Promise((r) => setTimeout(r, 400));
+                  const uriRetour = await ouvrirCamera(t('retourCommercantPhotoHint'));
+                  if (!uriRetour) { setCodeTicketSending(false); return; }
+                  if (uriRetour === 'indisponible') {
+                    setCodeTicketSending(false);
+                    Alert.alert(t('error'), t('retourCommercantPhotoEchec'));
+                    return;
+                  }
+                  const etatPhoto = await envoyerPreuve(assignmentId, 'return_to_sender', uriRetour, { garder: false });
+                  if (etatPhoto !== 'envoyee') {
+                    setCodeTicketSending(false);
+                    Alert.alert(t('error'), t('retourCommercantPhotoEchec'));
+                    return;
+                  }
                   try {
                     await deliveryService.updateDeliveryStatus(assignmentId, 'returned');
                     retourne = true;
@@ -2026,6 +2084,11 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                     if (e?.isNetworkError) {
                       setCodeTicketSending(false);
                       Alert.alert(t('error'), t('errorNetwork'));
+                      return;
+                    }
+                    if (codeRefus(e, 'return_photo_required')) {
+                      setCodeTicketSending(false);
+                      Alert.alert(t('error'), t('retourCommercantPhotoRequise'));
                       return;
                     }
                     if (e?.status === 409) {

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
@@ -11,12 +11,26 @@ import { useAuth } from '../contexts/AuthContext';
 import { uploadService } from '../services/uploadService';
 import useSecureScreen from '../hooks/useSecureScreen';
 import BoutonRetour from '../components/BoutonRetour';
+import { lireDateFinValidite } from '../utils/validation';
+import { formaterDate } from '../utils/stripeCompte';
 
 const BRAND = '#FF6A13';
 
+// Pièces avec une date de fin de validité envoyée au dépôt.
+const FINS_VALIDITE = {
+  rc_pro_url: { champ: 'rc_pro_expiry_date', passee: 'docFinRcProPassee' },
+  driver_license_url: { champ: 'driver_license_expiry_date', passee: 'docFinPermisPassee' },
+};
+
+// AAAA-MM-JJ -> JJ/MM/AAAA (vide si absente ou illisible).
+function dateDepuisIso(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
 export default function DocumentDetailScreen({ navigation, route }) {
   const { t } = useLanguage();
-  const { updateDocument } = useAuth();
+  const { updateDocument, user } = useAuth();
   const insets = useSafeAreaInsets();
   const { dark, colors } = useTheme();
   const s = useMemo(() => makeStyles(dark, colors), [dark, colors]);
@@ -28,6 +42,10 @@ export default function DocumentDetailScreen({ navigation, route }) {
   const [provided, setProvided] = useState(!!doc.provided);
   const isWarning = doc.statusKey === 'toRenew';
   const isAccepted = doc.statusKey === 'validated' || doc.statusKey === 'validatedM' || doc.statusKey === 'inOrder';
+  // Fin de validité (assurance, permis) : date déjà enregistrée proposée.
+  const finValidite = FINS_VALIDITE[doc.field] || null;
+  const finEnregistree = finValidite ? dateDepuisIso(user?.[finValidite.champ]) : '';
+  const [fin, setFin] = useState(finEnregistree);
 
   const statusColor = provided ? BRAND : doc.color;
   const statusText = provided ? t('provided') : doc.status;
@@ -65,12 +83,21 @@ export default function DocumentDetailScreen({ navigation, route }) {
         size: file.size,
         contentType: file.type,
       });
-      const res = await updateDocument(doc.field, url);
+      // Date inchangée : non renvoyée (la date déjà enregistrée reste).
+      const extra = finValidite && fin.trim() !== finEnregistree
+        ? { [finValidite.champ]: lireDateFinValidite(fin).iso }
+        : undefined;
+      const res = await updateDocument(doc.field, url, extra);
       setProvided(true);
       // Pièce à revérifier : message du serveur (compte remis en vérification).
       const texte = res?.revalidation_requise && res.message ? res.message : t('docUpdated');
       Alert.alert(doc.label, texte, [{ text: t('ok'), onPress: () => navigation.goBack() }]);
     } catch (e) {
+      // Fin de validité refusée (date passée) : message traduit.
+      if (finValidite && e?.serverData?.errors?.[finValidite.champ]) {
+        Alert.alert(t('error'), t(finValidite.passee));
+        return;
+      }
       // Refus du serveur (compte en attente de validation...) : son message.
       Alert.alert(t('error'), e?.serverMessage || t('docUploadError'));
     } finally {
@@ -79,6 +106,10 @@ export default function DocumentDetailScreen({ navigation, route }) {
   }
 
   function onUpdatePress() {
+    if (finValidite && fin.trim() !== finEnregistree) {
+      const lue = lireDateFinValidite(fin);
+      if (lue.erreur) { Alert.alert(t('error'), t(lue.erreur === 'passee' ? finValidite.passee : 'docFinInvalide')); return; }
+    }
     Alert.alert(t('updateDocument'), doc.label, [
       { text: t('docPickPhoto'), onPress: () => replaceWith('photo') },
       { text: t('docPickFile'), onPress: () => replaceWith('file') },
@@ -113,6 +144,24 @@ export default function DocumentDetailScreen({ navigation, route }) {
           <Text style={[s.detailValue, { color: statusColor }]}>{statusText}</Text>
         </View>
       </View>
+
+      {!!finValidite && (
+        <View style={s.detailCard}>
+          <View style={[s.detailRow, { borderBottomWidth: 0, alignItems: 'center' }]}>
+            <Text style={s.detailLabel}>{t('docFinValidite', { doc: doc.label })}</Text>
+            <TextInput
+              style={s.detailValue}
+              value={fin}
+              onChangeText={(v) => setFin(formaterDate(v))}
+              placeholder={t('birthDatePlaceholder')}
+              placeholderTextColor={dark ? colors.textFaint : '#aaa'}
+              keyboardType="number-pad"
+              maxLength={10}
+              editable={!isAccepted && !uploading}
+            />
+          </View>
+        </View>
+      )}
 
       {isWarning && (
         <View style={s.warningCard}>
