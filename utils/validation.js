@@ -39,3 +39,20 @@ export const createRateLimiter = (ms = 1000) => {
     }
   };
 };
+
+// Date de fin de validité d'un document (JJ/MM/AAAA) : { iso: null } si
+// vide, { iso: 'AAAA-MM-JJ' } si valide et pas passée, sinon
+// { erreur: 'invalide' | 'passee' }.
+export const lireDateFinValidite = (txt) => {
+  const brut = String(txt || '').trim();
+  if (!brut) return { iso: null };
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(brut);
+  if (!m) return { erreur: 'invalide' };
+  const [j, mo, a] = [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
+  const d = new Date(a, mo - 1, j);
+  if (d.getFullYear() !== a || d.getMonth() !== mo - 1 || d.getDate() !== j) return { erreur: 'invalide' };
+  const aujourdhui = new Date();
+  aujourdhui.setHours(0, 0, 0, 0);
+  if (d < aujourdhui) return { erreur: 'passee' };
+  return { iso: `${m[3]}-${m[2]}-${m[1]}` };
+};
