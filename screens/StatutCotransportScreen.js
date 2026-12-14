@@ -62,7 +62,7 @@ export default function StatutCotransportScreen({ navigation }) {
         onPress={onPress}
       >
         <View style={s.carteIcone}>
-          <Ionicons name={icone} size={30} color={BRAND} />
+          <Ionicons name={icone} size={28} color={BRAND} />
         </View>
         <View style={s.carteTextes}>
           <Text style={s.carteTitre}>{t(titreCle)}</Text>
@@ -86,7 +86,7 @@ export default function StatutCotransportScreen({ navigation }) {
   return (
     <ScrollView style={s.ecran} contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]}>
       <View style={s.icone}>
-        <Ionicons name={assurance ? 'shield-checkmark-outline' : 'information-circle-outline'} size={32} color={BRAND} />
+        <Ionicons name={assurance ? 'shield-checkmark-outline' : 'information-circle-outline'} size={36} color={BRAND} />
       </View>
       <Text style={s.titre}>{titre}</Text>
       <Text style={s.texte}>{texte}</Text>
@@ -131,23 +131,23 @@ const styles = (c) => StyleSheet.create({
   ecran: { flex: 1, backgroundColor: c.bg },
   // Bloc centré verticalement entre le haut et la barre d'onglets.
   contenu: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingBottom: 40 },
-  icone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  titre: { fontSize: 22, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 12 },
-  texte: { fontSize: 15, color: c.textSoft, lineHeight: 22, marginTop: 12, textAlign: 'center' },
-  bouton: { height: 48, backgroundColor: BRAND, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
-  boutonTxt: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  boutonSecondaire: { height: 48, borderRadius: 10, borderWidth: 1, borderColor: BRAND, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  boutonSecondaireTxt: { color: BRAND, fontWeight: '700', fontSize: 16 },
+  icone: { width: 72, height: 72, borderRadius: 36, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  titre: { fontSize: 26, fontWeight: '800', color: c.text, textAlign: 'center', marginTop: 18 },
+  texte: { fontSize: 15, color: c.textSoft, lineHeight: 22, marginTop: 10, textAlign: 'center' },
+  bouton: { height: 54, backgroundColor: BRAND, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+  boutonTxt: { color: '#fff', fontWeight: '800', fontSize: 17 },
+  boutonSecondaire: { height: 54, borderRadius: 14, borderWidth: 1, borderColor: BRAND, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  boutonSecondaireTxt: { color: BRAND, fontWeight: '800', fontSize: 17 },
   question: { fontSize: 28, fontWeight: '800', color: c.text, textAlign: 'center', marginBottom: 28 },
   carte: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18,
-    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 20, paddingHorizontal: 16, marginBottom: 14,
+    borderWidth: 1, borderColor: c.borderStrong, paddingVertical: 18, paddingHorizontal: 16, marginBottom: 14,
   },
   cartePressee: { opacity: 0.7 },
-  carteIcone: { width: 60, height: 60, borderRadius: 30, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  carteIcone: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.cardAlt, alignItems: 'center', justifyContent: 'center' },
   carteTextes: { flex: 1, marginHorizontal: 14 },
   carteTitre: { fontSize: 18, fontWeight: '700', color: c.text },
-  carteLigne: { fontSize: 14, color: c.textMuted, marginTop: 4 },
+  carteLigne: { fontSize: 14, lineHeight: 20, color: c.textMuted, marginTop: 4 },
   lienAide: { alignSelf: 'center', marginTop: 18, paddingVertical: 6 },
   lienAideTxt: { fontSize: 14, color: c.textMuted, textDecorationLine: 'underline', textAlign: 'center' },
 });
