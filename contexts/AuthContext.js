@@ -12,7 +12,10 @@ import { earningsService } from '../services/earningsService';
 import { ticketService } from '../services/ticketService';
 import { enregistrerAppareil } from '../services/pushDirect';
 import { estDocumentsRequis, signalerDocumentsRequis } from '../services/documentsSeuil';
+import { estStripeIncomplet, signalerStripeIncomplet } from '../services/versementsIncomplets';
+import { cleErreurInscription, codesInscription } from '../lib/erreursInscription';
 import { issueCoursierHistorique } from '../services/coursierRemise';
+import { estCompteEnAttente } from '../lib/refusConnexion';
 
 import { formatDayMonth, formatTime, formatKm } from '../lib/i18nFormat';
 
@@ -455,12 +458,13 @@ export function AuthProvider({ children }) {
     } catch (e) {
       // Compte pas encore validé (403 « pending validation ») : l'écran
       // d'attente, jamais « mot de passe incorrect ».
-      if (e?.status === 403 && /pending validation/i.test(e?.serverMessage || '')) {
+      // Nouveaux serveurs : code « compte_en_attente » dans la réponse.
+      if (e?.status === 403 && (estCompteEnAttente(e?.code) || (!e?.code && /pending validation/i.test(e?.serverMessage || '')))) {
         return { ok: false, pending: true, error: 'pending_validation' };
       }
       // Statut et coupure réseau remontés à l'écran : seul un refus des
       // identifiants compte comme une tentative ratée.
-      return { ok: false, error: e?.message || 'login_failed', status: e?.status, network: !!e?.isNetworkError, serverMessage: e?.serverMessage || null };
+      return { ok: false, error: e?.message || 'login_failed', status: e?.status, network: !!e?.isNetworkError, serverMessage: e?.serverMessage || null, code: e?.code || null };
     }
   }, [applyProfile, refreshDemarrage]);
 
@@ -521,6 +525,12 @@ export function AuthProvider({ children }) {
       const tr = tRef.current;
       // Erreurs par champ (400 « errors.tax_id »…) : affichées sous le champ.
       const champs = (e?.serverData?.errors && typeof e.serverData.errors === 'object') ? e.serverData.errors : null;
+      // Refus 400 : message traduit d'après le code du champ refusé (contrat
+      // du 14/12/2026), message générique traduit sinon, jamais le texte brut.
+      if (e?.status === 400 && tr) {
+        const codes = codesInscription(e?.serverData);
+        return { ok: false, error: tr(cleErreurInscription(codes)), champs, codes };
+      }
       if (e?.status >= 400 && e?.status < 500 && (e?.serverMessage || champs)) return { ok: false, error: e.serverMessage || '', champs };
       if (e?.isNetworkError && tr) return { ok: false, error: tr('errorNetwork') };
       if (e?.status === 429 && tr) return { ok: false, error: tr('errorTooManyRequests') };
@@ -701,6 +711,11 @@ export function AuthProvider({ children }) {
         // sans erreur générique, avec l'accès à l'écran des documents.
         if (t && estDocumentsRequis(e)) {
           signalerDocumentsRequis(e, t);
+          return;
+        }
+        // Versements Stripe pas encore prêts : accès direct à leur configuration.
+        if (t && estStripeIncomplet(e)) {
+          signalerStripeIncomplet(t);
           return;
         }
         Alert.alert(t ? t('error') : '', e.serverMessage || (t ? t('genericError') : ''));
