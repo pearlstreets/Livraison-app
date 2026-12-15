@@ -23,9 +23,10 @@ export default function StatutCotransportScreen({ navigation }) {
   const motif = motifCotransport(user);
   const [relecture, setRelecture] = useState(false);
 
-  // Écran du Profil ouvert par-dessus le menu (retour possible vers le menu).
+  // Écran ouvert dans la pile de l'accueil : le retour revient à l'accueil,
+  // jamais au menu du Profil.
   const ouvrirProfil = (screen, params) => {
-    try { navigation?.navigate?.('Profil', { screen, params, initial: false }); } catch { /* navigation indisponible */ }
+    try { navigation?.navigate?.(screen, params); } catch { /* navigation indisponible */ }
   };
   const relire = async () => {
     setRelecture(true);
