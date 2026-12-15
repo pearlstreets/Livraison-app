@@ -250,6 +250,12 @@ function HomeStackScreen() {
       <HomeStack.Screen name="RouteMap" component={MapScreen} />
       <HomeStack.Screen name="VerificationIdentite" component={VerificationIdentiteScreen} />
       <HomeStack.Screen name="DocumentsSeuil" component={DocumentsSeuilScreen} />
+      {/* Ouverts depuis l'écran « Comment livrez-vous ? » de l'accueil : le retour revient à l'accueil. */}
+      <HomeStack.Screen name="Vehicle" component={VehicleScreen} />
+      <HomeStack.Screen name="MonStatut" component={MonStatutScreen} />
+      <HomeStack.Screen name="ContactSupport" component={ContactSupportScreen} />
+      <HomeStack.Screen name="TicketChat" component={TicketChatScreen} />
+      <HomeStack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
     </HomeStack.Navigator>
   );
 }
