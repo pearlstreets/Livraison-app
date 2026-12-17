@@ -173,6 +173,9 @@ export function adaptAssignment(a, { revealCustomer = true } = {}) {
     pickupDetails: revealCustomer ? (a.pickup_details || '') : '',
     recipient: revealCustomer && a.recipient ? a.recipient : null,
     deliveryNotes: revealCustomer ? (a.delivery_notes || '') : '',
+    // Accès au logement (étage, ascenseur, code d'entrée, bâtiment,
+    // appartement, interphone, consignes) : livreur assigné seulement.
+    access: revealCustomer && a.access && typeof a.access === 'object' ? a.access : null,
     // Statut de l'envoi coursier, dédommagement d'une annulation payée et
     // retour à l'expéditeur en cours (adresse, contact) : champs du serveur.
     courierStatus: a.courier_status || '',
