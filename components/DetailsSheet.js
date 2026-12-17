@@ -7,6 +7,7 @@ import { useCurrency } from '../contexts/CurrencyContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { ecranDeplie, largeurMoitie, dimensionsReelles } from '../utils/deuxEcrans';
 import { estCoursier, PastillesColis } from './ColisCoursier';
+import { lignesAccesLogement } from '../lib/accesLogement';
 
 const { height: H } = Dimensions.get('window');
 const SHEET_HEIGHT = Math.round(H * 0.55); // ~55% de l'écran
@@ -91,6 +92,9 @@ export default function DetailsSheet({ visible, order, onClose }) {
   // Contacts de l'envoi : seulement une fois la course acceptée (serveur).
   const contactRetrait = coursier && order?.pickupContact ? order.pickupContact : null;
   const destinataire = coursier && order?.recipient ? order.recipient : null;
+  // Accès au logement du client (course attribuée seulement, serveur). La note
+  // d'un envoi coursier est déjà affichée plus bas.
+  const acces = lignesAccesLogement(order, t, { avecNotes: !coursier });
   const merchant = order?.shopName || pick(order, ['restaurant','merchantName','storeName','pickupName'], /(restaurant|merchant|store|pickup).*name/i);
   const shopImage = order?.shopImage || order?.shop_image || '';
   const pickupAddress = order?.pickupAddress || order?.pickup_address || '';
@@ -175,6 +179,20 @@ export default function DetailsSheet({ visible, order, onClose }) {
               <Text style={styles.text}>{String(order.deliveryNotes)}</Text>
             </View>
           )}
+          {/* Accès au logement (étage, ascenseur, code d'entrée…), valeurs renseignées seulement */}
+          {acces.length > 0 && (
+            <View style={styles.accesBox}>
+              <Text style={styles.accesTitre}>{t('accesTitre')}</Text>
+              {acces.map((l) => (
+                <View key={l.cle} style={styles.row}>
+                  <Ionicons name={l.icone} size={18} color={l.important ? BRAND : (dark ? colors.textSoft : '#333')} style={styles.icon} />
+                  <Text style={styles.text}>
+                    {l.libelle} : <Text style={l.important ? styles.accesCode : styles.accesValeur}>{String(l.valeur)}</Text>
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
           {/* Destinataire de l'envoi (coursier) */}
           {!!destinataire?.name && (
             <View style={styles.row}>
@@ -244,6 +262,10 @@ const makeStyles = (c, dark) => StyleSheet.create({
   row: { flexDirection:'row', alignItems:'center', marginBottom:6 },
   icon: { width:22, marginRight:4 },
   text: { color: dark ? c.textSoft : '#333', flexShrink:1 },
+  accesBox: { marginTop:2, marginBottom:4 },
+  accesTitre: { fontWeight:'700', color: dark ? c.text : '#111', marginBottom:4 },
+  accesValeur: { fontWeight:'600' },
+  accesCode: { fontWeight:'800', fontSize:17, color: BRAND, letterSpacing:1 },
   shopRow: { flexDirection:'row', alignItems:'center', marginBottom:10 },
   shopImg: { width:40, height:40, borderRadius:10, marginRight:10, backgroundColor: dark ? c.border : '#f0f0f0' },
   shopIconWrap: { width:40, height:40, borderRadius:10, marginRight:10, backgroundColor: BRAND+'1A', alignItems:'center', justifyContent:'center' },
