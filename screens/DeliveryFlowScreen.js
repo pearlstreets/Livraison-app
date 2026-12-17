@@ -26,6 +26,7 @@ import { ecouterTempsReel } from '../services/tempsReelCourses';
 import { optionsArrivee, infosCourse, annulationCourse, etatRetourServeur, codeRefus, motifRetour, issueProblemeCode } from '../services/coursierRemise';
 import { signalerProblemeRemise, renvoyerProblemesRemiseEnAttente } from '../services/problemeRemise';
 import { messageRaisonServeur } from '../lib/raisonsServeur';
+import { lignesAccesLogement } from '../lib/accesLogement';
 
 // Statuts serveur d'une course en cours, dans l'ordre imposé par le serveur
 // (aucun saut possible). 'delivered' est envoyé à part, avec le code.
@@ -147,7 +148,21 @@ const CALL_DEADLINE = 4 * 60; // 4 minutes — must call before this
 // remplace le code et se prend dès l'arrivée (ni attente ni rappel d'appel) ;
 // `repliCode` : la photo a échoué, la remise avec le code revient ;
 // `onRetour` : destinataire absent ou refus, l'envoi repart chez l'expéditeur.
-function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy, coursier = false, remisePhoto = false, repliCode = false, onRetour }) {
+// Accès au logement du client (étage, ascenseur, code d'entrée…) au format
+// des cartes de détail ; code d'entrée mis en avant.
+function LignesAcces({ lignes }) {
+  const { ss, colors, dark } = useSS();
+  const gris = (v) => (dark ? colors.textMuted : v);
+  return lignes.map((l) => (
+    <View key={l.cle} style={ss.enrouteDetailRow}>
+      <Ionicons name={l.icone} size={14} color={l.important ? BRAND : gris('#888')} />
+      <Text style={ss.enrouteDetailLabel}>{l.libelle}</Text>
+      <Text style={[ss.enrouteDetailValue, l.important && ss.accesCode]}>{String(l.valeur)}</Text>
+    </View>
+  ));
+}
+
+function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallPopup, setShowCallPopup, onMessage, onMessagePro, onOpenMap, onCall, depotPorte, onDepotPorte, depotBusy, coursier = false, remisePhoto = false, repliCode = false, onRetour, acces = [] }) {
   const { t } = useLanguage();
   const { ss } = useSS();
   const options = optionsArrivee({ coursier, remisePhoto, repliCode });
@@ -214,6 +229,13 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
           <Ionicons name="navigate" size={16} color="#fff" />
         </Pressable>
       </View>
+
+      {/* Accès au logement : valeurs renseignées par le client seulement */}
+      {acces.length > 0 && (
+        <View style={ss.enrouteDetailCard}>
+          <LignesAcces lignes={acces} />
+        </View>
+      )}
 
       {/* Compact countdown */}
       {options.attente && (
@@ -557,6 +579,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // sans ticket ; remise au destinataire avec le code, ou photo à la place du
   // code si l'expéditeur a choisi « laisser à la porte ».
   const coursier = estCoursier(order);
+  // Accès au logement du client (course attribuée, serveur) ; la note d'un
+  // envoi coursier a déjà sa propre ligne.
+  const acces = lignesAccesLogement(order, t, { avecNotes: !coursier });
   const remisePhoto = preuveParPhoto(order);
   const contactRetrait = coursier && order.pickupContact ? order.pickupContact : null;
   const destinataire = coursier && order.recipient ? order.recipient : null;
@@ -1530,6 +1555,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
                   <Text style={ss.enrouteDetailValue}>{String(order.deliveryNotes)}</Text>
                 </View>
               )}
+              <LignesAcces lignes={acces} />
               {!!order.category && (
                 <View style={ss.enrouteDetailRow}>
                   <Ionicons name="pricetag-outline" size={14} color={gris('#888')} />
@@ -1588,6 +1614,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             depotPorte={coursier ? remisePhoto : !hasAlcohol}
             onDepotPorte={depotDevantPorte}
             depotBusy={depotBusy || retourBusy}
+            acces={acces}
           />
         )}
 
@@ -2460,6 +2487,7 @@ function makeSS(c, dark) {
   enrouteDetailRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: d(c.border, '#f8f8f8') },
   enrouteDetailLabel: { flex: 1, fontSize: 14, color: d(c.textMuted, '#666') },
   enrouteDetailValue: { fontSize: 14, fontWeight: '800', color: d(c.text, '#111'), flexShrink: 1, maxWidth: '60%', textAlign: 'right' },
+  accesCode: { fontSize: 18, fontWeight: '900', color: BRAND, letterSpacing: 1 },
   earningsBanner: { backgroundColor: BRAND + '15', borderRadius: 14, paddingVertical: 14, alignItems: 'center', width: '100%' },
   earningsBannerLabel: { fontSize: 28, fontWeight: '900', color: BRAND },
   earningsBannerSub: { fontSize: 13, color: d(c.textMuted, '#666'), fontWeight: '600', marginTop: 2 },
