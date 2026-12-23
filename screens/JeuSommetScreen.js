@@ -32,6 +32,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Reanimated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {useLanguage} from '../contexts/LanguageContext';
 import usePauseJeu from '../hooks/usePauseJeu';
+import {echelleTablette} from '../utils/deuxEcrans';
 import AlerteCourseJeu from '../components/AlerteCourseJeu';
 import BoutonClassement from '../components/jeux/BoutonClassement';
 import {COULEURS_JEUX as C, useCompteJeu, reprendreAncienRecord} from '../utils/jeux/commun';
@@ -580,7 +581,8 @@ export default function JeuSommetScreen({navigation}) {
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (_, g) => {
           // Appui sur la moitié gauche : à gauche ; sur la moitié droite : à droite.
-          const cote = g.x0 < Dimensions.get('window').width / 2 ? -1 : 1;
+          // g.x0 en points d'écran, Dimensions en points de l'app (tablette agrandie).
+          const cote = g.x0 < (Dimensions.get('window').width * echelleTablette()) / 2 ? -1 : 1;
           doigtRef.current = doigtPose(0, cote);
           dirRef.current = cote;
         },

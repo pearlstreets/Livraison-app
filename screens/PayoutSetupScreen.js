@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Keyboard, Linking, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Keyboard, KeyboardAvoidingView, Linking, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -9,6 +9,7 @@ import useSecureScreen from '../hooks/useSecureScreen';
 import { contratStripe, creerJetonCompte, dateValide, formaterDate } from '../utils/stripeCompte';
 import { useTheme } from '../contexts/ThemeContext';
 import BoutonRetour from '../components/BoutonRetour';
+import useSuspendreRechargement from '../hooks/useSuspendreRechargement';
 
 const BRAND = '#FF6A13';
 
@@ -28,6 +29,10 @@ export default function PayoutSetupScreen({ navigation }) {
   const [accepte, setAccepte] = useState(false);
   const [f, setF] = useState({ firstName: '', lastName: '', email: '', dob: '', line1: '', postalCode: '', city: '', iban: '' });
   const envoiEnCours = useRef(false);
+  // Saisie différente du préremplissage du serveur (relu après un rechargement).
+  const pre = etat?.prefill || {};
+  useSuspendreRechargement(!!etat && !!(f.dob || f.postalCode || f.city || f.iban
+    || f.firstName !== (pre.first_name || '') || f.lastName !== (pre.last_name || '') || f.line1 !== (pre.address_line1 || '')));
   const maj = (cle) => (v) => setF((x) => ({ ...x, [cle]: cle === 'dob' ? formaterDate(v) : v }));
 
   const charger = useCallback(async () => {
@@ -147,7 +152,7 @@ export default function PayoutSetupScreen({ navigation }) {
           <Pressable style={s.saveBtn} onPress={parcoursAvant}><Text style={s.saveTxt}>{t('setupPayments')}</Text></Pressable>
         </View>
       ) : (
-        <>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
             {etat.payouts_enabled ? (
               <View style={s.okCard}>
@@ -184,7 +189,7 @@ export default function PayoutSetupScreen({ navigation }) {
               {envoi ? <ActivityIndicator color="#fff" /> : <Text style={s.saveTxt}>{t('payoutSetupSubmit')}</Text>}
             </Pressable>
           </View>
-        </>
+        </KeyboardAvoidingView>
       )}
     </View>
   );
