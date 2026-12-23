@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, Text, TextInput, Pressable, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { ScrollView, View, Text, TextInput, Pressable, TouchableOpacity, ActivityIndicator, Alert, StyleSheet, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -11,6 +11,7 @@ import { authService } from '../services/authService';
 import { uploadService } from '../services/uploadService';
 import { champNumeroActivite, passerAutoEntrepreneur } from '../services/cotransport';
 import BoutonRetour from '../components/BoutonRetour';
+import { sansRechargement } from '../utils/repliEcran';
 
 const BRAND = '#FF6A13';
 
@@ -62,7 +63,7 @@ export default function MonStatutScreen({ navigation }) {
 
   const choisirAttestation = async () => {
     try {
-      const res = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
+      const res = await sansRechargement(() => DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true }));
       const asset = !res?.canceled && Array.isArray(res?.assets) ? res.assets[0] : null;
       if (asset?.uri) {
         setRcPro({ uri: asset.uri, size: asset.size ?? null, type: asset.mimeType ?? 'application/octet-stream' });
@@ -142,7 +143,7 @@ export default function MonStatutScreen({ navigation }) {
   // Un titre, une ligne, le numéro, l'attestation en grande carte, la case à
   // cocher et un seul bouton en bas (14/12/2026).
   return (
-    <KeyboardAvoidingView style={s.ecran} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.ecran} behavior="padding">
       {entete}
       <ScrollView contentContainerStyle={s.contenu} keyboardShouldPersistTaps="handled">
         <Text style={s.titre}>{t('monStatutHeading')}</Text>

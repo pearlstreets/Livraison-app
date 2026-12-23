@@ -14,6 +14,7 @@ import {
 import { formatAmount, formatDayMonth, formatTime } from '../lib/i18nFormat';
 import useSecureScreen from '../hooks/useSecureScreen';
 import BoutonRetour from '../components/BoutonRetour';
+import { sansRechargement } from '../utils/repliEcran';
 
 const BRAND = '#FF6A13';
 
@@ -110,12 +111,12 @@ export default function DocumentsSeuilScreen({ navigation }) {
           Alert.alert(t('cameraDeniedTitle'), t('cameraDeniedMsg'));
           return null;
         }
-        const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 });
+        const res = await sansRechargement(() => ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 }));
         if (res.canceled || !res.assets?.length) return null;
         const a = res.assets[0];
         return { uri: a.uri, size: a.fileSize ?? null, type: a.mimeType ?? 'image/jpeg' };
       }
-      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+      const res = await sansRechargement(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 }));
       if (res.canceled || !res.assets?.length) return null;
       const a = res.assets[0];
       return { uri: a.uri, size: a.fileSize ?? null, type: a.mimeType ?? 'image/jpeg' };
