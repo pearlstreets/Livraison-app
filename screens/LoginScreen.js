@@ -13,7 +13,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { uploadService } from '../services/uploadService';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import useSecureScreen from '../hooks/useSecureScreen';
-import { noterBrouillonConnexion, lireBrouillonConnexion, effacerBrouillonConnexion } from '../utils/repliEcran';
+import { noterBrouillonConnexion, lireBrouillonConnexion, effacerBrouillonConnexion, sansRechargement } from '../utils/repliEcran';
 import { ecrireBrouillonInscription, lireBrouillonInscription, effacerBrouillonInscription } from '../utils/brouillonInscription';
 
 import { countryName } from '../data/countryNames';
@@ -441,10 +441,10 @@ export default function LoginScreen() {
     // Erreur du sélecteur : message au lieu d'une promesse rejetée sans suite.
     try {
       if (source === 'file') {
-        const result = await DocumentPicker.getDocumentAsync({
+        const result = await sansRechargement(() => DocumentPicker.getDocumentAsync({
           type: allowPdf ? ['image/*', 'application/pdf'] : ['image/*'],
           copyToCacheDirectory: true,
-        });
+        }));
         if (!result.canceled && result.assets?.length > 0) {
           const asset = result.assets[0];
           setter({ uri: asset.uri, size: asset.size ?? null, type: asset.mimeType ?? 'application/octet-stream', name: asset.name ?? null });
@@ -456,7 +456,7 @@ export default function LoginScreen() {
         if (!perm.granted) { Alert.alert(t('cameraDeniedTitle'), t('cameraDeniedMsg')); return; }
       }
       const options = { mediaTypes: ['images'], quality: 0.7 };
-      const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const result = await sansRechargement(() => (source === 'camera' ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options)));
       if (!result.canceled && result.assets?.length > 0) {
         const asset = result.assets[0];
         setter({ uri: asset.uri, size: asset.fileSize ?? null, type: asset.mimeType ?? 'image/jpeg', name: asset.fileName ?? null });

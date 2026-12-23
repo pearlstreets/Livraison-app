@@ -33,12 +33,22 @@ const CLE_BROUILLON = 'pd.repliEcran.connexion';
 const VALIDITE_ETAT = 60 * 1000;
 
 // Au demarrage, Dimensions peut rendre encore la taille d'avant le
-// rechargement. Pendant ce delai, chaque mesure devient la reference.
+// rechargement. Pendant ce delai, ses evenements ne comptent pas : seule la
+// derniere taille de la vue racine est gardee, et verifiee UNE fois a la fin.
 const DELAI_DEMARRAGE = 3000;
 // Android met a jour la taille de l'ecran un peu APRES la vue.
 const DELAI_RECHARGEMENT = 800;
-let debut = Date.now();
+let demarrage = true;
 let reference = null;
+// Vrai quand la reference vient d'une vraie mesure de la vue racine.
+let referenceMesuree = false;
+// Derniere taille de la vue racine pendant le demarrage.
+let tailleDemarrage = null;
+// Photo, choix de fichier ou saisie en cours : rechargement differe. La
+// derniere taille recue est verifiee a la reprise.
+let suspensions = 0;
+let generationSuspension = 0;
+let tailleDifferee = null;
 let dejaSurveille = false;
 // Dernier etat des onglets, note a chaque navigation (App.js, onStateChange).
 // Le pliage peut recreer l'activite Android sans recharger le JS : l'app est
@@ -104,7 +114,7 @@ const ongletsPrets = () => {
   }
 };
 
-const recharger = async () => {
+const recharger = async fenetre => {
   if (rechargementEnCours) {
     return;
   }
@@ -112,6 +122,12 @@ const recharger = async () => {
   const montageDemande = montage;
   await new Promise(fin => setTimeout(fin, DELAI_RECHARGEMENT));
   if (montageDemande !== montage) {
+    return;
+  }
+  // Appareil photo ou saisie ouverts entre-temps : verifie a la reprise.
+  if (suspensions > 0) {
+    rechargementEnCours = false;
+    tailleDifferee = tailleDifferee || fenetre;
     return;
   }
   try {
@@ -143,16 +159,28 @@ const recharger = async () => {
   }
 };
 
+// Derniere taille recue. Meme largeur : la plus grande hauteur, sans clavier.
+const garderTaille = (avant, apres) =>
+  avant &&
+  Math.abs(avant.width - apres.width) < ECART_MIN &&
+  avant.height > apres.height
+    ? avant
+    : apres;
+
 const verifierTaille = fenetre => {
-  if (!fenetre || !fenetre.width) {
+  if (!fenetre || !fenetre.width || demarrage) {
     return;
   }
-  if (!reference || !reference.width || Date.now() - debut < DELAI_DEMARRAGE) {
+  if (!reference || !reference.width) {
     reference = fenetre;
     return;
   }
+  if (suspensions > 0) {
+    tailleDifferee = garderTaille(tailleDifferee, fenetre);
+    return;
+  }
   if (ecranChange(reference, fenetre) || rotationTablette(reference, fenetre)) {
-    recharger();
+    recharger(fenetre);
     return;
   }
   // Rotation : nouvelle reference. Clavier (largeur identique) : on garde
@@ -162,6 +190,45 @@ const verifierTaille = fenetre => {
   }
 };
 
+const finDemarrage = () => {
+  demarrage = false;
+  const taille = tailleDemarrage;
+  tailleDemarrage = null;
+  verifierTaille(taille);
+};
+
+// Differe le rechargement (photo, choix de fichier, saisie). Rend la fonction
+// de reprise, a appeler dans un finally ou au demontage : une seule fois
+// compte.
+export function suspendreRechargement() {
+  const generation = generationSuspension;
+  let rendue = false;
+  suspensions += 1;
+  return function reprendre() {
+    // App remontee depuis : le compteur est deja reparti de zero.
+    if (rendue || generation !== generationSuspension) {
+      return;
+    }
+    rendue = true;
+    suspensions = Math.max(0, suspensions - 1);
+    if (suspensions === 0 && tailleDifferee) {
+      const taille = tailleDifferee;
+      tailleDifferee = null;
+      verifierTaille(taille);
+    }
+  };
+}
+
+// Lance `action` sans rechargement possible jusqu'a sa fin, meme en erreur.
+export async function sansRechargement(action) {
+  const reprendre = suspendreRechargement();
+  try {
+    return await action();
+  } finally {
+    reprendre();
+  }
+}
+
 // onLayout de la vue racine (App.js). Second signal, indispensable : sous
 // Android, apres un rechargement, le retour a la taille d'avant n'emet aucun
 // evenement Dimensions, la vue racine, elle, est toujours remesuree.
@@ -170,7 +237,16 @@ export function signalerTailleRacine(event) {
     // Tablette : la vue racine est mesuree en points de l'app agrandie.
     const {width, height} = event.nativeEvent.layout;
     const e = echelleTablette();
-    verifierTaille({width: width * e, height: height * e});
+    const taille = {width: width * e, height: height * e};
+    if (demarrage && taille.width) {
+      if (!referenceMesuree) {
+        referenceMesuree = true;
+        reference = taille;
+      }
+      tailleDemarrage = garderTaille(tailleDemarrage, taille);
+      return;
+    }
+    verifierTaille(taille);
   } catch (_) {}
 }
 
@@ -180,10 +256,17 @@ export function surveillerRepliEcran() {
   // reference d'avant est gardee pour que le changement de taille recharge.
   if (!dejaSurveille) {
     dejaSurveille = true;
-    debut = Date.now();
     // Deplie, Dimensions annonce une moitie (utils/deuxEcrans.js) : la
-    // reference et les mesures restent celles de l'ecran entier.
-    reference = dimensionsEcran() || Dimensions.get('window');
+    // reference et les mesures restent celles de l'ecran entier. Sinon, la
+    // premiere mesure de la vue racine fait foi (Dimensions peut dater).
+    const ecran = dimensionsEcran();
+    if (ecran) {
+      referenceMesuree = true;
+      reference = ecran;
+    } else if (!referenceMesuree) {
+      reference = Dimensions.get('window');
+    }
+    setTimeout(finDemarrage, DELAI_DEMARRAGE);
   } else {
     // Remontage : la vue racine remesuree redemande le rechargement.
     montage += 1;
@@ -219,6 +302,11 @@ export function surveillerRepliEcran() {
     // App demontee (activite recreee) : l'etat neuf du remontage ne
     // remplace pas celui d'avant.
     etatFigeJusqua = Date.now() + DELAI_DEMARRAGE;
+    // Une photo en cours peut ne jamais rendre la main : compteur remis a
+    // zero, la vue racine remesuree redemande le rechargement.
+    generationSuspension += 1;
+    suspensions = 0;
+    tailleDifferee = null;
     try {
       abonnement && abonnement.remove && abonnement.remove();
     } catch (_) {}

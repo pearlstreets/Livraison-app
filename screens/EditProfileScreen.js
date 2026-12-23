@@ -10,6 +10,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { uploadService } from '../services/uploadService';
 import BoutonRetour from '../components/BoutonRetour';
+import { sansRechargement } from '../utils/repliEcran';
 
 const BRAND = '#FF6A13';
 
@@ -72,12 +73,12 @@ export default function EditProfileScreen({ navigation }) {
           return;
         }
       }
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await sansRechargement(() => ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.7,
-      });
+      }));
       // Garde : sélection sans fichier (assets vide) ignorée sans plantage.
       const asset = !result?.canceled ? result?.assets?.[0] : null;
       if (asset?.uri) {
@@ -133,7 +134,7 @@ export default function EditProfileScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView style={s.container} contentContainerStyle={[s.content, { paddingTop: insets.top }]}>
         {/* Header */}
         <View style={s.headerRow}>

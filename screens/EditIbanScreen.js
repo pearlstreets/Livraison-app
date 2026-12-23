@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Keyboard, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import useSecureScreen from '../hooks/useSecureScreen';
 import { useTheme } from '../contexts/ThemeContext';
 import BoutonRetour from '../components/BoutonRetour';
+import useSuspendreRechargement from '../hooks/useSuspendreRechargement';
 
 const BRAND = '#FF6A13';
 
@@ -22,6 +23,7 @@ export default function EditIbanScreen({ navigation }) {
   const [newIban, setNewIban] = useState('');
   const [newBic, setNewBic] = useState('');
   const envoiEnCours = useRef(false);
+  useSuspendreRechargement(!!(newTitulaire.trim() || newIban.trim() || newBic.trim()));
 
   // Enregistre sur le serveur, puis seulement en cas de succès met à jour
   // l'IBAN affiché. Refus du serveur (course en cours, compte en attente de
@@ -66,6 +68,7 @@ export default function EditIbanScreen({ navigation }) {
         <View style={{ width: 24 }} />
       </View>
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
         {/* IBAN actuel */}
         <View style={s.currentCard}>
@@ -131,6 +134,7 @@ export default function EditIbanScreen({ navigation }) {
           <Text style={s.saveTxt}>{t('saveNewIban')}</Text>
         </Pressable>
       </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }
