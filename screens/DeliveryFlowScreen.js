@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated, PanResponder, Dimensions, Linking, Alert, TextInput, ScrollView, Modal, FlatList, KeyboardAvoidingView, Platform, Image, ActivityIndicator, AppState, DeviceEventEmitter } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Animated, PanResponder, Dimensions, Linking, Alert, TextInput, ScrollView, Modal, FlatList, KeyboardAvoidingView, Keyboard, Platform, Image, ActivityIndicator, AppState, DeviceEventEmitter } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Image as ImageReduite } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -491,6 +491,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // Preuve de retrait : photo du ticket ou du reçu, exigée avant « Commande récupérée ».
   const [ticketPhoto, setTicketPhoto] = useState(null);
   const [preuveManquante, setPreuveManquante] = useState(false);
+  // Preuve déjà faite avant un rechargement de l'app (gardée avec l'étape).
+  const [preuveGardee, setPreuveGardee] = useState(!!etapeGardee?.preuveRetrait);
   const [ticketEnvoi, setTicketEnvoi] = useState(null); // 'envoi' | 'envoyee' | 'en_attente' | 'refusee'
   const [depotBusy, setDepotBusy] = useState(false);
   // Envoi « laisser à la porte » dont la photo a échoué : remise avec le code.
@@ -613,14 +615,15 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   ).replace(/[^0-9+]/g, '');
   const callClient = useCallback(() => {
     if (clientPhone) {
-      Linking.openURL(`tel:${clientPhone}`).catch(() => {});
+      // Appareil sans téléphonie : le numéro est affiché.
+      Linking.openURL(`tel:${clientPhone}`).catch(() => Alert.alert(t('callTheClient'), clientPhone));
     } else {
       Alert.alert(t('callTheClient'), t('clientPhoneUnavailable'));
     }
   }, [clientPhone, t]);
   const appelerExpediteur = useCallback(() => {
-    if (telExpediteur) Linking.openURL(`tel:${telExpediteur}`).catch(() => {});
-  }, [telExpediteur]);
+    if (telExpediteur) Linking.openURL(`tel:${telExpediteur}`).catch(() => Alert.alert(t('courierCallSender'), telExpediteur));
+  }, [telExpediteur, t]);
 
   // Arrivée chez le client notée une seule fois (minuteur d'attente).
   useEffect(() => {
@@ -726,6 +729,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             if (dejaLa && CHAINE_STATUTS.includes(dejaLa[1]) && dejaLa[1] !== statutRef.current) {
               statutRef.current = dejaLa[1];
               enregistrerEtape(cle, { statut: dejaLa[1] });
+              // Course revenue avant le retrait : la preuve gardée ne compte plus.
+              if (dejaLa[1] === 'accepted') { enregistrerEtape(cle, { preuveRetrait: false }); setPreuveGardee(false); }
               continue;
             }
             // Étape inchangée : message (réseau ou refus du serveur) et Réessayer.
@@ -998,11 +1003,12 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     // Aucune photo possible : le livreur n'est jamais bloqué.
     if (uri === 'indisponible') { setPreuveManquante(true); return; }
     setTicketPhoto(uri);
+    enregistrerEtape(cle, { preuveRetrait: true });
     if (!assignmentId) { setTicketEnvoi(null); return; }
     setTicketEnvoi('envoi');
     const etat = await envoyerPreuve(assignmentId, 'pickup', uri);
     setTicketEnvoi(etat);
-  }, [ouvrirCamera, assignmentId]);
+  }, [ouvrirCamera, assignmentId, cle]);
 
   // Fin de l'attente, client absent : sac posé devant la porte, photo, puis
   // remise sans code (dépôt en lieu sûr, revalidé par le serveur).
@@ -1201,6 +1207,15 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   const terminer = useCallback(() => {
     navigation.navigate('OrdersMain', { completedOrder: { ...order, status: 'completed', completedAt: new Date().toISOString() } });
   }, [navigation, order]);
+
+  // iOS : la feuille (pageSheet) commence sous le haut de l'écran, le clavier
+  // est mesuré depuis l'écran. Écart ajouté, moitié sur iPad (feuille centrée).
+  const [decalageFeuille, setDecalageFeuille] = useState(0);
+  const mesurerFeuille = useCallback((e) => {
+    if (Platform.OS !== 'ios') return;
+    const ecart = Dimensions.get('window').height - e.nativeEvent.layout.height;
+    setDecalageFeuille(Math.max(0, Platform.isPad ? ecart / 2 : ecart));
+  }, []);
 
   // Progress indicator (memoized)
   const progress = useMemo(() => stepIndex / (STEPS.length - 1), [stepIndex]);
@@ -1612,7 +1627,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             </View>
 
             {!!telRetour && (
-              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => { Linking.openURL(`tel:${telRetour}`).catch(() => {}); }}>
+              <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={() => { Linking.openURL(`tel:${telRetour}`).catch(() => Alert.alert(t('courierCallSender'), telRetour)); }}>
                 <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
                 <Text style={[ss.callBtnTxt, { fontSize: 14 }]}>{t('courierCallSender')}</Text>
               </Pressable>
@@ -1816,8 +1831,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       {!retour && (step === 'pickup' || step === 'enroute' || step === 'arrived') && (
         <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
           {/* Envoi coursier : retrait sans ticket ; « laisser à la porte » : la photo clôt la course. */}
-          {step === 'pickup' && !coursier && !ticketPhoto && !preuveManquante && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
-          {step === 'pickup' && <SlideButton label={t(coursier ? 'courierPickedUp' : 'orderPickedUp')} disabled={!coursier && !ticketPhoto && !preuveManquante} onComplete={() => { if (coursier || ticketPhoto || preuveManquante) slideRateLimiter(nextStep); }} />}
+          {step === 'pickup' && !coursier && !ticketPhoto && !preuveManquante && !preuveGardee && <Text style={ss.preuveLock}>{t('ticketPhotoRequired')}</Text>}
+          {step === 'pickup' && <SlideButton label={t(coursier ? 'courierPickedUp' : 'orderPickedUp')} disabled={!coursier && !ticketPhoto && !preuveManquante && !preuveGardee} onComplete={() => { if (coursier || ticketPhoto || preuveManquante || preuveGardee) slideRateLimiter(nextStep); }} />}
           {step === 'enroute' && <SlideButton label={t('iArrived')} onComplete={() => slideRateLimiter(nextStep)} color="#2196F3" />}
           {/* Photo impossible ou refusée : la remise avec le code revient. */}
           {step === 'arrived' && optionsArrivee({ coursier, remisePhoto, repliCode }).glissiereCode && <SlideButton label={t(remisePhoto ? 'courierHandWithCode' : 'orderGiven')} onComplete={() => slideRateLimiter(nextStep)} color="#f5a623" />}
@@ -1944,8 +1959,8 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
       {/* Problème code modal */}
       <Modal visible={showCodeProblem} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCodeProblem(false)}>
-        <View style={{ flex: 1, backgroundColor: colors.bg }}>
-          <View style={ss.chatHeader}>
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding" keyboardVerticalOffset={decalageFeuille} onLayout={mesurerFeuille}>
+          <View style={[ss.chatHeader, Platform.OS === 'android' && { paddingTop: insets.top + 8 }]}>
             <Pressable onPress={() => setShowCodeProblem(false)}>
               <Ionicons name="close" size={28} color={dark ? colors.text : '#111'} />
             </Pressable>
@@ -1953,6 +1968,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <View style={{ width: 28 }} />
           </View>
 
+          <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
           <View style={{ padding: 16 }}>
             <Text style={{ fontSize: 14, color: gris('#888'), fontWeight: '600', marginBottom: 12 }}>{t('order')} {orderId}</Text>
 
@@ -2138,13 +2154,14 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               <Text style={ss.codeTicketBtnTxt}>{t(coursier ? 'send' : 'sendAndClose')}</Text>
             </Pressable>
           </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Chat client modal */}
       <Modal visible={showChat} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowChat(false)}>
-        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={ss.chatHeader}>
+        <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding" keyboardVerticalOffset={decalageFeuille} onLayout={mesurerFeuille}>
+          <View style={[ss.chatHeader, Platform.OS === 'android' && { paddingTop: insets.top + 8 }]}>
             <Pressable onPress={() => setShowChat(false)}>
               <Ionicons name="close" size={28} color={dark ? colors.text : '#111'} />
             </Pressable>
@@ -2235,8 +2252,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
       {/* Client absent : consigne du commerçant + preuve écrite. */}
       <Modal visible={absentOpen} animationType="slide" transparent onRequestClose={() => { if (!absentBusy) setAbsentOpen(false); }}>
-        <View style={ss.absentBackdrop}>
-          <View style={ss.absentCard}>
+        <KeyboardAvoidingView style={ss.absentBackdrop} behavior="padding">
+          <Pressable style={StyleSheet.absoluteFill} onPress={Keyboard.dismiss} accessible={false} />
+          <View style={[ss.absentCard, { maxHeight: '90%', paddingBottom: Math.max(32, insets.bottom + 8) }]}>
+            <ScrollView style={{ flexGrow: 0 }} bounces={false} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={ss.absentTitle}>{t('absentHandover')}</Text>
             <Text style={ss.absentHint}>
               {absentPolicy === 'neighbor' ? t('absentNeighborHint') : t('absentSafePlaceHint')}
@@ -2264,8 +2283,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             <Pressable style={ss.absentCancel} onPress={() => setAbsentOpen(false)}>
               <Text style={ss.absentCancelTxt}>{t('keepOrder')}</Text>
             </Pressable>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

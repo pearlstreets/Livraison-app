@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import api from './api';
+import { sansRechargement } from '../utils/repliEcran';
 
 // Preuves photo d'une course (ticket au retrait, sac posé devant la porte).
 // Envoi au point existant du serveur (AssignmentPhotoUploadView, seul le
@@ -33,7 +34,7 @@ export async function prendrePhoto() {
     const perm = await preparerCamera();
     if (perm.granted) {
       // Qualité 0.3 sans EXIF : photo du ticket compressée et envoyée bien plus vite.
-      const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.3, exif: false });
+      const res = await sansRechargement(() => ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.3, exif: false }));
       if (res.canceled || !res.assets?.length) return null;
       return res.assets[0].uri;
     }
@@ -41,7 +42,7 @@ export async function prendrePhoto() {
     // caméra indisponible : repli sur la galerie
   }
   try {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.3, exif: false });
+    const res = await sansRechargement(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.3, exif: false }));
     if (!res.canceled && res.assets?.length) return res.assets[0].uri;
   } catch {
     // galerie indisponible aussi
@@ -127,7 +128,12 @@ export function renvoyerPreuvesEnAttente() {
 // Envoie une preuve. Résout 'envoyee', 'en_attente' (gardée, renvoyée plus
 // tard), 'echec' (non gardée, `garder: false`) ou 'refusee' (refus du
 // serveur). Ne rejette jamais.
-export async function envoyerPreuve(assignmentId, kind, uri, { garder = true } = {}) {
+// Pas de rechargement (rotation, pliage) pendant l'envoi : la photo serait perdue.
+export function envoyerPreuve(assignmentId, kind, uri, options) {
+  return sansRechargement(() => envoyerPreuveEssais(assignmentId, kind, uri, options));
+}
+
+async function envoyerPreuveEssais(assignmentId, kind, uri, { garder = true } = {}) {
   if (!assignmentId || !uri) return 'en_attente';
   renvoyerPreuvesEnAttente().catch(() => {});
   for (const delai of DELAIS_ESSAIS_MS) {
