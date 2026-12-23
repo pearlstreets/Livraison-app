@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert, Modal, FlatList, Linking, Share } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert, Modal, FlatList, Linking, Share, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { Ionicons } from '@expo/vector-icons';
@@ -309,7 +309,7 @@ export default function MenuScreen({ navigation }) {
       {/* Modal Langue */}
       <Modal visible={langModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLangModal(false)}>
         <View style={s.langModalContainer}>
-          <View style={s.langModalHeader}>
+          <View style={[s.langModalHeader, Platform.OS === 'android' && { paddingTop: insets.top + 8 }]}>
             <Pressable onPress={() => setLangModal(false)}>
               <Ionicons name="close" size={28} color={colors.text} />
             </Pressable>
