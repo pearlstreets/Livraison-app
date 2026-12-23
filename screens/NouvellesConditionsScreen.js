@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View, Text, Pressable, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { ScrollView, View, Text, Pressable, ActivityIndicator, StyleSheet, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -85,7 +85,7 @@ export default function NouvellesConditionsScreen({ etatInitial, onPlusTard } = 
   // Un titre, une ligne grise, les trajets, la case des CGU et un seul
   // bouton en bas (14/12/2026).
   return (
-    <KeyboardAvoidingView style={s.ecran} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={s.ecran} behavior="padding">
       <ScrollView contentContainerStyle={[s.contenu, { paddingTop: insets.top + 24 }]} keyboardShouldPersistTaps="handled">
         <Text style={s.titre}>{t('cotransportNewTermsTitle')}</Text>
         <Text style={s.chapo}>{avecTrajets ? t('cotransportNewTermsLigne') : t('cguLivreurLigne')}</Text>

@@ -12,6 +12,7 @@ import {
   garderVideoEnAttente, lireVideoEnAttente, oublierVideoEnAttente, erreurAReessayer,
 } from '../services/identiteService';
 import { marquerCameraIndisponible } from '../services/selfieCamera';
+import { sansRechargement } from '../utils/repliEcran';
 import BoutonRetour from '../components/BoutonRetour';
 
 const BRAND = '#FF6A13';
@@ -270,13 +271,13 @@ export default function VerificationIdentiteScreen({ navigation, route }) {
         ]);
         return;
       }
-      const res = await ImagePicker.launchCameraAsync({
+      const res = await sansRechargement(() => ImagePicker.launchCameraAsync({
         mediaTypes: ['videos'],
         cameraType: ImagePicker.CameraType.front,
         videoMaxDuration: 3,
         videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
         allowsEditing: false,
-      });
+      }));
       if (res.canceled || !res.assets?.length) return;
       video = res.assets[0];
     } catch {

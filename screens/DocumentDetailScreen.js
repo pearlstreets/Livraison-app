@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { uploadService } from '../services/uploadService';
 import useSecureScreen from '../hooks/useSecureScreen';
 import BoutonRetour from '../components/BoutonRetour';
+import { sansRechargement } from '../utils/repliEcran';
 import { lireDateFinValidite } from '../utils/validation';
 import { formaterDate } from '../utils/stripeCompte';
 
@@ -54,12 +55,12 @@ export default function DocumentDetailScreen({ navigation, route }) {
   // Même sélection qu'à l'inscription : photo (galerie) ou fichier (PDF ou image).
   async function pick(source) {
     if (source === 'file') {
-      const result = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
+      const result = await sansRechargement(() => DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true }));
       if (result.canceled || !result.assets?.length) return null;
       const asset = result.assets[0];
       return { uri: asset.uri, size: asset.size ?? null, type: asset.mimeType ?? 'application/octet-stream' };
     }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    const result = await sansRechargement(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 }));
     if (result.canceled || !result.assets?.length) return null;
     const asset = result.assets[0];
     return { uri: asset.uri, size: asset.fileSize ?? null, type: asset.mimeType ?? 'image/jpeg' };

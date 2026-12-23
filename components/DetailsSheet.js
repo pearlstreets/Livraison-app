@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Modal, View, Text, StyleSheet, Pressable, Animated, Dimensions, ScrollView, Linking, Image } from 'react-native';
+import { Modal, View, Text, StyleSheet, Pressable, Animated, ScrollView, Linking, Image, useWindowDimensions } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { formatKm, formatMinutes, formatTime } from '../lib/i18nFormat';
 import { useCurrency } from '../contexts/CurrencyContext';
@@ -9,8 +10,6 @@ import { ecranDeplie, largeurMoitie, dimensionsReelles } from '../utils/deuxEcra
 import { estCoursier, PastillesColis } from './ColisCoursier';
 import { lignesAccesLogement } from '../lib/accesLogement';
 
-const { height: H } = Dimensions.get('window');
-const SHEET_HEIGHT = Math.round(H * 0.55); // ~55% de l'écran
 const BRAND = '#FF6A13';
 const BTN_H = 40, BTN_R = 12;
 
@@ -71,16 +70,19 @@ export default function DetailsSheet({ visible, order, onClose }) {
   const { colors, dark } = useTheme();
   // Couleurs du thème : en mode clair, valeurs identiques à la feuille d'origine.
   const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
-  const y = useRef(new Animated.Value(SHEET_HEIGHT)).current;
+  const insets = useSafeAreaInsets();
+  // ~55% de l'écran, suivi si la fenêtre change de hauteur (Mac, Stage Manager).
+  const hauteur = Math.round(useWindowDimensions().height * 0.55);
+  const y = useRef(new Animated.Value(hauteur)).current;
 
   useEffect(() => {
     if (visible) {
       Animated.timing(y, { toValue: 0, duration: 220, useNativeDriver: true }).start();
     } else {
       // remet en bas pour la prochaine ouverture
-      y.setValue(SHEET_HEIGHT);
+      y.setValue(hauteur);
     }
-  }, [visible, y]);
+  }, [visible, y, hauteur]);
 
   if (!visible) return null;
 
@@ -111,7 +113,7 @@ export default function DetailsSheet({ visible, order, onClose }) {
   const readyTime = order?.readyAt ? formatTime(order.readyAt) : '';
 
   const animateClose = () => {
-    Animated.timing(y, { toValue: SHEET_HEIGHT, duration: 180, useNativeDriver: true })
+    Animated.timing(y, { toValue: hauteur, duration: 180, useNativeDriver: true })
       .start(() => onClose?.());
   };
 
@@ -121,7 +123,7 @@ export default function DetailsSheet({ visible, order, onClose }) {
       <Pressable style={styles.backdrop} onPress={animateClose} />
 
       {/* Sheet */}
-      <Animated.View style={[styles.sheet, feuilleDeplie(), { transform: [{ translateY: y }] }]}>
+      <Animated.View style={[styles.sheet, { height: hauteur }, feuilleDeplie(), { transform: [{ translateY: y }] }]}>
         <View style={styles.grabber} />
 
         <ScrollView contentContainerStyle={styles.content}>
@@ -235,7 +237,7 @@ export default function DetailsSheet({ visible, order, onClose }) {
         </ScrollView>
 
         {/* Fixed black close button at bottom */}
-        <Pressable onPress={animateClose} style={styles.closeBtn}>
+        <Pressable onPress={animateClose} style={[styles.closeBtn, { marginBottom: Math.max(20, insets.bottom + 8) }]}>
           <Text style={styles.closeBtnTxt}>{t('close')}</Text>
         </Pressable>
       </Animated.View>
@@ -248,7 +250,6 @@ const makeStyles = (c, dark) => StyleSheet.create({
   sheet: {
     position:'absolute',
     left:0, right:0, bottom:0,
-    height: SHEET_HEIGHT,
     backgroundColor: c.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
