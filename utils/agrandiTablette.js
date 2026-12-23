@@ -4,7 +4,7 @@
 // la vue racine, et le contenu de chaque Modal (fenetre native, hors de la
 // vue racine). Telephone et pliable : echelle 1, rien ne change.
 import React from 'react';
-import {KeyboardAvoidingView, StyleSheet, View} from 'react-native';
+import {KeyboardAvoidingView, Platform, StyleSheet, View} from 'react-native';
 import * as ReactNative from 'react-native';
 import {echelleTablette} from './deuxEcrans';
 
@@ -22,6 +22,9 @@ const hauteurClavierOrigine =
   KeyboardAvoidingView?.prototype?._relativeKeyboardHeight;
 if (hauteurClavierOrigine) {
   KeyboardAvoidingView.prototype._relativeKeyboardHeight = function (clavier) {
+    // Android, clavier ferme : React Native annonce un clavier de hauteur 0
+    // au-dessus des barres du systeme, et laissait une marge vide en bas.
+    if (Platform.OS === 'android' && clavier && !clavier.height) return 0;
     if (echelleClavier === 1 || !clavier) {
       return hauteurClavierOrigine.call(this, clavier);
     }

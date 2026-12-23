@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, StyleSheet, ScrollView, Pressable, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Modal, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { dirIcon } from '../lib/rtl';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -121,7 +121,7 @@ export default function InboxScreen() {
       {/* Modal détail message */}
       <Modal visible={!!selectedNotif} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedNotif(null)}>
         <View style={s.modalContainer}>
-          <View style={s.modalHeader}>
+          <View style={[s.modalHeader, Platform.OS === 'android' && { paddingTop: insets.top + 8 }]}>
             <Pressable onPress={() => setSelectedNotif(null)}>
               <Ionicons name="close" size={28} color={colors.text} />
             </Pressable>
