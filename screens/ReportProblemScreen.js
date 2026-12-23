@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -7,6 +7,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { ticketService } from '../services/ticketService';
 import BoutonRetour from '../components/BoutonRetour';
+import useSuspendreRechargement from '../hooks/useSuspendreRechargement';
 
 const BRAND = '#FF6A13';
 
@@ -35,6 +36,7 @@ export default function ReportProblemScreen({ navigation, route }) {
   const [selectedProblem, setSelectedProblem] = useState(null);
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  useSuspendreRechargement(!!selectedProblem || !!comment.trim());
 
   async function handleSubmit() {
     if (!selectedProblem) {
@@ -71,7 +73,7 @@ export default function ReportProblemScreen({ navigation, route }) {
   return (
     // Défilement + clavier : sur petit écran, le clavier cachait le bouton Envoyer
     // (le champ multiligne ne se ferme pas avec la touche Retour).
-    <KeyboardAvoidingView style={[s.container, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[s.container, { paddingTop: insets.top }]} behavior="padding">
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
       {/* Header */}
       <View style={s.headerRow}>
