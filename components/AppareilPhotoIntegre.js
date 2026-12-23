@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme, BRAND } from '../contexts/ThemeContext';
 import { composantCamera, allegerPhoto, PREFIXE_TICKET_QR } from '../services/preuvePhoto';
+import { suspendreRechargement } from '../utils/repliEcran';
 
 const ATTENTE_APRES_ERREUR_MS = 3000;
 
@@ -37,6 +38,10 @@ export default function AppareilPhotoIntegre({ visible, consigne, onPhoto, onFer
   useEffect(() => {
     if (visible) { setPrete(false); setLampe(false); setPrise(false); priseRef.current = false; verifQr.current = false; codeRefuse.current = null; }
   }, [visible]);
+
+  // Appareil ouvert : tourner l'écran ne recharge pas l'app, la photo serait perdue.
+  const ouvert = visible && !!CameraView;
+  useEffect(() => (ouvert ? suspendreRechargement() : undefined), [ouvert]);
 
   const declencher = async () => {
     if (prise || !camRef.current) return;
