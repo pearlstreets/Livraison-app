@@ -78,6 +78,7 @@ import { texteSelonStatut } from './utils/texteSelonStatut';
 // (getComponent plus bas), plus au lancement de l'app.
 import { ecranDeplie, largeurMoitie, tabletteDeplie } from './utils/deuxEcrans';
 import { createDeuxEcransNavigator, AuMilieu } from './navigation/DeuxEcransStack';
+import { demarrerEcransUsage, noterEcran, noterEcranCourant } from './services/ecransUsage';
 import { signalerTailleRacine, surveillerRepliEcran, restaurerEcranApresRepli, noterEtatNavigation } from './utils/repliEcran';
 
 // Tap sur une notification : écran concerné. La destination arrive dans
@@ -389,6 +390,12 @@ function Main() {
   // d'écran carte poussé au lancement, il doublait l'accueil.
   const [carteDemande, setCarteDemande] = useState(false);
 
+  // Compteur anonyme : la connexion est hors navigation.
+  const horsConnexion = !bootstrapping && !user;
+  useEffect(() => {
+    if (horsConnexion) noterEcran('Connexion');
+  }, [horsConnexion]);
+
   if (bootstrapping) return null;
   if (!user) return DEPLIE || TABLETTE ? <AuMilieu><LoginScreen /></AuMilieu> : <LoginScreen />;
 
@@ -449,7 +456,7 @@ function NavigationTheme() {
   const { colors, dark } = useTheme();
   const theme = useMemo(() => navThemeDe(colors), [colors]);
   return (
-    <NavigationContainer theme={theme} ref={navigationRef} onReady={restaurerEcranApresRepli} onStateChange={noterEtatNavigation}>
+    <NavigationContainer theme={theme} ref={navigationRef} onReady={() => { restaurerEcranApresRepli(); noterEcranCourant(navigationRef); }} onStateChange={(etat) => { noterEtatNavigation(etat); noterEcranCourant(navigationRef); }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <Main />
     </NavigationContainer>
@@ -467,6 +474,7 @@ function Lancement() {
 export default function App() {
   // Pliable : rechargement au pliage et au depliage (utils/repliEcran.js).
   useEffect(() => surveillerRepliEcran(), []);
+  useEffect(() => demarrerEcransUsage(AppState, navigationRef), []);
   return (
     <SafeAreaProvider>
       <LanguageProvider>
