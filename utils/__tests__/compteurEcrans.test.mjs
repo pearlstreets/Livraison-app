@@ -87,3 +87,19 @@ test('hors connexion : gardé, 50 au plus ; refusé : abandonné', async () => {
   await x.c.envoyerEcrans();
   assert.deepEqual(x.file(), []);
 });
+
+test('file pleine : un écran ouvert pendant un envoi n’est pas perdu', async () => {
+  const x = monter();
+  for (let i = 0; i < 50; i++) x.c.noterEcran(i % 2 ? 'A' : 'B');
+  await attendre(50);
+  const fetchDirect = global.fetch;
+  global.fetch = async (...a) => {
+    global.fetch = fetchDirect; // premier envoi seulement
+    x.c.noterEcran('C');
+    x.c.noterEcran('D');
+    await attendre(50);
+    return fetchDirect(...a);
+  };
+  await x.c.envoyerEcrans();
+  assert.deepEqual(x.file(), ['ecran:C', 'ecran:D']);
+});
