@@ -50,10 +50,14 @@ export const creerCompteurEcrans = ({app, url, stockage}) => {
       envoyer();
     }, DELAI_ENVOI_MS);
   };
+  let enVol = 0; // évènements en cours d'envoi, en tête de file
   const noter = (g, n) => {
     if (!valide({g, n})) return Promise.resolve();
     return enFile(async () => {
-      await ecrire([...(await lire()), {g, n}].slice(-MAX));
+      const q = [...(await lire()), {g, n}];
+      // File pleine : ce qui sort par la tête n'est plus à retirer après l'envoi.
+      enVol = Math.max(0, enVol - Math.max(0, q.length - MAX));
+      await ecrire(q.slice(-MAX));
       programmer();
     });
   };
@@ -82,14 +86,18 @@ export const creerCompteurEcrans = ({app, url, stockage}) => {
     if (envoi) return envoi;
     envoi = (async () => {
       try {
-        const lot = await enFile(lire);
+        const lot = await enFile(async () => {
+          const q = await lire();
+          enVol = q.length;
+          return q;
+        });
         if (!lot || !lot.length) return;
         const code = await poster(lot);
         // 400 et 413 : renvoyer le même lot ne servirait à rien.
         if (!((code >= 200 && code < 300) || code === 400 || code === 413)) {
           return;
         }
-        await enFile(async () => ecrire((await lire()).slice(lot.length)));
+        await enFile(async () => ecrire((await lire()).slice(enVol)));
       } catch (_) {
         // Jamais d'erreur visible.
       } finally {
