@@ -8,7 +8,7 @@ import { sanitizeForApi } from '../utils/validation';
 
 // Pearl Streets backend. Dev → local Django (port 8000); prod → public API.
 // Testing on a physical device in dev: replace localhost with your LAN IP.
-const API_BASE = __DEV__ ? 'http://localhost:8000' : 'https://api.pearlstreets.com';
+export const API_BASE = __DEV__ ? 'http://localhost:8000' : 'https://api.pearlstreets.com';
 
 // Request ID generator for tracing
 const generateRequestId = () =>
