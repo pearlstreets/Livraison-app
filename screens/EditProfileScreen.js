@@ -163,7 +163,7 @@ export default function EditProfileScreen({ navigation }) {
         <EditableField label={t('lastName')} value={lastName} onChangeText={setLastName} editing={editingField === 'lastName'} onEdit={() => toggleEdit('lastName')} />
         <EditableField label={t('phone')} value={phone} onChangeText={setPhone} editing={editingField === 'phone'} onEdit={() => toggleEdit('phone')} keyboardType="phone-pad" />
 
-        <EditableField label={t('email')} value={email} onChangeText={setEmail} editing={editingField === 'email'} onEdit={() => toggleEdit('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+        <EditableField label={t('email')} value={email} onChangeText={setEmail} editing={editingField === 'email'} onEdit={() => toggleEdit('email')} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} />
 
         {/* Mot de passe */}
         <Pressable style={s.changePwdBtn} onPress={() => navigation.navigate('ChangePassword')}>
