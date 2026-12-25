@@ -958,7 +958,7 @@ export default function LoginScreen() {
                   <Text style={s.label}>{t('emailLabel')}</Text>
                   <View style={s.champ}>
                     <Ionicons name="mail-outline" size={20} color="#9CA3AF" />
-                    <TextInput style={s.champInput} value={forgotEmail} onChangeText={setForgotEmail} placeholder={t('loginEmail') || 'email@exemple.com'} placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="email-address" autoCapitalize="none" autoComplete="off" textContentType="oneTimeCode" inputAccessoryViewID="noSuggest" />
+                    <TextInput style={s.champInput} value={forgotEmail} onChangeText={setForgotEmail} placeholder={t('loginEmail') || 'email@exemple.com'} placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
                   </View>
                   <Pressable style={s.btn} onPress={envoyerCodeOublie} disabled={loading}>
                     {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.btnTxt}>{t('forgotSendCode')}</Text>}
@@ -1035,7 +1035,7 @@ export default function LoginScreen() {
               <Text style={s.label}>{t('emailLabel')}</Text>
               <View style={s.champ}>
                 <Ionicons name="mail-outline" size={20} color="#9CA3AF" />
-                <TextInput style={s.champInput} value={email} onChangeText={setEmail} placeholder={t('emailPlaceholder')} placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="email-address" autoCapitalize="none" autoComplete="off" textContentType="oneTimeCode" inputAccessoryViewID="noSuggest" />
+                <TextInput style={s.champInput} value={email} onChangeText={setEmail} placeholder={t('emailPlaceholder')} placeholderTextColor={dark ? colors.textFaint : '#aaa'} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" />
               </View>
               <Text style={s.label}>{t('password') || 'Mot de passe'}</Text>
               <View style={s.champ}>
