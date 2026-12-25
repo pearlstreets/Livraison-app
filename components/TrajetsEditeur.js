@@ -69,7 +69,6 @@ export function ChampAdresse({ label, valeur, onChange, placeholder }) {
         onChangeText={taper}
         placeholder={placeholder || t('cotransportAddressPlaceholder')}
         placeholderTextColor={colors.textFaint}
-        autoCorrect={false}
       />
       {recherche && <ActivityIndicator size="small" color={BRAND} style={{ marginTop: 6 }} />}
       {suggestions.length > 0 && (
