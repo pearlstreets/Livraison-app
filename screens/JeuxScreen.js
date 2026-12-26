@@ -226,8 +226,8 @@ export default function JeuxScreen({ navigation }) {
         <Text style={s.intro}>{t('jeuxIntro')}</Text>
       </ScrollView>
 
-      <Modal visible={details} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!(Platform.OS === 'android' && retourClassementRef.current?.())) setDetails(false); }}>
-        {/* Marges mesurées dans la fenêtre elle-même (feuille iPhone, plein écran Android). */}
+      <Modal visible={details} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (!(Platform.OS === 'android' && retourClassementRef.current?.())) setDetails(false); }}>
+        {/* Marges mesurées dans la fenêtre elle-même (plein écran). */}
         <SafeAreaProvider>
           <SafeAreaView edges={['bottom']} style={s.fenetre}>
             <ClassementMois etat={mois} onRecharger={() => chargerMois()} onFermer={() => setDetails(false)} onJouer={jouerDepuisClassement} records={records} retourRef={retourClassementRef} />
