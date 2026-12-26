@@ -1,34 +1,48 @@
 /**
- * Classement du mois, tous mini-jeux confondus (écran Mini-jeux).
+ * Classement du mois des mini-jeux (fenêtre ouverte depuis l'écran Mini-jeux),
+ * même présentation qu'AppUser (src/components/jeux/ClassementMois.js, 26/12/2026).
  *
- *   <ClassementMois etat={etat} onRecharger={charger} />
+ *   <ClassementMois etat={etat} onRecharger={charger} onFermer={fermer} onJouer={jouer} />
  *
  * `etat` : {charge, erreur, donnees} où `donnees` est la réponse de
- * GET driver/jeux/classement-mois/ (deliveryService.getClassementMoisJeux). Encart :
- * top 3 avec médailles, rang et points du livreur, temps restant avant la fin du mois,
- * bouton qui ouvre la modale du classement complet (top 20). Livreur : toujours
- * connecté, ni invitation ni lot (gains bloqués). Erreur réseau : une ligne
- * discrète et Réessayer, jamais de bandeau. La modale montre aussi le
- * palmarès gardé pour toujours (`palmares` : records et 1res places).
+ * GET driver/jeux/classement-mois/ (deliveryService.getClassementMoisJeux).
+ * `onJouer(jeu)` reçoit le jeu de l'onglet ouvert, null sur « Total ».
+ * En-tête : « i » (règles des points), titre et temps restant, fermer. Dessous,
+ * « Total » et une vignette par jeu (`par_jeu`, absent d'un serveur pas encore
+ * à jour : pas de ligne), le podium, les places suivantes. En bas, toujours
+ * visible, la place du livreur et « Jouer ». Suit le mode clair ou sombre.
  */
-import React, {useCallback, useState} from 'react';
-import {ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useMemo, useState} from 'react';
+import {ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useLanguage} from '../../contexts/LanguageContext';
-import {COULEURS_JEUX as C, JEUX, useCompteJeu, entierJeu} from '../../utils/jeux/commun';
+import {useTheme} from '../../contexts/ThemeContext';
+import {COULEURS_JEUX, JEUX, entierJeu} from '../../utils/jeux/commun';
 import {finMoisParis} from '../../utils/jeux/useEnvoiRecord';
+import {formaterNombre} from '../BandeauClassement';
 
-// Gains du top 3 ouverts à partir de janvier 2027 (classement seul avant).
-// Le serveur fait foi (`gains_actifs`) ; sans réponse (non connecté), date.
-const DEBUT_GAINS = Date.parse('2027-01-01T00:00:00+01:00');
-export function gainsOuverts(donnees) {
-  if (typeof donnees?.gains_actifs === 'boolean') {
-    return donnees.gains_actifs;
-  }
-  return Date.now() >= DEBUT_GAINS;
+// Couleurs du podium (or, argent, bronze).
+const PODIUM = {1: '#F5B301', 2: '#9CA3AF', 3: '#CD7F32'};
+// Les points vont de 5 en 5 : à égalité, le premier arrivé reste devant.
+const PAS_POINTS = 5;
+
+/** Couleurs de l'écran Mini-jeux et de son classement, en clair ou en sombre. */
+export function couleursMenuJeux(c, dark) {
+  return {
+    fond: dark ? c.bg : '#FFFFFF',
+    carte: dark ? c.card : '#F5F5F7',
+    bord: dark ? c.border : '#E3E5EC',
+    texte: dark ? c.text : COULEURS_JEUX.texte,
+    doux: dark ? c.textMuted : COULEURS_JEUX.texteDoux,
+    discret: dark ? c.textFaint : COULEURS_JEUX.texteDiscret,
+    marque: COULEURS_JEUX.marque,
+    marqueClair: dark ? c.cardAlt : COULEURS_JEUX.marqueClair,
+    // Bouton principal : noir en clair, blanc en sombre.
+    bouton: dark ? '#FFFFFF' : '#111111',
+    boutonTexte: dark ? '#111111' : '#FFFFFF',
+    libre: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+  };
 }
-
-export const MEDAILLES = {1: '#F2B705', 2: '#A7B1BC', 3: '#CD7F32'};
 
 /** Lignes du classement, nettoyées. */
 export function lignesClassement(donnees) {
@@ -37,8 +51,30 @@ export function lignesClassement(donnees) {
     : [];
 }
 
+/** Classement du mois par jeu ({jeu: lignes}), null si le serveur ne le donne pas. */
+function classementParJeu(donnees) {
+  const p = donnees?.par_jeu;
+  return p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+}
+
+/** Lignes d'un jeu, nettoyées. */
+function lignesJeu(parJeu, jeu) {
+  const l = parJeu?.[jeu];
+  return Array.isArray(l) ? l.filter(x => x && typeof x === 'object') : [];
+}
+
+/** Initiales affichées dans l'avatar (« Karim B. » : « KB », « king » : « K »). */
+function initiales(nom) {
+  const mots = String(nom ?? '')
+    .replace(/[@._-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const lettres = mots.slice(0, 2).map(m => Array.from(m)[0] || '');
+  return lettres.join('').toUpperCase() || '?';
+}
+
 /** Temps restant avant la fin du mois, en texte. */
-function texteTempsRestant(t, finIso) {
+export function texteTempsRestant(t, finIso) {
   let fin = finIso ? Date.parse(finIso) : NaN;
   if (!Number.isFinite(fin)) fin = finMoisParis();
   const reste = fin - Date.now();
@@ -51,168 +87,284 @@ function texteTempsRestant(t, finIso) {
   return t('moisFinImminente');
 }
 
-export default function ClassementMois({etat, onRecharger}) {
-  const {t} = useLanguage();
-  const {connecte} = useCompteJeu();
-  const [ouvert, setOuvert] = useState(false);
-  const donnees = etat?.donnees;
-  const liste = lignesClassement(donnees);
-  const moi = donnees?.moi && typeof donnees.moi === 'object' ? donnees.moi : null;
-  const moiDansTop3 = liste.slice(0, 3).some(l => l.moi);
+// Un ton doux par joueur (toujours le même pour un même nom) : la liste se lit
+// d'un coup d'œil, sans rond gris partout.
+const TONS = [
+  ['#FFE4D1', '#9A4A12'], ['#DCEBFF', '#1F4E8C'], ['#E3F5E1', '#2C6B2F'],
+  ['#F1E4FF', '#62369C'], ['#FFE1E8', '#9B2C4B'], ['#DDF4F4', '#1C6464'],
+];
+function tonJoueur(nom) {
+  let n = 0;
+  for (const c of String(nom ?? '')) n = (n * 31 + c.codePointAt(0)) % 9973;
+  return TONS[n % TONS.length];
+}
 
-  const ouvrir = useCallback(() => {
-    setOuvert(true);
-    onRecharger?.();
-  }, [onRecharger]);
-
+/** Avatar rond aux initiales, bordé de la couleur de la médaille sur le podium. */
+function Avatar({s, C, nom, taille = 36, couleur, moi}) {
+  const [fond, encre] = tonJoueur(nom);
   return (
-    <View style={styles.carte}>
-      <View style={styles.entete}>
-        <Ionicons name="trophy" size={22} color={C.or} />
-        <Text style={styles.titre}>{t('moisTitreTousJeux')}</Text>
-      </View>
-      <View style={styles.pastilleTemps}>
-        <Ionicons name="time-outline" size={14} color={C.texteDoux} />
-        <Text style={styles.pastilleTempsTexte}>{texteTempsRestant(t, donnees?.fin)}</Text>
-      </View>
-
-      {connecte && etat?.charge && !donnees && (
-        <View style={styles.centre}>
-          <ActivityIndicator color={C.marque} />
-        </View>
-      )}
-
-      {connecte && !etat?.charge && etat?.erreur && !donnees && (
-        <View style={styles.horsLigne}>
-          <Text style={[styles.texteDiscret, {flex: 1}]}>{t('moisHorsLigne')}</Text>
-          <Pressable onPress={onRecharger} hitSlop={8}>
-            <Text style={styles.lien}>{t('jeuReessayer')}</Text>
-          </Pressable>
-        </View>
-      )}
-
-      {connecte && donnees && (
-        <>
-          {liste.length === 0 ? (
-            <Text style={styles.texte}>{t('moisVide')}</Text>
-          ) : (
-            <View style={styles.podium}>
-              {liste.slice(0, 3).map((l, i) => (
-                <LigneMois key={`${l.rang}-${l.nom}-${i}`} l={l} t={t} />
-              ))}
-            </View>
-          )}
-          {!moiDansTop3 && moi && (
-            <View style={styles.maPlace}>
-              {!!moi.nom && <Text style={styles.maPlaceTexte}>{String(moi.nom)}</Text>}
-              <Text style={styles.maPlaceTexte}>{t('jeuVotreRang', {n: entierJeu(moi.rang)})}</Text>
-              <Text style={styles.maPlacePoints}>{t('jeuScore', {n: entierJeu(moi.points)})}</Text>
-            </View>
-          )}
-          {!moi && liste.length > 0 && <Text style={styles.texteDiscret}>{t('moisPasClasseTexte')}</Text>}
-          <Text style={styles.texteDiscret}>{t('moisRegle')}</Text>
-          {liste.length > 0 && (
-            <Pressable onPress={ouvrir} style={({pressed}) => [styles.bouton, pressed && {opacity: 0.8}]}>
-              <Ionicons name="podium" size={18} color={C.blanc} />
-              <Text style={styles.boutonTexte}>{t('moisVoirTout')}</Text>
-            </Pressable>
-          )}
-        </>
-      )}
-
-      <ClassementMoisModal visible={ouvert} onClose={() => setOuvert(false)} etat={etat} onRecharger={onRecharger} />
+    <View
+      style={[
+        s.avatar,
+        {width: taille, height: taille, borderRadius: taille / 2, backgroundColor: fond},
+        moi && {backgroundColor: C.marqueClair},
+        couleur && {borderColor: couleur, borderWidth: 3},
+      ]}>
+      <Text style={[s.avatarTexte, {fontSize: Math.round(taille * 0.36), color: moi ? C.texte : encre}]} numberOfLines={1}>
+        {initiales(nom)}
+      </Text>
     </View>
   );
 }
 
-/** Modale du classement complet du mois (top 20), sur le modèle de ClassementJeu. */
-export function ClassementMoisModal({visible, onClose, etat, onRecharger}) {
+/** Points à gagner pour passer devant la place juste au-dessus, 0 si inconnu. */
+function pointsPourMonter(lignes, maPlace) {
+  const rang = entierJeu(maPlace?.rang);
+  if (rang < 2) return 0;
+  const devant = lignes.find(l => entierJeu(l.rang) === rang - 1);
+  if (!devant) return 0;
+  return Math.max(0, entierJeu(devant.points) - entierJeu(maPlace.points)) + PAS_POINTS;
+}
+
+export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
   const {t} = useLanguage();
+  const {colors, dark} = useTheme();
+  const C = useMemo(() => couleursMenuJeux(colors, dark), [colors, dark]);
+  const styles = useMemo(() => makeStyles(C), [C]);
+  const [onglet, setOnglet] = useState('total');
+  const [reglesOuvertes, setReglesOuvertes] = useState(false);
   const donnees = etat?.donnees;
-  const liste = lignesClassement(donnees);
   const moi = donnees?.moi && typeof donnees.moi === 'object' ? donnees.moi : null;
-  const moiDansTop = liste.some(l => l.moi);
+  const parJeu = classementParJeu(donnees);
+  const ongletJeu = parJeu ? JEUX.find(j => j.jeu === onglet) : null;
+
+  let lignes = lignesClassement(donnees);
+  let maPlace = moi && entierJeu(moi.rang) > 0 ? moi : null;
+  if (ongletJeu) {
+    lignes = lignesJeu(parJeu, ongletJeu.jeu);
+    const duJeu = moi?.jeux?.[ongletJeu.jeu];
+    maPlace = duJeu && entierJeu(duJeu.rang) > 0 ? duJeu : null;
+  }
+  const maLigne = lignes.find(l => l.moi);
+  maPlace = maPlace || maLigne || null;
+  const temps = texteTempsRestant(t, donnees?.fin);
+  const jouer = () => onJouer?.(ongletJeu ? ongletJeu.jeu : null);
+
+  // Sous « Vous » : son score sur un jeu, les points qui manquent sur le total.
+  let maPrecision = null;
+  let avance = 0;
+  if (ongletJeu) {
+    if (maLigne) maPrecision = t('moisScore', {n: formaterNombre(maLigne.score)});
+  } else {
+    const manque = pointsPourMonter(lignes, maPlace);
+    if (manque > 0) {
+      maPrecision = t('moisEncorePoints', {n: formaterNombre(manque)});
+      avance = entierJeu(maPlace.points) / (entierJeu(maPlace.points) + manque);
+    }
+  }
 
   return (
-    <Modal visible={!!visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.voile}>
-        <View style={styles.modale}>
-          <View style={styles.enteteModale}>
-            <Ionicons name="podium" size={26} color={C.marque} />
-            <Text style={styles.titreModale}>{t('moisTitre')}</Text>
-            <Pressable onPress={onClose} hitSlop={10} style={styles.fermer} accessibilityLabel={t('jeuFermer')}>
-              <Ionicons name="close" size={22} color={C.texte} />
-            </Pressable>
-          </View>
-
-          {etat?.charge && !donnees && (
-            <View style={styles.centre}>
-              <ActivityIndicator color={C.marque} />
-            </View>
-          )}
-
-          {!etat?.charge && etat?.erreur && !donnees && (
-            <View style={styles.centre}>
-              <Ionicons name="cloud-offline-outline" size={36} color={C.texteDiscret} />
-              <Text style={styles.texteCentre}>{t('jeuClassementHorsLigne')}</Text>
-              <Pressable onPress={onRecharger} style={({pressed}) => [styles.bouton, pressed && {opacity: 0.8}]}>
-                <Ionicons name="refresh" size={18} color={C.blanc} />
-                <Text style={styles.boutonTexte}>{t('jeuReessayer')}</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {donnees && liste.length === 0 && (
-            <View style={styles.centre}>
-              <Ionicons name="trophy-outline" size={36} color={MEDAILLES[1]} />
-              <Text style={styles.texteCentre}>{t('moisVide')}</Text>
-            </View>
-          )}
-
-          {donnees && liste.length > 0 && (
-            <>
-              <ScrollView style={styles.liste} contentContainerStyle={{paddingBottom: 4}}>
-                {liste.map((l, i) => (
-                  <LigneMois key={`${l.rang}-${l.nom}-${i}`} l={l} t={t} />
-                ))}
-              </ScrollView>
-              {!moiDansTop && moi && (
-                <View style={styles.maPlace}>
-                  <Text style={styles.maPlaceTexte}>{t('jeuVotreRang', {n: entierJeu(moi.rang)})}</Text>
-                  <Text style={styles.maPlacePoints}>{t('jeuScore', {n: entierJeu(moi.points)})}</Text>
-                </View>
-              )}
-              {!moiDansTop && !moi && (
-                <Text style={[styles.texteDiscret, {textAlign: 'center'}]}>{t('moisPasClasseTexte')}</Text>
-              )}
-            </>
-          )}
-          {donnees && <Palmares palmares={donnees.palmares} t={t} />}
-          <Text style={[styles.texteDiscret, {textAlign: 'center'}]}>{t('jeuClassementInfo')}</Text>
+    <View style={styles.bloc}>
+      <View style={styles.haut}>
+        <Pressable
+          onPress={() => setReglesOuvertes(o => !o)}
+          style={[styles.rond, reglesOuvertes && styles.rondActif]}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityState={{expanded: reglesOuvertes}}
+          accessibilityLabel={t('moisBaremeCourt')}>
+          <Ionicons name="information-circle-outline" size={22} color={C.texte} />
+        </Pressable>
+        <View style={styles.hautTextes}>
+          <Text style={styles.titre} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {t('jeuClassement')}
+          </Text>
+          <Text style={styles.sousTitre} numberOfLines={1}>
+            {ongletJeu ? `${t(`${ongletJeu.prefixe}Titre`)} · ${temps}` : temps}
+          </Text>
         </View>
+        <Pressable
+          onPress={onFermer}
+          style={styles.rond}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t('jeuFermer')}>
+          <Ionicons name="close" size={22} color={C.texte} />
+        </Pressable>
       </View>
-    </Modal>
+
+      {reglesOuvertes && (
+        <View style={styles.regles}>
+          <Text style={styles.reglesTexte}>{t('moisRegle')}</Text>
+          <Text style={styles.reglesTexte}>{t('jeuClassementInfo')}</Text>
+        </View>
+      )}
+
+      {parJeu && (
+        <View style={styles.onglets} accessibilityRole="tablist">
+          <Pressable
+            onPress={() => setOnglet('total')}
+            hitSlop={{top: 8, bottom: 8}}
+            style={[styles.total, !ongletJeu && styles.totalActif]}
+            accessibilityRole="tab"
+            accessibilityState={{selected: !ongletJeu}}>
+            <Text style={[styles.totalTexte, !ongletJeu && {color: C.boutonTexte}]} numberOfLines={1}>
+              {t('moisOngletTotal')}
+            </Text>
+          </Pressable>
+          {JEUX.map(j => {
+            const actif = ongletJeu?.jeu === j.jeu;
+            return (
+              <Pressable
+                key={j.jeu}
+                onPress={() => setOnglet(j.jeu)}
+                hitSlop={{top: 8, bottom: 8}}
+                style={[styles.vignette, actif && styles.vignetteActive]}
+                accessibilityRole="tab"
+                accessibilityState={{selected: actif}}
+                accessibilityLabel={t(`${j.prefixe}Titre`)}>
+                <View style={[styles.vignetteCadre, {backgroundColor: j.couleur}]}>
+                  <Image source={j.image} style={styles.vignetteImage} resizeMode="cover" />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <ScrollView
+        // Revient en haut à chaque changement d'onglet.
+        key={ongletJeu ? ongletJeu.jeu : 'total'}
+        style={styles.defile}
+        contentContainerStyle={styles.contenu}
+        showsVerticalScrollIndicator={false}>
+        {etat?.charge && !donnees && (
+          <View style={styles.centre}>
+            <ActivityIndicator color={C.texte} />
+          </View>
+        )}
+
+        {!etat?.charge && etat?.erreur && !donnees && (
+          <View style={styles.centre}>
+            <Ionicons name="cloud-offline-outline" size={36} color={C.doux} />
+            <Text style={styles.texteCentre}>{t('moisHorsLigne')}</Text>
+            <Bouton s={styles} onPress={onRecharger} libelle={t('moisReessayer')} style={styles.boutonCentre} />
+          </View>
+        )}
+
+        {donnees && lignes.length === 0 && (
+          <View style={styles.centre}>
+            <Ionicons name="trophy-outline" size={40} color={PODIUM[1]} />
+            <Text style={styles.texteCentre}>{t(ongletJeu ? 'moisVideJeu' : 'moisVide')}</Text>
+            <Bouton s={styles} onPress={jouer} libelle={t('jeuJouer')} style={styles.boutonCentre} />
+          </View>
+        )}
+
+        {donnees && lignes.length > 0 && (
+          <>
+            <Podium s={styles} C={C} lignes={lignes.slice(0, 3)} t={t} avecScore={!!ongletJeu} />
+            {lignes.slice(3).map((l, i) => (
+              <LigneMois s={styles} C={C} key={`${l.rang}-${l.nom}-${i}`} l={l} t={t} avecScore={!!ongletJeu} />
+            ))}
+          </>
+        )}
+
+        <View style={styles.suite}>
+          {donnees && !ongletJeu && <Palmares s={styles} palmares={donnees.palmares} t={t} />}
+        </View>
+      </ScrollView>
+
+      {donnees && lignes.length > 0 && (
+        <View style={styles.maPlace}>
+          {maPlace ? (
+            <>
+              <View style={styles.maPlaceRang}>
+                <Text style={styles.maPlaceRangTexte} numberOfLines={1} adjustsFontSizeToFit>
+                  {entierJeu(maPlace.rang)}
+                </Text>
+              </View>
+              <View style={styles.maPlaceTextes}>
+                <Text style={styles.maPlaceTitre} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {`${t('moisVous')} · ${t('moisPoints', {n: formaterNombre(maPlace.points)})}`}
+                </Text>
+                {avance > 0 && (
+                  <View style={styles.jauge}>
+                    <View style={[styles.jaugePleine, {width: `${Math.round(avance * 100)}%`}]} />
+                  </View>
+                )}
+                {!!maPrecision && (
+                  <Text style={styles.maPlaceDetail} numberOfLines={2}>
+                    {maPrecision}
+                  </Text>
+                )}
+              </View>
+            </>
+          ) : (
+            <Text style={styles.maPlaceInvite}>
+              {t(ongletJeu ? 'moisPasJoueJeu' : 'moisPasClasseTexte')}
+            </Text>
+          )}
+          <Bouton s={styles} onPress={jouer} libelle={t('jeuJouer')} />
+        </View>
+      )}
+    </View>
   );
 }
 
-/** Palmarès du client, gardé d'un mois sur l'autre : 1res places et record de chaque jeu. */
-function Palmares({palmares, t}) {
-  const records = Array.isArray(palmares?.records) ? palmares.records.filter(r => r && typeof r === 'object') : [];
-  const nbTop1 = entierJeu(palmares?.nb_top1);
-  if (records.length === 0 && nbTop1 <= 0) return null;
+/** Bouton noir, texte seul (règle du user : ni flèche ni icône). */
+function Bouton({s, onPress, libelle, style}) {
   return (
-    <View style={styles.palmares}>
-      <Text style={styles.palmaresTitre}>{t('moisPalmaresTitre')}</Text>
-      <Text style={styles.palmaresLigne}>{t('moisNbTop1', {n: nbTop1})}</Text>
-      {records.map(r => {
-        const jeu = JEUX.find(j => j.jeu === r.jeu);
-        if (!jeu) return null;
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({pressed}) => [s.bouton, style, pressed && {opacity: 0.8}]}>
+      <Text style={s.boutonTexte} numberOfLines={1}>
+        {libelle}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Podium du top 3 : 2e à gauche, 1er au centre (plus haut), 3e à droite, la
+ * place écrite en grand sur chaque marche. Marche encore libre : grise.
+ */
+const MARCHES = {1: 92, 2: 66, 3: 48};
+function Podium({s, C, lignes, t, avecScore}) {
+  return (
+    <View style={s.podium}>
+      {[1, 0, 2].map(i => {
+        const l = lignes[i];
+        const rang = (l && entierJeu(l.rang)) || i + 1;
+        const marche = MARCHES[i + 1];
+        const couleur = PODIUM[rang] || PODIUM[3];
+        if (!l) {
+          return (
+            <View key={`libre-${i}`} style={s.colonne}>
+              <View style={[s.marche, s.marcheLibre, {height: marche}]}>
+                <Text style={[s.marcheRang, {color: C.discret}]}>{rang}</Text>
+              </View>
+            </View>
+          );
+        }
         return (
-          <View key={r.jeu} style={styles.palmaresRecord}>
-            <Text style={[styles.palmaresLigne, {flex: 1}]} numberOfLines={1}>
-              {t(`${jeu.prefixe}Titre`)}
+          <View key={`${i}-${l.nom}`} style={s.colonne}>
+            {i === 0 && <Ionicons name="trophy" size={24} color={PODIUM[1]} style={s.coupe} />}
+            <Avatar s={s} C={C} nom={l.nom} taille={i === 0 ? 72 : 56} couleur={couleur} moi={l.moi} />
+            <Text style={[s.podiumNom, l.moi && {color: C.marque}]} numberOfLines={1}>
+              {l.moi ? t('moisVous') : String(l.nom ?? '')}
             </Text>
-            <Text style={styles.palmaresLigne}>{t('jeuxRecord', {n: entierJeu(r.score)})}</Text>
+            <Text style={s.podiumPoints} numberOfLines={1}>
+              {t('moisPoints', {n: formaterNombre(l.points)})}
+            </Text>
+            {avecScore && (
+              <Text style={s.podiumScore} numberOfLines={1}>
+                {t('moisScore', {n: formaterNombre(l.score)})}
+              </Text>
+            )}
+            <View style={[s.marche, {height: marche, backgroundColor: couleur}]}>
+              <Text style={[s.marcheRang, i === 0 && {fontSize: 40}]}>{rang}</Text>
+            </View>
           </View>
         );
       })}
@@ -220,94 +372,139 @@ function Palmares({palmares, t}) {
   );
 }
 
-function LigneMois({l, t}) {
-  const medaille = MEDAILLES[l.rang];
+function LigneMois({s, C, l, t, avecScore}) {
   return (
-    <View style={[styles.ligne, l.moi && styles.ligneMoi]}>
-      <View style={styles.rang}>
-        {medaille ? (
-          <Ionicons name="medal" size={22} color={medaille} />
-        ) : (
-          <Text style={styles.rangTexte}>{l.rang}</Text>
-        )}
-      </View>
-      <View style={styles.nomLigne}>
-        <Text style={styles.nom} numberOfLines={1}>
-          {String(l.nom ?? '')}
+    <View style={[s.ligne, l.moi && s.ligneMoi]}>
+      <Text style={s.rangTexte}>{entierJeu(l.rang)}</Text>
+      <Avatar s={s} C={C} nom={l.nom} taille={34} moi={l.moi} />
+      <View style={s.nomBloc}>
+        <Text style={[s.nom, l.moi && {color: C.marque}]} numberOfLines={1}>
+          {l.moi ? t('moisVous') : String(l.nom ?? '')}
         </Text>
-        {l.moi && (
-          <View style={styles.pastille}>
-            <Text style={styles.pastilleTexte}>{t('jeuVous')}</Text>
-          </View>
+        {avecScore && (
+          <Text style={s.scoreLigne} numberOfLines={1}>
+            {t('moisScore', {n: formaterNombre(l.score)})}
+          </Text>
         )}
       </View>
-      <Text style={styles.points}>{t('jeuScore', {n: entierJeu(l.points)})}</Text>
+      <Text style={s.points}>{t('moisPoints', {n: formaterNombre(l.points)})}</Text>
     </View>
   );
 }
 
-export const stylesEncart = StyleSheet.create({
-  carte: {
-    padding: 14, marginBottom: 12, borderRadius: 18, backgroundColor: C.surface,
-    borderWidth: 1, borderColor: C.bordure,
-  },
-  entete: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  titre: {flex: 1, color: C.texte, fontSize: 17, fontWeight: '800'},
-});
+/** Palmarès du livreur, gardé d'un mois sur l'autre : 1res places et record de chaque jeu. */
+function Palmares({s, palmares, t}) {
+  const records = Array.isArray(palmares?.records) ? palmares.records.filter(r => r && typeof r === 'object') : [];
+  const nbTop1 = entierJeu(palmares?.nb_top1);
+  if (records.length === 0 && nbTop1 <= 0) return null;
+  return (
+    <View style={s.palmares}>
+      <Text style={s.palmaresTitre}>{t('moisPalmaresTitre')}</Text>
+      <Text style={s.palmaresLigne}>{t('moisNbTop1', {n: nbTop1})}</Text>
+      {records.map(r => {
+        const jeu = JEUX.find(j => j.jeu === r.jeu);
+        if (!jeu) return null;
+        return (
+          <View key={r.jeu} style={s.palmaresRecord}>
+            <Text style={[s.palmaresLigne, {flex: 1}]} numberOfLines={1}>
+              {t(`${jeu.prefixe}Titre`)}
+            </Text>
+            <Text style={s.palmaresLigne}>{t('jeuxRecord', {n: formaterNombre(r.score)})}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
-const styles = StyleSheet.create({
-  ...stylesEncart,
-  pastilleTemps: {
-    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 8,
-    backgroundColor: C.fond, borderRadius: 10, borderWidth: 1, borderColor: C.bordure,
-    paddingHorizontal: 9, paddingVertical: 4,
+const makeStyles = C => StyleSheet.create({
+  // Tablette : le classement ne s'étire pas sur toute la largeur.
+  bloc: {flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center'},
+  haut: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14},
+  rond: {
+    width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: C.fond, borderWidth: 1, borderColor: C.bord,
   },
-  pastilleTempsTexte: {color: C.texteDoux, fontSize: 12, fontWeight: '700'},
-  centre: {alignItems: 'center', paddingVertical: 18},
-  texte: {color: C.texteDoux, fontSize: 14, lineHeight: 20, marginTop: 10},
-  texteCentre: {color: C.texteDoux, fontSize: 15, marginTop: 8, textAlign: 'center', lineHeight: 21},
-  texteDiscret: {color: C.texteDiscret, fontSize: 12, lineHeight: 17, marginTop: 8},
-  horsLigne: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4},
-  lien: {color: C.marque, fontSize: 14, fontWeight: '700', marginTop: 8},
-  podium: {marginTop: 10},
-  maPlace: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6,
-    paddingVertical: 9, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, borderColor: C.marque,
-    backgroundColor: C.fond,
+  rondActif: {backgroundColor: C.carte},
+  hautTextes: {flex: 1, alignItems: 'center'},
+  titre: {color: C.texte, fontSize: 22, fontWeight: '800'},
+  sousTitre: {color: C.doux, fontSize: 13, marginTop: 1},
+  regles: {backgroundColor: C.carte, borderRadius: 16, padding: 14, marginBottom: 14, gap: 6},
+  reglesTexte: {color: C.doux, fontSize: 13, lineHeight: 19},
+  // « Total » et les 7 vignettes tiennent sur une ligne, même sur un petit écran.
+  onglets: {flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6},
+  total: {
+    height: 36, borderRadius: 18, paddingHorizontal: 14, marginRight: 2, justifyContent: 'center',
+    maxWidth: 110, borderWidth: 1, borderColor: C.bord, backgroundColor: C.fond,
   },
-  maPlaceTexte: {color: C.texte, fontSize: 15, fontWeight: '800'},
-  maPlacePoints: {color: C.texte, fontSize: 14, fontWeight: '700'},
+  totalActif: {backgroundColor: C.bouton, borderColor: C.bouton},
+  totalTexte: {color: C.texte, fontSize: 14, fontWeight: '800'},
+  vignette: {
+    flex: 1, maxWidth: 48, aspectRatio: 1, borderRadius: 12, padding: 2, borderWidth: 2, borderColor: 'transparent',
+  },
+  vignetteActive: {borderColor: C.bouton},
+  vignetteCadre: {flex: 1, borderRadius: 8, overflow: 'hidden'},
+  vignetteImage: {width: '100%', height: '100%'},
+  defile: {flex: 1},
+  contenu: {paddingBottom: 16},
+  suite: {marginTop: 16},
+  centre: {minHeight: 260, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12},
+  texteCentre: {color: C.doux, fontSize: 15, marginTop: 10, textAlign: 'center', lineHeight: 21},
   bouton: {
-    flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', alignSelf: 'center',
-    marginTop: 12, backgroundColor: C.marque, borderRadius: 14, paddingVertical: 11, paddingHorizontal: 20,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: C.bouton, borderRadius: 22,
+    paddingVertical: 11, paddingHorizontal: 20,
   },
-  boutonTexte: {color: C.blanc, fontSize: 15, fontWeight: '700'},
-  voile: {flex: 1, backgroundColor: C.voile, alignItems: 'center', justifyContent: 'center', padding: 24},
-  modale: {width: '100%', maxWidth: 400, maxHeight: '88%', backgroundColor: C.fond, borderRadius: 20, padding: 18},
-  enteteModale: {flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10},
-  titreModale: {flex: 1, color: C.texte, fontSize: 20, fontWeight: '800'},
-  fermer: {
-    width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: C.bordure,
+  boutonCentre: {marginTop: 16},
+  boutonTexte: {color: C.boutonTexte, fontSize: 15, fontWeight: '800'},
+  podium: {
+    flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 10, marginBottom: 8, paddingTop: 14,
+    paddingHorizontal: 12, borderRadius: 24, overflow: 'hidden', backgroundColor: C.marqueClair,
   },
-  liste: {flexGrow: 0},
+  colonne: {flex: 1, alignItems: 'center'},
+  coupe: {marginBottom: 4},
+  podiumNom: {color: C.texte, fontSize: 15, fontWeight: '800', marginTop: 6, maxWidth: '100%'},
+  podiumPoints: {color: C.texte, fontSize: 13, fontWeight: '600', marginTop: 1},
+  podiumScore: {color: C.doux, fontSize: 12, marginTop: 1},
+  marche: {
+    alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: 10,
+    borderTopLeftRadius: 14, borderTopRightRadius: 14,
+  },
+  marcheLibre: {backgroundColor: C.libre},
+  marcheRang: {color: '#FFFFFF', fontSize: 28, fontWeight: '900'},
+  avatar: {alignItems: 'center', justifyContent: 'center'},
+  avatarTexte: {fontWeight: '800'},
   ligne: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10,
-    borderRadius: 12, borderWidth: 1, borderColor: 'transparent', marginBottom: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8, paddingHorizontal: 4,
+    borderBottomWidth: 1, borderBottomColor: C.bord,
   },
-  ligneMoi: {borderColor: C.marque, borderWidth: 2, backgroundColor: C.marqueClair},
-  rang: {width: 30, alignItems: 'center'},
-  rangTexte: {color: C.texteDoux, fontSize: 15, fontWeight: '700'},
-  nomLigne: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6},
-  nom: {color: C.texte, fontSize: 15, fontWeight: '700', flexShrink: 1},
-  pastille: {backgroundColor: C.marque, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2},
-  pastilleTexte: {color: C.blanc, fontSize: 11, fontWeight: '700'},
-  points: {color: C.texte, fontSize: 14, fontWeight: '800'},
+  ligneMoi: {backgroundColor: C.marqueClair, borderRadius: 14, borderBottomColor: 'transparent'},
+  rangTexte: {minWidth: 24, color: C.doux, fontSize: 15, fontWeight: '800', textAlign: 'center'},
+  nomBloc: {flex: 1},
+  nom: {color: C.texte, fontSize: 15, fontWeight: '800'},
+  scoreLigne: {color: C.doux, fontSize: 12, marginTop: 1},
+  points: {color: C.texte, fontSize: 15, fontWeight: '800'},
+  // Barre collée au bas de la fenêtre, d'un bord à l'autre (marges de la fenêtre : 16).
+  maPlace: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: -16, paddingTop: 14, paddingBottom: 12,
+    paddingHorizontal: 16, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: C.fond,
+    shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: {width: 0, height: -4}, elevation: 12,
+  },
+  maPlaceRang: {
+    minWidth: 44, height: 44, borderRadius: 22, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
+    maxWidth: 72, backgroundColor: C.marque,
+  },
+  maPlaceRangTexte: {color: '#FFFFFF', fontSize: 18, fontWeight: '900'},
+  jauge: {height: 6, borderRadius: 3, marginTop: 6, marginBottom: 3, overflow: 'hidden', backgroundColor: C.marqueClair},
+  jaugePleine: {height: 6, borderRadius: 3, backgroundColor: C.marque},
+  maPlaceTextes: {flex: 1},
+  maPlaceTitre: {color: C.texte, fontSize: 15, fontWeight: '800'},
+  maPlaceDetail: {color: C.doux, fontSize: 12, lineHeight: 16, marginTop: 1},
+  maPlaceInvite: {flex: 1, color: C.texte, fontSize: 14, lineHeight: 19, fontWeight: '700'},
   palmares: {
-    marginTop: 10, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 12,
-    borderWidth: 1, borderColor: C.bordure, backgroundColor: C.surface,
+    marginTop: 12, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 14,
+    borderWidth: 1, borderColor: C.bord, backgroundColor: C.carte,
   },
   palmaresTitre: {color: C.texte, fontSize: 15, fontWeight: '800', marginBottom: 4},
   palmaresRecord: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  palmaresLigne: {color: C.texteDoux, fontSize: 14, lineHeight: 20},
+  palmaresLigne: {color: C.doux, fontSize: 14, lineHeight: 20},
 });
