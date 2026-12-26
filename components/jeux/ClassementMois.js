@@ -150,6 +150,14 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer, re
   }
   const maLigne = lignes.find(l => l.moi);
   maPlace = maPlace || maLigne || null;
+  // Record du téléphone, du palmarès ou du mois : le plus grand (le téléphone
+  // n'a plus rien après une réinstallation).
+  const duPalmares = ongletJeu && Array.isArray(donnees?.palmares?.records)
+    ? donnees.palmares.records.find(r => r?.jeu === ongletJeu.jeu)
+    : null;
+  const record = ongletJeu
+    ? Math.max(...[records?.[ongletJeu.jeu], duPalmares?.score, maPlace?.score, maLigne?.score].map(n => entierJeu(n)))
+    : 0;
   const placesLibres = [];
   for (let r = Math.max(3, lignes.length) + 1; r <= PLACES_AFFICHEES; r++) placesLibres.push(r);
   const temps = texteTempsRestant(t, donnees?.fin);
@@ -261,8 +269,8 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer, re
           <>
             {ongletJeu && (
               <Affiche s={styles} jeu={ongletJeu} titre={t(`${ongletJeu.prefixe}Titre`)}>
-                {entierJeu(records?.[ongletJeu.jeu]) > 0
-                  ? t('jeuxRecord', {n: formaterNombre(records[ongletJeu.jeu])})
+                {record > 0
+                  ? t('jeuxRecord', {n: formaterNombre(record)})
                   : t('jeuxPasEncoreJoue')}
               </Affiche>
             )}
