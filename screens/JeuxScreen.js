@@ -12,8 +12,8 @@
  * L'ordre vient du compteur local `CLE_USAGE` (égalité : ordre de JEUX).
  * Boutons en texte seul, sans flèche ni icône.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Switch, Image, Modal, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, Switch, Image, Modal, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -87,6 +87,8 @@ export default function JeuxScreen({ navigation }) {
   const [son, setSon] = useState(reglagesSon());
   const [mois, setMois] = useState({ charge: true, erreur: false, donnees: null });
   const [details, setDetails] = useState(false);
+  // Retour d'Android dans le classement : d'abord du jeu ouvert au résumé.
+  const retourClassementRef = useRef(null);
 
   useEffect(() => { chargerReglagesSon().then((r) => setSon(r)); }, []);
   const basculer = useCallback((cle, v) => {
@@ -224,11 +226,11 @@ export default function JeuxScreen({ navigation }) {
         <Text style={s.intro}>{t('jeuxIntro')}</Text>
       </ScrollView>
 
-      <Modal visible={details} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDetails(false)}>
+      <Modal visible={details} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!(Platform.OS === 'android' && retourClassementRef.current?.())) setDetails(false); }}>
         {/* Marges mesurées dans la fenêtre elle-même (feuille iPhone, plein écran Android). */}
         <SafeAreaProvider>
-          <SafeAreaView edges={['top', 'bottom']} style={s.fenetre}>
-            <ClassementMois etat={mois} onRecharger={() => chargerMois()} onFermer={() => setDetails(false)} onJouer={jouerDepuisClassement} records={records} />
+          <SafeAreaView edges={['bottom']} style={s.fenetre}>
+            <ClassementMois etat={mois} onRecharger={() => chargerMois()} onFermer={() => setDetails(false)} onJouer={jouerDepuisClassement} records={records} retourRef={retourClassementRef} />
           </SafeAreaView>
         </SafeAreaProvider>
       </Modal>
@@ -264,7 +266,7 @@ function makeStyles(c, dark) {
     nomJeu: { color: m.texte, fontSize: 13, lineHeight: 17, fontWeight: '800', textAlign: 'center', marginTop: 7 },
     recordJeu: { color: m.doux, fontSize: 12, textAlign: 'center', marginTop: 2 },
     intro: { color: m.doux, fontSize: 13, lineHeight: 19, marginTop: 14, textAlign: 'center' },
-    fenetre: { flex: 1, backgroundColor: m.fond, paddingHorizontal: 16, paddingTop: 16 },
+    fenetre: { flex: 1, backgroundColor: m.fond },
     reglages: { borderRadius: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: m.bord },
     ligneReglage: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
     separateur: { borderTopWidth: 1, borderTopColor: m.bord },
