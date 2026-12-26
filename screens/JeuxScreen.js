@@ -228,7 +228,7 @@ export default function JeuxScreen({ navigation }) {
         {/* Marges mesurées dans la fenêtre elle-même (feuille iPhone, plein écran Android). */}
         <SafeAreaProvider>
           <SafeAreaView edges={['top', 'bottom']} style={s.fenetre}>
-            <ClassementMois etat={mois} onRecharger={() => chargerMois()} onFermer={() => setDetails(false)} onJouer={jouerDepuisClassement} />
+            <ClassementMois etat={mois} onRecharger={() => chargerMois()} onFermer={() => setDetails(false)} onJouer={jouerDepuisClassement} records={records} />
           </SafeAreaView>
         </SafeAreaProvider>
       </Modal>

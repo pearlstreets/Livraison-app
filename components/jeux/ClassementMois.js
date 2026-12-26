@@ -2,7 +2,7 @@
  * Classement du mois des mini-jeux (fenêtre ouverte depuis l'écran Mini-jeux),
  * même présentation qu'AppUser (src/components/jeux/ClassementMois.js, 26/12/2026).
  *
- *   <ClassementMois etat={etat} onRecharger={charger} onFermer={fermer} onJouer={jouer} />
+ *   <ClassementMois etat={etat} onRecharger={charger} onFermer={fermer} onJouer={jouer} records={records} />
  *
  * `etat` : {charge, erreur, donnees} où `donnees` est la réponse de
  * GET driver/jeux/classement-mois/ (deliveryService.getClassementMoisJeux).
@@ -25,6 +25,10 @@ import {formaterNombre} from '../BandeauClassement';
 const PODIUM = {1: '#F5B301', 2: '#9CA3AF', 3: '#CD7F32'};
 // Les points vont de 5 en 5 : à égalité, le premier arrivé reste devant.
 const PAS_POINTS = 5;
+// Points d'une place à un jeu : 100 au 1er, 5 de moins à chaque place.
+const pointsPlace = rang => Math.max(0, 100 - PAS_POINTS * (rang - 1));
+// Places toujours affichées : celles que personne n'a prises sont « À prendre ».
+const PLACES_AFFICHEES = 10;
 
 /** Couleurs de l'écran Mini-jeux et de son classement, en clair ou en sombre. */
 export function couleursMenuJeux(c, dark) {
@@ -40,7 +44,6 @@ export function couleursMenuJeux(c, dark) {
     // Bouton principal : noir en clair, blanc en sombre.
     bouton: dark ? '#FFFFFF' : '#111111',
     boutonTexte: dark ? '#111111' : '#FFFFFF',
-    libre: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
   };
 }
 
@@ -126,7 +129,7 @@ function pointsPourMonter(lignes, maPlace) {
   return Math.max(0, entierJeu(devant.points) - entierJeu(maPlace.points)) + PAS_POINTS;
 }
 
-export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
+export default function ClassementMois({etat, onRecharger, onFermer, onJouer, records}) {
   const {t} = useLanguage();
   const {colors, dark} = useTheme();
   const C = useMemo(() => couleursMenuJeux(colors, dark), [colors, dark]);
@@ -147,6 +150,8 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
   }
   const maLigne = lignes.find(l => l.moi);
   maPlace = maPlace || maLigne || null;
+  const placesLibres = [];
+  for (let r = Math.max(3, lignes.length) + 1; r <= PLACES_AFFICHEES; r++) placesLibres.push(r);
   const temps = texteTempsRestant(t, donnees?.fin);
   const jouer = () => onJouer?.(ongletJeu ? ongletJeu.jeu : null);
 
@@ -180,7 +185,7 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
             {t('jeuClassement')}
           </Text>
           <Text style={styles.sousTitre} numberOfLines={1}>
-            {ongletJeu ? `${t(`${ongletJeu.prefixe}Titre`)} · ${temps}` : temps}
+            {temps}
           </Text>
         </View>
         <Pressable
@@ -252,19 +257,21 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
           </View>
         )}
 
-        {donnees && lignes.length === 0 && (
-          <View style={styles.centre}>
-            <Ionicons name="trophy-outline" size={40} color={PODIUM[1]} />
-            <Text style={styles.texteCentre}>{t(ongletJeu ? 'moisVideJeu' : 'moisVide')}</Text>
-            <Bouton s={styles} onPress={jouer} libelle={t('jeuJouer')} style={styles.boutonCentre} />
-          </View>
-        )}
-
-        {donnees && lignes.length > 0 && (
+        {donnees && (
           <>
+            {ongletJeu && (
+              <Affiche s={styles} jeu={ongletJeu} titre={t(`${ongletJeu.prefixe}Titre`)}>
+                {entierJeu(records?.[ongletJeu.jeu]) > 0
+                  ? t('jeuxRecord', {n: formaterNombre(records[ongletJeu.jeu])})
+                  : t('jeuxPasEncoreJoue')}
+              </Affiche>
+            )}
             <Podium s={styles} C={C} lignes={lignes.slice(0, 3)} t={t} avecScore={!!ongletJeu} />
             {lignes.slice(3).map((l, i) => (
               <LigneMois s={styles} C={C} key={`${l.rang}-${l.nom}-${i}`} l={l} t={t} avecScore={!!ongletJeu} />
+            ))}
+            {placesLibres.map(rang => (
+              <LigneLibre s={styles} C={C} key={`libre-${rang}`} rang={rang} t={t} avecPoints={!!ongletJeu} />
             ))}
           </>
         )}
@@ -274,7 +281,7 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
         </View>
       </ScrollView>
 
-      {donnees && lignes.length > 0 && (
+      {donnees && (
         <View style={styles.maPlace}>
           <View style={styles.maPlaceFond} />
           {maPlace ? (
@@ -328,7 +335,7 @@ function Bouton({s, onPress, libelle, style}) {
 
 /**
  * Podium du top 3 : 2e à gauche, 1er au centre (plus haut), 3e à droite, la
- * place écrite en grand sur chaque marche. Marche encore libre : grise.
+ * place écrite en grand sur chaque marche. Place libre : « À prendre ».
  */
 const MARCHES = {1: 92, 2: 66, 3: 48};
 function Podium({s, C, lignes, t, avecScore}) {
@@ -340,10 +347,23 @@ function Podium({s, C, lignes, t, avecScore}) {
         const marche = MARCHES[i + 1];
         const couleur = PODIUM[rang] || PODIUM[3];
         if (!l) {
+          const taille = i === 0 ? 72 : 56;
           return (
             <View key={`libre-${i}`} style={s.colonne}>
-              <View style={[s.marche, s.marcheLibre, {height: marche}]}>
-                <Text style={[s.marcheRang, {color: C.discret}]}>{rang}</Text>
+              {i === 0 && <Ionicons name="trophy" size={24} color={PODIUM[1]} style={s.coupe} />}
+              <View style={[s.avatar, s.avatarLibre, {width: taille, height: taille, borderRadius: taille / 2, borderColor: couleur}]}>
+                <Text style={[s.avatarTexte, {fontSize: Math.round(taille * 0.4), color: couleur}]}>?</Text>
+              </View>
+              <Text style={s.podiumNom} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {t('moisAPrendre')}
+              </Text>
+              {avecScore && (
+                <Text style={s.podiumPoints} numberOfLines={1}>
+                  {t('moisPoints', {n: pointsPlace(rang)})}
+                </Text>
+              )}
+              <View style={[s.marche, {height: marche, backgroundColor: couleur}]}>
+                <Text style={[s.marcheRang, i === 0 && {fontSize: 40}]}>{rang}</Text>
               </View>
             </View>
           );
@@ -369,6 +389,39 @@ function Podium({s, C, lignes, t, avecScore}) {
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/** Image du jeu de l'onglet ouvert, avec son nom et le record du joueur. */
+function Affiche({s, jeu, titre, children}) {
+  return (
+    <View style={[s.affiche, {backgroundColor: jeu.couleur}]}>
+      <Image source={jeu.grande || jeu.image} style={s.afficheImage} resizeMode="cover" />
+      <View style={s.afficheTextes}>
+        <Text style={s.afficheTitre} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {titre}
+        </Text>
+        <Text style={s.afficheRecord} numberOfLines={1}>
+          {children}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Place que personne n'a encore prise, avec les points qu'elle rapporte. */
+function LigneLibre({s, C, rang, t, avecPoints}) {
+  return (
+    <View style={s.ligne}>
+      <Text style={s.rangTexte}>{rang}</Text>
+      <View style={[s.avatar, s.avatarLibre, s.avatarLibreLigne]}>
+        <Text style={[s.avatarTexte, {fontSize: 14, color: C.discret}]}>?</Text>
+      </View>
+      <Text style={[s.nom, s.nomLibre]} numberOfLines={1}>
+        {t('moisAPrendre')}
+      </Text>
+      {avecPoints && <Text style={[s.points, {color: C.discret}]}>{t('moisPoints', {n: pointsPlace(rang)})}</Text>}
     </View>
   );
 }
@@ -470,10 +523,17 @@ const makeStyles = C => StyleSheet.create({
     alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginTop: 10,
     borderTopLeftRadius: 14, borderTopRightRadius: 14,
   },
-  marcheLibre: {backgroundColor: C.libre},
   marcheRang: {color: '#FFFFFF', fontSize: 28, fontWeight: '900'},
   avatar: {alignItems: 'center', justifyContent: 'center'},
   avatarTexte: {fontWeight: '800'},
+  avatarLibre: {borderWidth: 2, borderStyle: 'dashed', backgroundColor: C.fond},
+  avatarLibreLigne: {width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: C.discret},
+  nomLibre: {flex: 1, color: C.doux, fontWeight: '600'},
+  affiche: {height: 150, borderRadius: 24, overflow: 'hidden', marginTop: 8, justifyContent: 'flex-end'},
+  afficheImage: {position: 'absolute', top: 0, left: 0, width: '100%', height: '100%'},
+  afficheTextes: {paddingHorizontal: 16, paddingVertical: 10, backgroundColor: 'rgba(0,0,0,0.55)'},
+  afficheTitre: {color: '#FFFFFF', fontSize: 19, fontWeight: '800'},
+  afficheRecord: {color: '#FFFFFF', fontSize: 13, fontWeight: '600', marginTop: 1},
   ligne: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8, paddingHorizontal: 4,
     borderBottomWidth: 1, borderBottomColor: C.bord,
