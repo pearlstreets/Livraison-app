@@ -9,7 +9,8 @@
  *   JSON qui porte au moins `meilleurScore` (lu par l'écran Mini-jeux).
  * - lireMeilleurScore(jeu, idUser) : record local d'un jeu, 0 si rien ou abîmé
  *   (inclut le record des anciennes versions du livreur, utils/jeuxRecords.js).
- * - JEUX : liste des jeux pour le hub (route, icône Ionicons, couleur).
+ * - JEUX : liste des jeux pour le hub (route, icône Ionicons, couleur, `image` carrée
+ *   et `grande` 1040 × 600 pour le jeu mis en avant).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../contexts/AuthContext';
@@ -34,14 +35,14 @@ export const COULEURS_JEUX = {
 };
 
 export const JEUX = [
-  {jeu: 'toits', image: require('../../assets/images/jeux/toits.webp'), route: 'JeuToits', prefixe: 'jeuxToits', icone: 'home', couleur: '#B8613A'},
-  {jeu: 'slalom', image: require('../../assets/images/jeux/slalom.webp'), route: 'JeuSlalom', prefixe: 'jeuxSlalom', icone: 'bicycle', couleur: '#2F80ED'},
-  {jeu: 'drone', image: require('../../assets/images/jeux/drone.webp'), route: 'JeuDrone', prefixe: 'jeuxDrone', icone: 'airplane', couleur: '#2D7FF9'},
+  {jeu: 'toits', image: require('../../assets/images/jeux/toits.webp'), grande: require('../../assets/images/jeux/grand/toits.webp'), route: 'JeuToits', prefixe: 'jeuxToits', icone: 'home', couleur: '#B8613A'},
+  {jeu: 'slalom', image: require('../../assets/images/jeux/slalom.webp'), grande: require('../../assets/images/jeux/grand/slalom.webp'), route: 'JeuSlalom', prefixe: 'jeuxSlalom', icone: 'bicycle', couleur: '#2F80ED'},
+  {jeu: 'drone', image: require('../../assets/images/jeux/drone.webp'), grande: require('../../assets/images/jeux/grand/drone.webp'), route: 'JeuDrone', prefixe: 'jeuxDrone', icone: 'airplane', couleur: '#2D7FF9'},
   // « Colis express » (basket) retiré de la liste le 15/11 à la demande du user.
-  {jeu: 'pile', image: require('../../assets/images/jeux/pile.webp'), route: 'JeuPile', prefixe: 'jeuxPile', icone: 'layers', couleur: '#8E44AD'},
-  {jeu: 'sommet', image: require('../../assets/images/jeux/sommet.webp'), route: 'JeuSommet', prefixe: 'jeuxSommet', icone: 'business', couleur: '#2F80ED'},
-  {jeu: 'coupe', image: require('../../assets/images/jeux/coupe.webp'), route: 'JeuCoupe', prefixe: 'jeuxCoupe', icone: 'cut', couleur: '#E74C3C'},
-  {jeu: 'memoire', image: require('../../assets/images/jeux/memoire.webp'), route: 'JeuMemoire', prefixe: 'jeuxMemoire', icone: 'albums', couleur: '#8E44AD'},
+  {jeu: 'pile', image: require('../../assets/images/jeux/pile.webp'), grande: require('../../assets/images/jeux/grand/pile.webp'), route: 'JeuPile', prefixe: 'jeuxPile', icone: 'layers', couleur: '#8E44AD'},
+  {jeu: 'sommet', image: require('../../assets/images/jeux/sommet.webp'), grande: require('../../assets/images/jeux/grand/sommet.webp'), route: 'JeuSommet', prefixe: 'jeuxSommet', icone: 'business', couleur: '#2F80ED'},
+  {jeu: 'coupe', image: require('../../assets/images/jeux/coupe.webp'), grande: require('../../assets/images/jeux/grand/coupe.webp'), route: 'JeuCoupe', prefixe: 'jeuxCoupe', icone: 'cut', couleur: '#E74C3C'},
+  {jeu: 'memoire', image: require('../../assets/images/jeux/memoire.webp'), grande: require('../../assets/images/jeux/grand/memoire.webp'), route: 'JeuMemoire', prefixe: 'jeuxMemoire', icone: 'albums', couleur: '#8E44AD'},
 ];
 
 /** Compte du livreur : id (null sans compte) et connecté ou non. */
