@@ -15,7 +15,7 @@
  * Suit le mode clair ou sombre. Même présentation qu'AppUser.
  */
 import React, {useEffect, useMemo, useState} from 'react';
-import {ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useLanguage} from '../../contexts/LanguageContext';
@@ -25,6 +25,8 @@ import {COULEURS_JEUX, JEUX, entierJeu} from '../../utils/jeux/commun';
 import {finMoisParis} from '../../utils/jeux/useEnvoiRecord';
 import {dirIcon} from '../../lib/rtl';
 import {formaterNombre} from '../BandeauClassement';
+
+const FOND_PLACE = require('../../assets/images/jeux/fond-place.webp');
 
 // Couleurs du podium (or, argent, bronze).
 const PODIUM = {1: '#F5B301', 2: '#9CA3AF', 3: '#CD7F32'};
@@ -138,7 +140,7 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer, re
   const {colors, dark} = useTheme();
   const C = useMemo(() => couleursMenuJeux(colors, dark), [colors, dark]);
   const s = useMemo(() => makeStyles(C), [C]);
-  const margeHaut = useSafeAreaInsets().top + 16;
+  const margeHaut = useSafeAreaInsets().top + (Platform.OS === 'ios' ? 8 : 16);
   const [onglet, setOnglet] = useState(null);
   const donnees = etat?.donnees;
   const pret = !!donnees;
@@ -227,6 +229,7 @@ function VueResume({s, C, t, donnees, records, temps, margeHaut, onOuvrir, onFer
       contentContainerStyle={[s.contenu, {paddingTop: margeHaut}]}
       showsVerticalScrollIndicator={false}>
       <View style={s.haut}>
+        <Rond s={s} C={C} icone="close" onPress={onFermer} libelle={t('jeuFermer')} />
         <View style={s.hautTextes}>
           <Text style={s.titre} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             {t('jeuClassement')}
@@ -241,7 +244,6 @@ function VueResume({s, C, t, donnees, records, temps, margeHaut, onOuvrir, onFer
           ouvert={reglesOuvertes}
           libelle={t('moisBaremeCourt')}
         />
-        <Rond s={s} C={C} icone="close" onPress={onFermer} libelle={t('jeuFermer')} />
       </View>
 
       {reglesOuvertes && (
@@ -301,11 +303,21 @@ function VueResume({s, C, t, donnees, records, temps, margeHaut, onOuvrir, onFer
   );
 }
 
-/** Carte sombre : place du joueur en très grand, ses points et ce qui manque pour monter. */
+/** Fond de la carte « Votre place » : violet vers orange (image : cette app n'a pas de dégradé). */
+function FondMaPlace({s, children}) {
+  return (
+    <View style={s.maPlace}>
+      <Image source={FOND_PLACE} style={s.maPlaceFond} resizeMode="stretch" />
+      {children}
+    </View>
+  );
+}
+
+/** Carte colorée : place du joueur en très grand, ses points et ce qui manque pour monter. */
 function MaPlace({s, C, t, maPlace, manque, onJouer}) {
   if (!maPlace) {
     return (
-      <View style={s.maPlace}>
+      <FondMaPlace s={s}>
         <Text style={s.maPlaceInvite}>{t('moisPasClasseTexte')}</Text>
         <Pressable
           onPress={onJouer}
@@ -315,12 +327,12 @@ function MaPlace({s, C, t, maPlace, manque, onJouer}) {
             {t('jeuJouer')}
           </Text>
         </Pressable>
-      </View>
+      </FondMaPlace>
     );
   }
   const points = entierJeu(maPlace.points);
   return (
-    <View style={s.maPlace}>
+    <FondMaPlace s={s}>
       <View style={s.maPlaceLigne}>
         <View style={s.maPlaceGauche}>
           <Text style={s.maPlaceTitre} numberOfLines={1}>
@@ -346,7 +358,7 @@ function MaPlace({s, C, t, maPlace, manque, onJouer}) {
           <View style={[s.jaugePleine, {width: `${Math.round((points / (points + manque)) * 100)}%`}]} />
         </View>
       )}
-    </View>
+    </FondMaPlace>
   );
 }
 
@@ -606,9 +618,9 @@ const makeStyles = C => StyleSheet.create({
   // Tablette : le contenu ne s'étire pas sur toute la largeur.
   contenu: {width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 24},
   haut: {flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16},
-  hautTextes: {flex: 1},
-  titre: {color: C.texte, fontSize: 28, fontWeight: '900', textAlign: 'left'},
-  sousTitre: {color: C.doux, fontSize: 14, marginTop: 1, textAlign: 'left'},
+  hautTextes: {flex: 1, alignItems: 'center'},
+  titre: {color: C.texte, fontSize: 22, fontWeight: '800', textAlign: 'center'},
+  sousTitre: {color: C.doux, fontSize: 13, marginTop: 1, textAlign: 'center'},
   rond: {
     width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
     backgroundColor: C.fond, borderWidth: 1, borderColor: C.bord,
@@ -629,16 +641,17 @@ const makeStyles = C => StyleSheet.create({
   boutonTexte: {color: C.boutonTexte, fontSize: 16, fontWeight: '800'},
 
   // Votre place
-  maPlace: {borderRadius: 26, padding: 20, backgroundColor: '#16182B'},
+  maPlace: {borderRadius: 26, padding: 20, overflow: 'hidden', backgroundColor: '#A32FB0'},
+  maPlaceFond: {position: 'absolute', top: 0, left: 0, width: '100%', height: '100%'},
   maPlaceLigne: {flexDirection: 'row', alignItems: 'flex-end', gap: 12},
   maPlaceGauche: {flex: 1},
-  maPlaceTitre: {color: 'rgba(255,255,255,0.75)', fontSize: 14, fontWeight: '600', textAlign: 'left'},
+  maPlaceTitre: {color: '#FFFFFF', fontSize: 14, fontWeight: '600', textAlign: 'left'},
   maPlaceRang: {color: '#FFFFFF', fontSize: 58, lineHeight: 66, fontWeight: '900', textAlign: 'left'},
   maPlaceDroite: {maxWidth: '55%', alignItems: 'flex-end', paddingBottom: 8},
   maPlacePoints: {color: '#FFFFFF', fontSize: 23, fontWeight: '900'},
-  maPlaceDetail: {color: 'rgba(255,255,255,0.75)', fontSize: 13, lineHeight: 17, marginTop: 3, textAlign: 'right'},
-  jauge: {height: 8, borderRadius: 4, marginTop: 12, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.18)'},
-  jaugePleine: {height: 8, borderRadius: 4, backgroundColor: C.marque},
+  maPlaceDetail: {color: '#FFFFFF', fontSize: 13, lineHeight: 17, marginTop: 3, textAlign: 'right'},
+  jauge: {height: 8, borderRadius: 4, marginTop: 12, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.3)'},
+  jaugePleine: {height: 8, borderRadius: 4, backgroundColor: '#FFFFFF'},
   maPlaceInvite: {color: '#FFFFFF', fontSize: 18, lineHeight: 25, fontWeight: '800', textAlign: 'left'},
   boutonClair: {
     alignItems: 'center', justifyContent: 'center', marginTop: 16, borderRadius: 24, paddingVertical: 13,
