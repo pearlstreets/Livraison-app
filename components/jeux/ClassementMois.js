@@ -276,6 +276,7 @@ export default function ClassementMois({etat, onRecharger, onFermer, onJouer}) {
 
       {donnees && lignes.length > 0 && (
         <View style={styles.maPlace}>
+          <View style={styles.maPlaceFond} />
           {maPlace ? (
             <>
               <View style={styles.maPlaceRang}>
@@ -489,6 +490,8 @@ const makeStyles = C => StyleSheet.create({
     paddingHorizontal: 16, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: C.fond,
     shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: {width: 0, height: -4}, elevation: 12,
   },
+  // Prolonge la barre sous la marge de l'écran, sinon son ombre se voit dessous.
+  maPlaceFond: {position: 'absolute', top: '100%', left: 0, right: 0, height: 80, backgroundColor: C.fond},
   maPlaceRang: {
     minWidth: 44, height: 44, borderRadius: 22, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
     maxWidth: 72, backgroundColor: C.marque,
