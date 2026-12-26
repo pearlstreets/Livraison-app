@@ -976,7 +976,7 @@ const translations = {
     courseGain: 'Gain course',
     problemResolved: 'Problème résolu',
     problemReported: 'Problème signalé',
-    openTicket: 'Open ticket',
+    openTicket: 'Ouvrir un ticket',
     reportProblem: 'Signaler un problème',
     needHelp: 'Besoin d\'aide avec cette course ?',
 
