@@ -20,6 +20,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useLanguage} from '../../contexts/LanguageContext';
 import {useTheme} from '../../contexts/ThemeContext';
+import {useAuth} from '../../contexts/AuthContext';
 import {COULEURS_JEUX, JEUX, entierJeu} from '../../utils/jeux/commun';
 import {finMoisParis} from '../../utils/jeux/useEnvoiRecord';
 import {dirIcon} from '../../lib/rtl';
@@ -103,18 +104,6 @@ export function texteTempsRestant(t, finIso) {
 function texteRang(t, rang) {
   const n = entierJeu(rang);
   return n === 1 ? t('moisRangUn') : t('jeuxRang', {n});
-}
-
-// Un ton doux par joueur (toujours le même pour un même nom) : la liste se lit
-// d'un coup d'œil, sans rond gris partout.
-const TONS = [
-  ['#FFE4D1', '#9A4A12'], ['#DCEBFF', '#1F4E8C'], ['#E3F5E1', '#2C6B2F'],
-  ['#F1E4FF', '#62369C'], ['#FFE1E8', '#9B2C4B'], ['#DDF4F4', '#1C6464'],
-];
-function tonJoueur(nom) {
-  let n = 0;
-  for (const c of String(nom ?? '')) n = (n * 31 + c.codePointAt(0)) % 9973;
-  return TONS[n % TONS.length];
 }
 
 /** Points à gagner pour passer devant la place juste au-dessus, 0 si inconnu. */
@@ -365,7 +354,7 @@ function MaPlace({s, C, t, maPlace, manque, onJouer}) {
 function CarteTete({s, C, t, rang, l}) {
   return (
     <View style={[s.carteTete, l?.moi && s.carteTeteMoi]}>
-      {l ? <Avatar s={s} C={C} nom={l.nom} taille={50} medaille={PODIUM[rang]} /> : <AvatarLibre s={s} C={C} rang={rang} taille={50} />}
+      {l ? <Avatar s={s} C={C} l={l} taille={50} medaille={PODIUM[rang]} /> : <AvatarLibre s={s} C={C} rang={rang} taille={50} />}
       <Text style={[s.carteTeteNom, l?.moi && s.nomMoi]} numberOfLines={1} adjustsFontSizeToFit={!l} minimumFontScale={0.75}>
         {l ? (l.moi ? t('moisVous') : String(l.nom ?? '')) : t('moisAPrendre')}
       </Text>
@@ -536,7 +525,7 @@ function CarteJoueur({s, C, t, rang, l}) {
   }
   return (
     <View style={[s.joueur, {backgroundColor: l.moi ? C.marqueClair : C.sombre ? C.carte : TEINTES[rang]}]}>
-      <Avatar s={s} C={C} nom={l.nom} taille={52} medaille={PODIUM[rang]} />
+      <Avatar s={s} C={C} l={l} taille={52} medaille={PODIUM[rang]} />
       <View style={s.jeuTextes}>
         <Text style={[s.joueurNom, l.moi && s.nomMoi]} numberOfLines={1}>
           {l.moi ? t('moisVous') : String(l.nom ?? '')}
@@ -554,7 +543,7 @@ function LigneMois({s, C, l, t, avecScore}) {
   return (
     <View style={[s.ligne, l.moi && s.ligneMoi]}>
       <Text style={s.rangTexte}>{entierJeu(l.rang)}</Text>
-      <Avatar s={s} C={C} nom={l.nom} taille={36} />
+      <Avatar s={s} C={C} l={l} taille={36} />
       <View style={s.jeuTextes}>
         <Text style={[s.nom, l.moi && s.nomMoi]} numberOfLines={1}>
           {l.moi ? t('moisVous') : String(l.nom ?? '')}
@@ -570,14 +559,34 @@ function LigneMois({s, C, l, t, avecScore}) {
   );
 }
 
-/** Avatar rond aux initiales, plein de la couleur de la médaille pour le top 3. */
-function Avatar({s, C, nom, taille, medaille}) {
-  const [fond, encre] = tonJoueur(nom);
+/**
+ * Le livreur voit sa photo sur ses lignes ; les autres, leurs initiales (leur
+ * photo est une pièce de leur dossier, jamais envoyée ici). Fond blanc et filet
+ * de la couleur de la médaille (top 3) ou gris.
+ */
+function Avatar({s, C, l, taille, medaille}) {
+  const {user} = useAuth();
+  const [illisible, setIllisible] = useState(false);
+  const photo = l.moi && !illisible ? user?.photo : null;
+  const bord = medaille ? 3 : 1.5;
   return (
-    <View style={[s.avatar, {width: taille, height: taille, borderRadius: taille / 2, backgroundColor: medaille || fond}]}>
-      <Text style={[s.avatarTexte, {fontSize: Math.round(taille * 0.36), color: medaille ? '#FFFFFF' : encre}]} numberOfLines={1}>
-        {initiales(nom)}
-      </Text>
+    <View
+      style={[
+        s.avatar, s.avatarJoueur,
+        {width: taille, height: taille, borderRadius: taille / 2, borderWidth: bord, borderColor: medaille || C.bord},
+      ]}>
+      {photo ? (
+        <Image
+          source={{uri: photo}}
+          style={{width: taille - bord * 2, height: taille - bord * 2}}
+          resizeMode="cover"
+          onError={() => setIllisible(true)}
+        />
+      ) : (
+        <Text style={[s.avatarTexte, {fontSize: Math.round(taille * 0.36), color: C.texte}]} numberOfLines={1}>
+          {initiales(l.nom)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -689,6 +698,7 @@ const makeStyles = C => StyleSheet.create({
   nomMoi: {color: C.orange},
 
   avatar: {alignItems: 'center', justifyContent: 'center'},
+  avatarJoueur: {backgroundColor: C.sombre ? C.carte : '#FFFFFF', overflow: 'hidden'},
   avatarTexte: {fontWeight: '800'},
   avatarLibre: {borderWidth: 2, borderStyle: 'dashed'},
   ligne: {
