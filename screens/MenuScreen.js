@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert, Modal, FlatList, Linking, Share, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Image, Alert, Linking, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +7,7 @@ import { dirIcon } from '../lib/rtl';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import PageLangue from '../components/PageLangue';
 import { useCurrency } from '../contexts/CurrencyContext';
 import { useFocusEffect } from '@react-navigation/native';
 import { isSameDay } from '../lib/i18nFormat';
@@ -40,10 +41,9 @@ export default function MenuScreen({ navigation }) {
   const { user, logout, deleteAccount, warnings, accountActive, rating, totalDeliveries, reactivateAccount, weeklyEarnings, isOnline, getUnreadTicketCount, getUnreadOpportunitiesCount, refreshTickets, refreshOpportunities } = useAuth();
   const { mode, cycleMode, dark, colors } = useTheme();
   const s = useMemo(() => makeStyles(dark, colors), [dark, colors]);
-  const { t, lang, setLang, LANGUAGES } = useLanguage();
+  const { t, lang, LANGUAGES } = useLanguage();
   const { fmtPrice } = useCurrency();
   const [langModal, setLangModal] = useState(false);
-  const [pendingLang, setPendingLang] = useState(lang);
   const scrollRef = useRef(null);
   useFocusEffect(useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -290,7 +290,7 @@ export default function MenuScreen({ navigation }) {
       <View style={s.divider} />
 
       <View style={s.section}>
-        <Pressable style={s.menuItem} onPress={() => { setPendingLang(lang); setLangModal(true); }}>
+        <Pressable style={s.menuItem} onPress={() => setLangModal(true)}>
           <Ionicons name="language-outline" size={22} color={colors.text} style={{ marginRight: 14 }} />
           <Text style={[s.menuLabel, { color: colors.text }]}>{t('language')}</Text>
           <Text style={s.langCurrent} numberOfLines={1}>{currentLang ? `${currentLang.flag} ${currentLang.native}` : lang}</Text>
@@ -307,38 +307,7 @@ export default function MenuScreen({ navigation }) {
       </View>
 
       {/* Modal Langue */}
-      <Modal visible={langModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLangModal(false)}>
-        <View style={s.langModalContainer}>
-          <View style={[s.langModalHeader, Platform.OS === 'android' && { paddingTop: insets.top + 8 }]}>
-            <Pressable onPress={() => setLangModal(false)}>
-              <Ionicons name="close" size={28} color={colors.text} />
-            </Pressable>
-            <Text style={s.langModalTitle} numberOfLines={1}>{t('chooseLang')}</Text>
-            <View style={{ width: 28 }} />
-          </View>
-          <FlatList
-            data={LANGUAGES}
-            keyExtractor={item => item.code}
-            contentContainerStyle={{ paddingBottom: 20 }}
-            renderItem={({ item }) => (
-              <Pressable
-                style={[s.langRow, item.code === pendingLang && s.langRowActive]}
-                onPress={() => setPendingLang(item.code)}
-              >
-                <Text style={s.langFlag}>{item.flag}</Text>
-                <View style={s.langTextRow}>
-                  <Text style={[s.langLabel, item.code === pendingLang && { color: BRAND, fontWeight: '800' }]} numberOfLines={1}>{item.native}</Text>
-                  <Text style={[s.langEnglish, item.code === pendingLang && { color: BRAND }]} numberOfLines={1}>({item.label})</Text>
-                </View>
-                {item.code === pendingLang && <Ionicons name="checkmark-circle" size={22} color={BRAND} />}
-              </Pressable>
-            )}
-          />
-          <Pressable style={s.langConfirmBtn} onPress={() => { setLang(pendingLang); setLangModal(false); }}>
-            <Text style={s.langConfirmTxt}>{t('confirm')}</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      <PageLangue visible={langModal} onClose={() => setLangModal(false)} />
     </ScrollView>
     <StatusBarShield color={isOnline ? BRAND : '#D9A07F'} />
     </>
@@ -398,16 +367,5 @@ const makeStyles = (dark, c) => {
 
   // Langue
   langCurrent: { fontSize: 14, color: k('#888', c.textFaint), fontWeight: '600', marginRight: 8, marginLeft: 8, flexShrink: 1, maxWidth: '45%' },
-  langModalContainer: { flex: 1, backgroundColor: k('#fff', c.card) },
-  langModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: k('#f0f0f0', c.border) },
-  langModalTitle: { flex: 1, textAlign: 'center', marginHorizontal: 8, fontSize: 17, fontWeight: '800', color: k('#111', c.text) },
-  langRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: k('#f5f5f5', c.border) },
-  langRowActive: { backgroundColor: k('#FFF1E8', c.cardAlt) },
-  langFlag: { fontSize: 24, marginRight: 14 },
-  langTextRow: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginRight: 8 },
-  langLabel: { fontSize: 16, fontWeight: '600', color: k('#111', c.text), flexShrink: 1 },
-  langEnglish: { fontSize: 14, fontWeight: '400', color: k('#888', c.textFaint), marginLeft: 8, flexShrink: 1 },
-  langConfirmBtn: { backgroundColor: BRAND, borderRadius: 14, paddingVertical: 16, marginHorizontal: 16, marginBottom: 20, alignItems: 'center' },
-  langConfirmTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
   });
 };
