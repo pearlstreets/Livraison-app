@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ecranDeplie, largeurMoitie } from '../utils/deuxEcrans';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import PageLangue from '../components/PageLangue';
 import { useTheme } from '../contexts/ThemeContext';
 import { isValidEmail, sanitizeInput, isStrongPassword, lireDateFinValidite } from '../utils/validation';
 import * as ImagePicker from 'expo-image-picker';
@@ -158,7 +159,7 @@ export default function LoginScreen() {
   const { dark, colors } = useTheme();
   const s = useMemo(() => makeS(dark, colors), [dark, colors]);
   const p = useMemo(() => makeP(dark, colors), [dark, colors]);
-  const { t, lang, setLang, LANGUAGES } = useLanguage();
+  const { t, lang, LANGUAGES } = useLanguage();
   const { login, register } = useAuth();
 
   // Mode: 'login' | 'choose' | 'signup'
@@ -1516,24 +1517,7 @@ export default function LoginScreen() {
         </Modal>
 
         {/* Language Picker */}
-        <Modal visible={langPickerVisible} animationType="none" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={() => setLangPickerVisible(false)}>
-          <View style={voile}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setLangPickerVisible(false)} />
-            <View style={[{backgroundColor: dark ? colors.card : '#fff', borderTopLeftRadius:24, borderTopRightRadius:24, maxHeight:'60%', paddingBottom:basFeuille}, largeurFeuille]}>
-              <View style={{flexDirection:'row', justifyContent:'space-between', alignItems:'center', padding:20, borderBottomWidth:1, borderBottomColor: dark ? colors.border : '#F3F4F6'}}>
-                <Text style={{flexShrink:1, marginRight:12, fontSize:18, fontWeight:'800', color: dark ? colors.text : '#111'}}>{t('languageLabel') || 'Langue'}</Text>
-                <TouchableOpacity onPress={() => setLangPickerVisible(false)}><Ionicons name="close" size={24} color={dark ? colors.textMuted : '#666'} /></TouchableOpacity>
-              </View>
-              <FlatList data={LANGUAGES} keyExtractor={l => l.code} contentContainerStyle={{paddingHorizontal:16}} renderItem={({item: l}) => (
-                <TouchableOpacity onPress={() => { setLang(l.code); setLangPickerVisible(false); }} style={{flexDirection:'row', alignItems:'center', paddingVertical:14, paddingHorizontal:12, borderBottomWidth:1, borderBottomColor: dark ? colors.border : '#F3F4F6', backgroundColor: lang === l.code ? (dark ? colors.cardAlt : '#FFF7F2') : (dark ? colors.card : '#fff')}}>
-                  <Text style={{fontSize:24, marginRight:14}}>{l.flag}</Text>
-                  <Text style={{flex:1, fontSize:16, fontWeight: lang === l.code ? '700' : '500', color: lang === l.code ? BRAND : (dark ? colors.text : '#111')}}>{l.native}</Text>
-                  {lang === l.code && <Ionicons name="checkmark-circle" size={20} color={BRAND} />}
-                </TouchableOpacity>
-              )} />
-            </View>
-          </View>
-        </Modal>
+        <PageLangue visible={langPickerVisible} onClose={() => setLangPickerVisible(false)} />
       </SafeAreaView>
     </KeyboardAvoidingView>
   );
