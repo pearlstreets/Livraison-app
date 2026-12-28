@@ -114,7 +114,7 @@ const s = StyleSheet.create({
   // Reste de gauche à droite même en arabe (drapeau à gauche, noms surtout latins).
   ligne: { direction: 'ltr', flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 4, borderBottomWidth: 1 },
   derniereLigne: { borderBottomWidth: 0 },
-  drapeau: { width: 28, height: 28, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.12)', marginEnd: 14 },
+  drapeau: { width: 30, height: 20, borderRadius: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.12)', marginEnd: 14 },
   nom: { fontSize: 16.5, fontWeight: '600' },
   nomTraduit: { flex: 1, textAlign: 'right', fontSize: 14, color: '#7B828A', marginHorizontal: 12 },
   rond: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#D5D9DE', margin: 1 },
