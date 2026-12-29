@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, Linking, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Linking, Platform, AppState } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -42,16 +43,39 @@ export default function MapScreen({ route, navigation }) {
   // Course d'essai : tracé entier de la boutique au client, sans suivi du livreur.
   const essai = order._isMock ? (order._essai || null) : null;
 
-  // Position du livreur, suivie en continu tant que l'écran est ouvert.
-  const [position, setPosition] = useState(null);
-  const positionRef = useRef(null);
+  // GPS et relecture du tracé coupés quand la carte n'est pas regardée (app
+  // derrière Google Maps ou Waze, autre écran par-dessus), repris au retour.
+  // Le suivi envoyé au client (services/positionLivreur.js) n'en dépend pas.
+  const ecranAffiche = useIsFocused();
+  const [appAuPremierPlan, setAppAuPremierPlan] = useState(AppState.currentState !== 'background');
   useEffect(() => {
-    let abonnement = null;
+    const abo = AppState.addEventListener('change', (etat) => setAppAuPremierPlan(etat !== 'background'));
+    return () => abo.remove();
+  }, []);
+  const actif = ecranAffiche && appAuPremierPlan;
+
+  // Autorisation demandée une seule fois, à l'ouverture de l'écran.
+  const [gpsAutorise, setGpsAutorise] = useState(false);
+  useEffect(() => {
     let vivant = true;
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
-        if (!vivant || status !== 'granted') return;
+        if (vivant && status === 'granted') setGpsAutorise(true);
+      } catch {}
+    })();
+    return () => { vivant = false; };
+  }, []);
+
+  // Position du livreur, suivie en continu tant que l'écran est affiché.
+  const [position, setPosition] = useState(null);
+  const positionRef = useRef(null);
+  useEffect(() => {
+    if (!gpsAutorise || !actif) return undefined;
+    let abonnement = null;
+    let vivant = true;
+    (async () => {
+      try {
         const sub = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.High, distanceInterval: 5 },
           (loc) => {
@@ -66,8 +90,10 @@ export default function MapScreen({ route, navigation }) {
     return () => {
       vivant = false;
       if (abonnement) abonnement.remove();
+      // Au retour, le tracé n'est pas relu depuis cette ancienne position.
+      positionRef.current = null;
     };
-  }, []);
+  }, [gpsAutorise, actif]);
 
   // Tracé par les rues lu sur le serveur : au montage, toutes les 30 s, et
   // quand le livreur s'éloigne de plus de 60 m du tracé (au plus une relecture
@@ -101,11 +127,11 @@ export default function MapScreen({ route, navigation }) {
   }, [assignmentId, essai, order._isMock]);
 
   useEffect(() => {
-    if (finie || !assignmentId) return undefined;
+    if (finie || !assignmentId || !actif) return undefined;
     lireTrace();
     const minuterie = setInterval(lireTrace, RELECTURE_MS);
     return () => clearInterval(minuterie);
-  }, [finie, assignmentId, lireTrace]);
+  }, [finie, assignmentId, lireTrace, actif]);
 
   useEffect(() => {
     if (finie || !trace || !position || essai) return;

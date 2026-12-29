@@ -280,33 +280,42 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshEarnings = useCallback(async () => {
-    try {
-      const w = await earningsService.getWeeklyEarnings();
-      setWeeklyEarnings(extractList(w).map(adaptEarningsWeek));
-    } catch (e) { /* keep last known */ }
-    try {
-      const b = await earningsService.getCurrentBalance();
-      setCurrentEarningsCents(Math.round(Number(b?.available_balance ?? 0) * 100));
-      setWallet({
-        bankReady: !!b?.bank_ready,
-        nextPayoutDate: b?.next_payout?.date || null,
-        nextPayoutEur: Number(b?.next_payout?.amount ?? 0),
-        instant: b?.instant ? {
-          available: !!b.instant.available,
-          reason: b.instant.reason || '',
-          // Valeurs du serveur seulement : null si absentes (ligne masquée).
-          feeEur: b.instant.fee != null ? Number(b.instant.fee) : null,
-          minBalanceEur: b.instant.min_balance != null ? Number(b.instant.min_balance) : null,
-          maxPerDay: b.instant.max_per_day != null ? Number(b.instant.max_per_day) : null,
-          remainingToday: b.instant.remaining_today != null ? Number(b.instant.remaining_today) : null,
-          youReceiveEur: Number(b.instant.you_receive ?? 0),
-        } : null,
-      });
-    } catch (e) { /* keep last known */ }
-    try {
-      const p = await earningsService.getPayoutHistory();
-      setVersements(extractList(p).map((x) => adaptPayout(x, ibanRef.current)));
-    } catch (e) { /* keep last known */ }
+    // Trois lectures indépendantes, lancées ensemble ; chaque échec reste isolé.
+    await Promise.all([
+      (async () => {
+        try {
+          const w = await earningsService.getWeeklyEarnings();
+          setWeeklyEarnings(extractList(w).map(adaptEarningsWeek));
+        } catch (e) { /* keep last known */ }
+      })(),
+      (async () => {
+        try {
+          const b = await earningsService.getCurrentBalance();
+          setCurrentEarningsCents(Math.round(Number(b?.available_balance ?? 0) * 100));
+          setWallet({
+            bankReady: !!b?.bank_ready,
+            nextPayoutDate: b?.next_payout?.date || null,
+            nextPayoutEur: Number(b?.next_payout?.amount ?? 0),
+            instant: b?.instant ? {
+              available: !!b.instant.available,
+              reason: b.instant.reason || '',
+              // Valeurs du serveur seulement : null si absentes (ligne masquée).
+              feeEur: b.instant.fee != null ? Number(b.instant.fee) : null,
+              minBalanceEur: b.instant.min_balance != null ? Number(b.instant.min_balance) : null,
+              maxPerDay: b.instant.max_per_day != null ? Number(b.instant.max_per_day) : null,
+              remainingToday: b.instant.remaining_today != null ? Number(b.instant.remaining_today) : null,
+              youReceiveEur: Number(b.instant.you_receive ?? 0),
+            } : null,
+          });
+        } catch (e) { /* keep last known */ }
+      })(),
+      (async () => {
+        try {
+          const p = await earningsService.getPayoutHistory();
+          setVersements(extractList(p).map((x) => adaptPayout(x, ibanRef.current)));
+        } catch (e) { /* keep last known */ }
+      })(),
+    ]);
   }, []);
 
   // Profil relu sur le serveur (ex. après la configuration des virements :
@@ -753,8 +762,7 @@ export function AuthProvider({ children }) {
 
   // A delivery is recorded server-side on completion; just pull fresh data.
   const addToHistory = useCallback(async () => {
-    await refreshHistory();
-    await refreshEarnings();
+    await Promise.all([refreshHistory(), refreshEarnings()]);
   }, [refreshHistory, refreshEarnings]);
 
   // --- account standing (warnings) -------------------------------------
