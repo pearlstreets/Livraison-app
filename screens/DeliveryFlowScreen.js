@@ -330,6 +330,38 @@ function ArrivedStep({ address, orderId, debut, onCallDone, hasCalled, showCallP
   );
 }
 
+// Décompte de l'étape code : le passage de chaque seconde ne redessine que lui.
+// `onPalier` prévient l'écran aux seuils du bouton « J'ai un problème » :
+// 2 = caché, 1 = affiché (9 min restantes ou moins), 0 = temps écoulé.
+function MinuteurCode({ debut, onPalier }) {
+  const { ss, colors, dark } = useSS();
+  const lireReste = () => (debut ? Math.max(0, CODE_SECONDS - Math.floor((Date.now() - debut) / 1000)) : CODE_SECONDS);
+  const [reste, setReste] = useState(lireReste);
+
+  useEffect(() => {
+    if (!debut) return undefined;
+    let minuterie = null;
+    const tic = () => {
+      const r = lireReste();
+      setReste(r);
+      onPalier(r <= 0 ? 0 : r <= 540 ? 1 : 2);
+      if (r <= 0) clearInterval(minuterie);
+    };
+    minuterie = setInterval(tic, 1000);
+    tic();
+    return () => clearInterval(minuterie);
+  }, [debut, onPalier]);
+
+  return (
+    <View style={ss.codeTimerWrap}>
+      <Ionicons name="time-outline" size={16} color={reste > 60 ? (dark ? colors.textMuted : '#888') : '#e74c3c'} style={{ marginRight: 6 }} />
+      <Text style={[ss.codeTimerText, reste <= 60 && { color: '#e74c3c' }]}>
+        {Math.floor(reste / 60)}:{String(reste % 60).padStart(2, '0')}
+      </Text>
+    </View>
+  );
+}
+
 export default function DeliveryFlowScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
@@ -353,8 +385,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
     { id: 'client_refuse', icon: 'hand-left-outline', labelKey: 'codePbRefuse' },
     { id: 'other', icon: 'chatbubble-outline', labelKey: 'otherProblem' },
   ];
-  const [codeTimer, setCodeTimer] = useState(10 * 60); // 10 minutes
-  const codeTimerRef = useRef(null);
+  // Étape code : début du décompte et palier atteint (cf. MinuteurCode).
+  const [codeDebut, setCodeDebut] = useState(null);
+  const [codePalier, setCodePalier] = useState(2);
   const order = route.params?.order || {};
   const initialStep = route.params?.initialStep || 0;
   // ID de l'assignment backend (pour updateDeliveryStatus / cancelDelivery)
@@ -533,7 +566,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
   // Fenêtre de chat ouverte : relecture du fil toutes les 10 s pour voir les réponses.
   useEffect(() => {
     if (!showChat || !assignmentId) return undefined;
-    const id = setInterval(() => { loadChat(filChat); }, 10000);
+    // App en arrière-plan : aucune relecture, elle reprend au passage suivant.
+    const id = setInterval(() => {
+      if (AppState.currentState === 'active') loadChat(filChat);
+    }, 10000);
     return () => clearInterval(id);
   }, [showChat, filChat, assignmentId, loadChat]);
   // ETA de l'étape en cours, toujours celle du serveur : dernière réponse de
@@ -645,23 +681,13 @@ export default function DeliveryFlowScreen({ navigation, route }) {
 
   // Code step timer (10 min), compté depuis la première ouverture de l'étape.
   useEffect(() => {
-    if (step !== 'code') {
-      if (codeTimerRef.current) clearInterval(codeTimerRef.current);
-      return undefined;
-    }
+    if (step !== 'code') return;
     let debut = lireEtape(cle)?.codeLe;
     if (!debut) {
       debut = Date.now();
       enregistrerEtape(cle, { codeLe: debut });
     }
-    const reste = () => Math.max(0, CODE_SECONDS - Math.floor((Date.now() - debut) / 1000));
-    setCodeTimer(reste());
-    codeTimerRef.current = setInterval(() => {
-      const r = reste();
-      setCodeTimer(r);
-      if (r <= 0) clearInterval(codeTimerRef.current);
-    }, 1000);
-    return () => clearInterval(codeTimerRef.current);
+    setCodeDebut(debut);
   }, [step, cle]);
 
   // Passe à l'étape suivante une fois le serveur à jour. Les statuts sont
@@ -1749,12 +1775,7 @@ export default function DeliveryFlowScreen({ navigation, route }) {
             {!!REAL_CODE && <Text style={ss.codeHint}>{t('deliveryCode')} : {REAL_CODE}</Text>}
 
             {/* Décompte 10 min */}
-            <View style={ss.codeTimerWrap}>
-              <Ionicons name="time-outline" size={16} color={codeTimer > 60 ? gris('#888') : '#e74c3c'} style={{ marginRight: 6 }} />
-              <Text style={[ss.codeTimerText, codeTimer <= 60 && { color: '#e74c3c' }]}>
-                {Math.floor(codeTimer / 60)}:{String(codeTimer % 60).padStart(2, '0')}
-              </Text>
-            </View>
+            <MinuteurCode debut={codeDebut} onPalier={setCodePalier} />
 
             <Pressable style={[ss.callBtn, { paddingVertical: 10, marginBottom: 8 }]} onPress={callClient}>
               <Ionicons name="call-outline" size={16} color={BRAND} style={{ marginRight: 6 }} />
@@ -1853,10 +1874,10 @@ export default function DeliveryFlowScreen({ navigation, route }) {
       </ScrollView>
 
       {/* Fixed bottom - code step */}
-      {step === 'code' && !retour && codeTimer <= 540 && (
+      {step === 'code' && !retour && codePalier <= 1 && (
         <View style={[ss.bottomBar, { paddingBottom: Math.max(30, insets.bottom + 16) }]}>
-          <Pressable style={[ss.codeProblemBtn, codeTimer === 0 && { borderColor: '#e74c3c', backgroundColor: '#fde8e8' }]} onPress={() => {
-            if (codeTimer > 0) {
+          <Pressable style={[ss.codeProblemBtn, codePalier === 0 && { borderColor: '#e74c3c', backgroundColor: '#fde8e8' }]} onPress={() => {
+            if (codePalier > 0) {
               Alert.alert(
                 `⚠️ ${t('attention')}`,
                 t('codeProblemEarlyMsg'),
@@ -1875,9 +1896,9 @@ export default function DeliveryFlowScreen({ navigation, route }) {
               setShowCodeProblem(true);
             }
           }}>
-            <Ionicons name="warning-outline" size={16} color={codeTimer === 0 ? '#e74c3c' : '#f5a623'} style={{ marginRight: 8 }} />
-            <Text style={[ss.codeProblemBtnTxt, codeTimer === 0 && { color: '#e74c3c' }]}>
-              {codeTimer === 0 ? t('openTicketDelivery') : t('iHaveProblem')}
+            <Ionicons name="warning-outline" size={16} color={codePalier === 0 ? '#e74c3c' : '#f5a623'} style={{ marginRight: 8 }} />
+            <Text style={[ss.codeProblemBtnTxt, codePalier === 0 && { color: '#e74c3c' }]}>
+              {codePalier === 0 ? t('openTicketDelivery') : t('iHaveProblem')}
             </Text>
           </Pressable>
         </View>
