@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, TextInput, FlatList, KeyboardAvoidingView, ActivityIndicator, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, Pressable, TextInput, FlatList, KeyboardAvoidingView, ActivityIndicator, Alert, RefreshControl, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -108,7 +108,10 @@ export default function TicketChatScreen({ navigation, route }) {
   useFocusEffect(useCallback(() => {
     loadMessages();
     if (isResolvedState) return undefined;
-    const minuteur = setInterval(loadMessages, RELECTURE_MS);
+    // App en arrière-plan : aucune relecture, elle reprend au passage suivant.
+    const minuteur = setInterval(() => {
+      if (AppState.currentState === 'active') loadMessages();
+    }, RELECTURE_MS);
     return () => clearInterval(minuteur);
   }, [loadMessages, isResolvedState]));
 
