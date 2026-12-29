@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Linking, Animated, Image, ActivityIndicator } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { dirIcon } from '../lib/rtl';
+import { dirIcon, isRTL } from '../lib/rtl';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { estCotransport } from '../services/cotransport';
@@ -76,7 +76,7 @@ function CountdownBar({ seconds, onExpire, styles }) {
     const anim = Animated.timing(progress, {
       toValue: 0,
       duration: seconds * 1000,
-      useNativeDriver: false,
+      useNativeDriver: true,
     });
     anim.start();
 
@@ -103,14 +103,22 @@ function CountdownBar({ seconds, onExpire, styles }) {
     }
   }, [remaining]);
 
+  // Barre pleine qui glisse hors de son cadre (overflow hidden) : même rendu
+  // qu'une largeur qui diminue, sans calcul de mise en page à chaque image.
+  const [largeur, setLargeur] = useState(0);
+  const glisse = useMemo(
+    () => progress.interpolate({ inputRange: [0, 1], outputRange: [isRTL ? largeur : -largeur, 0] }),
+    [progress, largeur],
+  );
+
   const barColor = remaining > 10 ? BRAND : remaining > 5 ? '#f5a623' : '#e74c3c';
 
   return (
     <View style={styles.countdownWrap}>
-      <View style={styles.countdownBarBg}>
+      <View style={styles.countdownBarBg} onLayout={(e) => setLargeur(e.nativeEvent.layout.width)}>
         <Animated.View style={[styles.countdownBarFill, {
           backgroundColor: barColor,
-          width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+          transform: [{ translateX: glisse }],
         }]} />
       </View>
       <Text style={[styles.countdownText, { color: barColor }]}>{remaining}s</Text>
