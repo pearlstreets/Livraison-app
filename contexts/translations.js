@@ -2,8 +2,17 @@ import traductionsJeux from './traductionsJeux';
 // All app translations for 13 languages
 // Keys are organized by screen/component
 
+// Textes d'une langue construits à sa première lecture seulement, puis gardés : au
+// lancement, une langue est préparée au lieu des 13 (jeux compris).
+const textes = {};
+const avecJeux = (lang, base) => {
+  // Mini-jeux de l'écran « Jeux » : un fichier par jeu (contexts/traductionsJeux/).
+  traductionsJeux.forEach((parJeu) => { Object.assign(base, parJeu[lang]); });
+  return base;
+};
+
 const translations = {
-  fr: {
+  get fr() { return textes.fr || (textes.fr = avecJeux('fr', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Participation calculée selon les kilomètres",
     particulierCountryClosed: "Le statut particulier n'est pas ouvert dans ce pays. Vous pouvez vous inscrire en auto-entrepreneur.",
@@ -1096,9 +1105,9 @@ const translations = {
     alcoolPieceRequise: "Cette commande contient de l'alcool : remise uniquement en main propre à un destinataire majeur, après contrôle de sa pièce d'identité.",
     courseAnnuleeTitre: "Commande annulée",
     courseAnnuleeParCommande: "La commande a été annulée. La course a été retirée de vos courses en cours.",
-  },
+  })); },
 
-  en: {
+  get en() { return textes.en || (textes.en = avecJeux('en', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Contribution calculated by distance in kilometres",
     particulierCountryClosed: "Private courier status is not available in this country. You can sign up as a self-employed courier.",
@@ -2146,9 +2155,9 @@ const translations = {
     alcoolPieceRequise: "This order contains alcohol: hand it over only in person to a recipient of legal age, after checking their ID.",
     courseAnnuleeTitre: "Order cancelled",
     courseAnnuleeParCommande: "The order has been cancelled. The delivery has been removed from your current deliveries.",
-  },
+  })); },
 
-  es: {
+  get es() { return textes.es || (textes.es = avecJeux('es', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Participación calculada según los kilómetros",
     particulierCountryClosed: "El estatus de particular no está disponible en este país. Puede registrarse como autónomo.",
@@ -2930,9 +2939,9 @@ const translations = {
     alcoolPieceRequise: "Este pedido contiene alcohol: entréguelo solo en mano a un destinatario mayor de edad, tras comprobar su documento de identidad.",
     courseAnnuleeTitre: "Pedido cancelado",
     courseAnnuleeParCommande: "El pedido ha sido cancelado. La entrega se ha retirado de sus entregas en curso.",
-  },
+  })); },
 
-  zh: {
+  get zh() { return textes.zh || (textes.zh = avecJeux('zh', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "费用分摊按公里数计算",
     particulierCountryClosed: "该国家/地区暂不开放个人身份。您可以以自雇身份注册。",
@@ -3714,9 +3723,9 @@ const translations = {
     alcoolPieceRequise: "此订单含酒精：仅可在核验身份证件后当面交给已成年的收件人。",
     courseAnnuleeTitre: "订单已取消",
     courseAnnuleeParCommande: "订单已取消，该配送已从您进行中的配送中移除。",
-  },
+  })); },
 
-  ar: {
+  get ar() { return textes.ar || (textes.ar = avecJeux('ar', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "المساهمة محسوبة حسب الكيلومترات",
     particulierCountryClosed: "صفة الفرد غير متاحة في هذا البلد. يمكنك التسجيل كمقاول ذاتي.",
@@ -4498,9 +4507,9 @@ const translations = {
     alcoolPieceRequise: "يحتوي هذا الطلب على كحول: يُسلَّم يدًا بيد فقط إلى مستلم بالغ بعد التحقق من بطاقة هويته.",
     courseAnnuleeTitre: "تم إلغاء الطلب",
     courseAnnuleeParCommande: "تم إلغاء الطلب. أُزيلت التوصيلة من توصيلاتك الجارية.",
-  },
+  })); },
 
-  de: {
+  get de() { return textes.de || (textes.de = avecJeux('de', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Beteiligung nach Kilometern berechnet",
     particulierCountryClosed: "Der Status als Privatperson ist in diesem Land nicht verfügbar. Sie können sich als Selbstständiger registrieren.",
@@ -5282,9 +5291,9 @@ const translations = {
     alcoolPieceRequise: "Diese Bestellung enthält Alkohol: Übergabe nur persönlich an einen volljährigen Empfänger nach Prüfung seines Ausweises.",
     courseAnnuleeTitre: "Bestellung storniert",
     courseAnnuleeParCommande: "Die Bestellung wurde storniert. Die Lieferung wurde aus Ihren laufenden Lieferungen entfernt.",
-  },
+  })); },
 
-  nl: {
+  get nl() { return textes.nl || (textes.nl = avecJeux('nl', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Vergoeding berekend op basis van kilometers",
     particulierCountryClosed: "De status particulier is niet beschikbaar in dit land. U kunt zich inschrijven als zelfstandige.",
@@ -6066,9 +6075,9 @@ const translations = {
     alcoolPieceRequise: "Deze bestelling bevat alcohol: alleen persoonlijk overhandigen aan een meerderjarige ontvanger, na controle van zijn identiteitsbewijs.",
     courseAnnuleeTitre: "Bestelling geannuleerd",
     courseAnnuleeParCommande: "De bestelling is geannuleerd. De rit is verwijderd uit uw lopende ritten.",
-  },
+  })); },
 
-  it: {
+  get it() { return textes.it || (textes.it = avecJeux('it', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Contributo calcolato in base ai chilometri",
     particulierCountryClosed: "Lo status di privato non è disponibile in questo paese. Può iscriversi come lavoratore autonomo.",
@@ -6850,9 +6859,9 @@ const translations = {
     alcoolPieceRequise: "Questo ordine contiene alcol: consegna solo a mano a un destinatario maggiorenne, dopo aver controllato il suo documento d'identità.",
     courseAnnuleeTitre: "Ordine annullato",
     courseAnnuleeParCommande: "L'ordine è stato annullato. La consegna è stata rimossa dalle tue consegne in corso.",
-  },
+  })); },
 
-  pt: {
+  get pt() { return textes.pt || (textes.pt = avecJeux('pt', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Participação calculada segundo os quilómetros",
     particulierCountryClosed: "O estatuto de particular não está disponível neste país. Pode inscrever-se como trabalhador independente.",
@@ -7634,9 +7643,9 @@ const translations = {
     alcoolPieceRequise: "Esta encomenda contém álcool: entregue apenas em mão a um destinatário maior de idade, após verificar o documento de identificação.",
     courseAnnuleeTitre: "Encomenda cancelada",
     courseAnnuleeParCommande: "A encomenda foi cancelada. A entrega foi retirada das suas entregas em curso.",
-  },
+  })); },
 
-  ja: {
+  get ja() { return textes.ja || (textes.ja = avecJeux('ja', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "費用分担金は走行距離に応じて計算されます",
     particulierCountryClosed: "この国では個人のステータスはご利用いただけません。個人事業主として登録できます。",
@@ -8418,9 +8427,9 @@ const translations = {
     alcoolPieceRequise: "この注文にはアルコールが含まれています。身分証明書を確認したうえで、成人の受取人に直接手渡してください。",
     courseAnnuleeTitre: "注文はキャンセルされました",
     courseAnnuleeParCommande: "注文がキャンセルされました。この配達は進行中の配達から削除されました。",
-  },
+  })); },
 
-  th: {
+  get th() { return textes.th || (textes.th = avecJeux('th', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "เงินช่วยคำนวณตามระยะทางเป็นกิโลเมตร",
     particulierCountryClosed: "สถานะบุคคลทั่วไปยังไม่เปิดให้บริการในประเทศนี้ คุณสามารถสมัครเป็นผู้ประกอบอาชีพอิสระได้",
@@ -9202,9 +9211,9 @@ const translations = {
     alcoolPieceRequise: "คำสั่งซื้อนี้มีแอลกอฮอล์: ส่งมอบด้วยมือให้ผู้รับที่บรรลุนิติภาวะเท่านั้น หลังจากตรวจบัตรประจำตัวแล้ว",
     courseAnnuleeTitre: "คำสั่งซื้อถูกยกเลิก",
     courseAnnuleeParCommande: "คำสั่งซื้อถูกยกเลิกแล้ว งานจัดส่งนี้ถูกนำออกจากงานที่กำลังดำเนินการ",
-  },
+  })); },
 
-  sv: {
+  get sv() { return textes.sv || (textes.sv = avecJeux('sv', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Bidraget beräknas efter antal kilometer",
     particulierCountryClosed: "Status som privatperson är inte tillgänglig i det här landet. Du kan registrera dig som egenföretagare.",
@@ -9986,9 +9995,9 @@ const translations = {
     alcoolPieceRequise: "Beställningen innehåller alkohol: lämnas endast över personligen till en myndig mottagare, efter kontroll av id-handling.",
     courseAnnuleeTitre: "Beställningen har avbrutits",
     courseAnnuleeParCommande: "Beställningen har avbrutits. Leveransen har tagits bort från dina pågående leveranser.",
-  },
+  })); },
 
-  ru: {
+  get ru() { return textes.ru || (textes.ru = avecJeux('ru', {
     // Livreurs particuliers, cotransportage (30/11/2026)
     cotransportAmountByKm: "Компенсация рассчитывается по километрам",
     particulierCountryClosed: "Статус частного лица недоступен в этой стране. Вы можете зарегистрироваться как самозанятый.",
@@ -10770,14 +10779,7 @@ const translations = {
     alcoolPieceRequise: "Этот заказ содержит алкоголь: вручается только лично совершеннолетнему получателю после проверки удостоверения личности.",
     courseAnnuleeTitre: "Заказ отменён",
     courseAnnuleeParCommande: "Заказ отменён. Доставка удалена из ваших текущих доставок.",
-  },
+  })); },
 };
-
-// Mini-jeux de l'écran « Jeux » : un fichier par jeu (contexts/traductionsJeux/).
-traductionsJeux.forEach((parJeu) => {
-  Object.keys(parJeu).forEach((lang) => {
-    if (translations[lang]) Object.assign(translations[lang], parJeu[lang]);
-  });
-});
 
 export default translations;
