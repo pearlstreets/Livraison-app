@@ -1,7 +1,7 @@
 // Mini-jeu « Livraison au sommet » (screens/JeuSommetScreen.js), textes repris de l'app
 // cliente (locales jeuSommet.*).
 export default {
-  fr: {
+  get fr() { return {
     jeuxSommetRegleCourte: 'Glissez le doigt pour diriger le livreur, qui rebondit tout seul.',
     jeuxSommetResume: 'Grimpez, ramassez les colis et évitez pots de fleurs et pigeons.',
     jeuxSommetTitre: 'Livraison au sommet',
@@ -44,8 +44,8 @@ export default {
     jeuxSommetMotifRafales: "Rafales de vent",
     jeuxSommetMotifRafalesTexte: "Chaque rafale est annoncée avant de souffler. Tenez bon.",
     jeuxSommetRafale: "Rafale de vent, tenez bon !",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxSommetRegleCourte: 'Slide your finger to steer the bouncing courier.',
     jeuxSommetResume: 'Climb, collect parcels and avoid flowerpots and pigeons.',
     jeuxSommetTitre: 'Rooftop delivery',
@@ -88,8 +88,8 @@ export default {
     jeuxSommetMotifRafales: "Gusts of wind",
     jeuxSommetMotifRafalesTexte: "Each gust is announced before it blows. Hold on.",
     jeuxSommetRafale: "Gust of wind, hold on!",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxSommetRegleCourte: 'Deslice el dedo para guiar al repartidor, que rebota solo.',
     jeuxSommetResume: 'Suba, recoja los paquetes y evite las macetas y las palomas.',
     jeuxSommetTitre: 'Entrega en la cima',
@@ -132,8 +132,8 @@ export default {
     jeuxSommetMotifRafales: "Ráfagas de viento",
     jeuxSommetMotifRafalesTexte: "Cada ráfaga se anuncia antes de soplar. Aguante.",
     jeuxSommetRafale: "¡Ráfaga de viento, aguante!",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxSommetRegleCourte: '滑动手指控制自动弹跳的快递员。',
     jeuxSommetResume: '向上攀登，收集包裹，避开花盆和鸽子。',
     jeuxSommetTitre: '送到楼顶',
@@ -176,8 +176,8 @@ export default {
     jeuxSommetMotifRafales: "阵风",
     jeuxSommetMotifRafalesTexte: "每阵风吹来之前都会提示，请坚持住。",
     jeuxSommetRafale: "阵风来了，坚持住！",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxSommetRegleCourte: 'مرّر إصبعك لتوجيه عامل التوصيل الذي يقفز وحده.',
     jeuxSommetResume: 'اصعد واجمع الطرود وتجنّب أصص الزهور والحمام.',
     jeuxSommetTitre: 'توصيل إلى القمة',
@@ -220,8 +220,8 @@ export default {
     jeuxSommetMotifRafales: "هبات رياح",
     jeuxSommetMotifRafalesTexte: "يُعلن عن كل هبة قبل أن تهب. اصمدوا.",
     jeuxSommetRafale: "هبة رياح، اصمدوا!",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxSommetRegleCourte: 'Bewegen Sie den Finger, um den Kurier zu lenken, der von selbst springt.',
     jeuxSommetResume: 'Klettern Sie, sammeln Sie Pakete und weichen Sie Blumentöpfen und Tauben aus.',
     jeuxSommetTitre: 'Lieferung ganz oben',
@@ -264,8 +264,8 @@ export default {
     jeuxSommetMotifRafales: "Windböen",
     jeuxSommetMotifRafalesTexte: "Jede Böe wird angekündigt, bevor sie weht. Halten Sie durch.",
     jeuxSommetRafale: "Windböe, halten Sie durch!",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxSommetRegleCourte: 'Schuif met uw vinger om de bezorger te sturen, die vanzelf stuitert.',
     jeuxSommetResume: 'Klim omhoog, verzamel pakketjes en ontwijk bloempotten en duiven.',
     jeuxSommetTitre: 'Bezorgen op de top',
@@ -308,8 +308,8 @@ export default {
     jeuxSommetMotifRafales: "Windstoten",
     jeuxSommetMotifRafalesTexte: "Elke windstoot wordt aangekondigd voordat hij waait. Houd vol.",
     jeuxSommetRafale: "Windstoot, houd vol!",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxSommetRegleCourte: 'Faccia scorrere il dito per guidare il fattorino, che rimbalza da solo.',
     jeuxSommetResume: 'Salga, raccolga i pacchi ed eviti vasi di fiori e piccioni.',
     jeuxSommetTitre: 'Consegna in cima',
@@ -352,8 +352,8 @@ export default {
     jeuxSommetMotifRafales: "Raffiche di vento",
     jeuxSommetMotifRafalesTexte: "Ogni raffica viene annunciata prima di soffiare. Resista.",
     jeuxSommetRafale: "Raffica di vento, resista!",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxSommetRegleCourte: 'Deslize o dedo para guiar o estafeta, que salta sozinho.',
     jeuxSommetResume: 'Suba, apanhe as encomendas e evite vasos e pombos.',
     jeuxSommetTitre: 'Entrega no topo',
@@ -396,8 +396,8 @@ export default {
     jeuxSommetMotifRafales: "Rajadas de vento",
     jeuxSommetMotifRafalesTexte: "Cada rajada é anunciada antes de soprar. Aguente.",
     jeuxSommetRafale: "Rajada de vento, aguente!",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxSommetRegleCourte: '指を滑らせて、自動で跳ねる配達員を操作します。',
     jeuxSommetResume: '登りながら荷物を集め、植木鉢とハトを避けてください。',
     jeuxSommetTitre: '屋上までお届け',
@@ -440,8 +440,8 @@ export default {
     jeuxSommetMotifRafales: "突風",
     jeuxSommetMotifRafalesTexte: "突風は吹く前に予告されます。踏ん張りましょう。",
     jeuxSommetRafale: "突風です。踏ん張って！",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxSommetRegleCourte: 'เลื่อนนิ้วเพื่อบังคับคนส่งของที่เด้งเอง',
     jeuxSommetResume: 'ปีนขึ้นไป เก็บพัสดุ และหลบกระถางต้นไม้กับนกพิราบ',
     jeuxSommetTitre: 'ส่งถึงดาดฟ้า',
@@ -484,8 +484,8 @@ export default {
     jeuxSommetMotifRafales: "ลมกระโชก",
     jeuxSommetMotifRafalesTexte: "จะมีการเตือนก่อนลมกระโชกทุกครั้ง ยืนหยัดไว้",
     jeuxSommetRafale: "ลมกระโชก ยืนหยัดไว้!",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxSommetRegleCourte: 'Dra med fingret för att styra budet, som studsar av sig själv.',
     jeuxSommetResume: 'Klättra, samla paket och undvik blomkrukor och duvor.',
     jeuxSommetTitre: 'Leverans på toppen',
@@ -528,8 +528,8 @@ export default {
     jeuxSommetMotifRafales: "Vindbyar",
     jeuxSommetMotifRafalesTexte: "Varje vindby varnas i förväg. Håll i dig.",
     jeuxSommetRafale: "Vindby, håll i dig!",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxSommetRegleCourte: 'Ведите пальцем, чтобы управлять курьером, который прыгает сам.',
     jeuxSommetResume: 'Поднимайтесь, собирайте посылки и избегайте цветочных горшков и голубей.',
     jeuxSommetTitre: 'Доставка на крышу',
@@ -572,5 +572,5 @@ export default {
     jeuxSommetMotifRafales: "Порывы ветра",
     jeuxSommetMotifRafalesTexte: "О каждом порыве предупреждают заранее. Держитесь.",
     jeuxSommetRafale: "Порыв ветра, держитесь!",
-  },
+  }; },
 };
