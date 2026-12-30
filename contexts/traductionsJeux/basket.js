@@ -1,6 +1,6 @@
 // Mini-jeu « Tir parfait » (screens/JeuBasketScreen.js).
 export default {
-  fr: {
+  get fr() { return {
     jeuxBasketTitre: 'Tir parfait',
     jeuxBasketTexte: 'Glissez vers le haut pour mettre le ballon dans le panier.',
     jeuxBasketRegle: 'Glissez le doigt vers le haut depuis le ballon : la direction vise, la longueur donne la force. Ballons illimités.',
@@ -21,8 +21,8 @@ export default {
     jeuxBasketPlusEtroit: 'Attention, le cercle rétrécit désormais',
     jeuxBasketEnFeu: 'Ballon en feu !',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxBasketTitre: 'Perfect shot',
     jeuxBasketTexte: 'Swipe up to put the ball in the hoop.',
     jeuxBasketRegle: 'Swipe up from the ball: the direction aims, the length sets the power. Unlimited balls.',
@@ -43,8 +43,8 @@ export default {
     jeuxBasketPlusEtroit: 'Watch out, the hoop now gets narrower',
     jeuxBasketEnFeu: 'Ball on fire!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxBasketTitre: 'Tiro perfecto',
     jeuxBasketTexte: 'Deslice hacia arriba para meter el balón en la canasta.',
     jeuxBasketRegle: 'Deslice el dedo hacia arriba desde el balón: la dirección apunta, la longitud da la fuerza. Balones ilimitados.',
@@ -65,8 +65,8 @@ export default {
     jeuxBasketPlusEtroit: 'Atención, el aro se estrecha a partir de ahora',
     jeuxBasketEnFeu: '¡Balón en llamas!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxBasketTitre: '完美投篮',
     jeuxBasketTexte: '请向上滑动，把球投进篮筐。',
     jeuxBasketRegle: '请从球的位置向上滑动：方向决定瞄准，长度决定力度。球数不限。',
@@ -87,8 +87,8 @@ export default {
     jeuxBasketPlusEtroit: '注意，篮筐从现在开始变小',
     jeuxBasketEnFeu: '火球！',
     jeuxBasketBonusTemps: '+{n} 秒',
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxBasketTitre: 'الرمية المثالية',
     jeuxBasketTexte: 'يرجى السحب للأعلى لإدخال الكرة في السلة.',
     jeuxBasketRegle: 'يرجى سحب إصبعكم للأعلى من الكرة: الاتجاه للتصويب والطول للقوة. الكرات بلا حدود.',
@@ -109,8 +109,8 @@ export default {
     jeuxBasketPlusEtroit: 'انتبهوا، الحلقة تضيق من الآن',
     jeuxBasketEnFeu: 'كرة مشتعلة!',
     jeuxBasketBonusTemps: '+{n} ث',
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxBasketTitre: 'Perfekter Wurf',
     jeuxBasketTexte: 'Wischen Sie nach oben, um den Ball in den Korb zu werfen.',
     jeuxBasketRegle: 'Wischen Sie vom Ball aus nach oben: Die Richtung zielt, die Länge bestimmt die Kraft. Unbegrenzt Bälle.',
@@ -131,8 +131,8 @@ export default {
     jeuxBasketPlusEtroit: 'Achtung, der Ring wird ab jetzt enger',
     jeuxBasketEnFeu: 'Ball in Flammen!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxBasketTitre: 'Perfect schot',
     jeuxBasketTexte: 'Veeg omhoog om de bal in de basket te gooien.',
     jeuxBasketRegle: 'Veeg vanaf de bal omhoog: de richting bepaalt het doel, de lengte de kracht. Onbeperkt ballen.',
@@ -153,8 +153,8 @@ export default {
     jeuxBasketPlusEtroit: 'Let op, de ring wordt vanaf nu smaller',
     jeuxBasketEnFeu: 'Bal in vuur en vlam!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxBasketTitre: 'Tiro perfetto',
     jeuxBasketTexte: 'Scorra verso l\'alto per mandare la palla nel canestro.',
     jeuxBasketRegle: 'Scorra il dito verso l\'alto dalla palla: la direzione mira, la lunghezza dà la forza. Palloni illimitati.',
@@ -175,8 +175,8 @@ export default {
     jeuxBasketPlusEtroit: 'Attenzione, da ora il canestro si restringe',
     jeuxBasketEnFeu: 'Palla infuocata!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxBasketTitre: 'Arremesso perfeito',
     jeuxBasketTexte: 'Deslize para cima para colocar a bola no cesto.',
     jeuxBasketRegle: 'Deslize o dedo para cima a partir da bola: a direção aponta, o comprimento dá a força. Bolas ilimitadas.',
@@ -197,8 +197,8 @@ export default {
     jeuxBasketPlusEtroit: 'Atenção, o aro fica mais estreito a partir de agora',
     jeuxBasketEnFeu: 'Bola em chamas!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxBasketTitre: 'パーフェクトシュート',
     jeuxBasketTexte: '上にスワイプしてボールをゴールに入れてください。',
     jeuxBasketRegle: 'ボールから上へスワイプしてください。向きで狙い、長さで強さが決まります。ボールは無制限です。',
@@ -219,8 +219,8 @@ export default {
     jeuxBasketPlusEtroit: 'ご注意ください、ここからリングが小さくなります',
     jeuxBasketEnFeu: 'ボールが燃えています！',
     jeuxBasketBonusTemps: '+{n} 秒',
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxBasketTitre: 'ชู้ตเพอร์เฟกต์',
     jeuxBasketTexte: 'กรุณาปัดขึ้นเพื่อชู้ตลูกบอลลงห่วง',
     jeuxBasketRegle: 'กรุณาปัดนิ้วขึ้นจากลูกบอล ทิศทางใช้เล็ง ความยาวกำหนดแรง ลูกบอลไม่จำกัด',
@@ -241,8 +241,8 @@ export default {
     jeuxBasketPlusEtroit: 'ระวัง ห่วงจะแคบลงตั้งแต่นี้',
     jeuxBasketEnFeu: 'ลูกบอลติดไฟ!',
     jeuxBasketBonusTemps: '+{n} วิ',
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxBasketTitre: 'Perfekt skott',
     jeuxBasketTexte: 'Svep uppåt för att få bollen i korgen.',
     jeuxBasketRegle: 'Svep uppåt från bollen: riktningen siktar, längden ger kraften. Obegränsat med bollar.',
@@ -263,8 +263,8 @@ export default {
     jeuxBasketPlusEtroit: 'Se upp, ringen blir smalare från och med nu',
     jeuxBasketEnFeu: 'Bollen brinner!',
     jeuxBasketBonusTemps: '+{n} s',
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxBasketTitre: 'Идеальный бросок',
     jeuxBasketTexte: 'Проведите вверх, чтобы забросить мяч в корзину.',
     jeuxBasketRegle: 'Проведите пальцем вверх от мяча: направление задаёт прицел, длина задаёт силу. Мячей без ограничений.',
@@ -285,5 +285,5 @@ export default {
     jeuxBasketPlusEtroit: 'Внимание, теперь кольцо сужается',
     jeuxBasketEnFeu: 'Мяч в огне!',
     jeuxBasketBonusTemps: '+{n} с',
-  },
+  }; },
 };
