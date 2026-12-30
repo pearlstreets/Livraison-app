@@ -1,6 +1,6 @@
 // Mini-jeu « Tournée des toits » (screens/JeuToitsScreen.js), textes repris de l'app client (AppUser, clés jeuToits.*).
 export default {
-  fr: {
+  get fr() { return {
     jeuxToitsTitre: 'Tournée des toits',
     jeuxToitsTexte: 'Sautez de toit en toit et livrez le colis au client.',
     jeuxToitsRegle: 'Glissez le doigt vers la droite ou la gauche pour courir, vers le haut pour sauter, vers le bas pour vous arrêter et vous accroupir. Touchez l\'écran pour vous arrêter aussi.',
@@ -72,8 +72,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Colis dorés : {n}/3',
     jeuxToitsEtoileSansFaute: 'Aucune vie perdue',
     jeuxToitsBossVie: 'Drone',
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxToitsTitre: 'Rooftop round',
     jeuxToitsTexte: 'Jump from roof to roof and deliver the parcel to the customer.',
     jeuxToitsRegle: 'Swipe right or left to run, up to jump, down to stop and crouch. You can also tap the screen to stop.',
@@ -145,8 +145,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Golden parcels: {n}/3',
     jeuxToitsEtoileSansFaute: 'No lives lost',
     jeuxToitsBossVie: 'Drone',
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxToitsTitre: 'Ruta de los tejados',
     jeuxToitsTexte: 'Salte de tejado en tejado y entregue el paquete al cliente.',
     jeuxToitsRegle: 'Deslice el dedo a la derecha o a la izquierda para correr, hacia arriba para saltar y hacia abajo para detenerse y agacharse. También puede tocar la pantalla para detenerse.',
@@ -218,8 +218,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Paquetes dorados: {n}/3',
     jeuxToitsEtoileSansFaute: 'Sin perder vidas',
     jeuxToitsBossVie: 'Dron',
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxToitsTitre: '屋顶配送',
     jeuxToitsTexte: '在屋顶间跳跃，把包裹送到客户手中。',
     jeuxToitsRegle: '向右或向左滑动来奔跑，向上滑动跳跃，向下滑动停下并蹲下。轻触屏幕也可以停下。',
@@ -291,8 +291,8 @@ export default {
     jeuxToitsEtoileSpeciaux: '金色包裹：{n}/3',
     jeuxToitsEtoileSansFaute: '没有失去生命',
     jeuxToitsBossVie: '无人机',
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxToitsTitre: 'جولة الأسطح',
     jeuxToitsTexte: 'اقفزوا من سطح إلى سطح وسلّموا الطرد للعميل.',
     jeuxToitsRegle: 'اسحبوا إلى اليمين أو اليسار للركض، وإلى الأعلى للقفز، وإلى الأسفل للتوقف والانحناء. يمكنكم أيضًا لمس الشاشة للتوقف.',
@@ -364,8 +364,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'الطرود الذهبية: {n}/3',
     jeuxToitsEtoileSansFaute: 'دون خسارة أي حياة',
     jeuxToitsBossVie: 'الطائرة',
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxToitsTitre: 'Dächertour',
     jeuxToitsTexte: 'Springen Sie von Dach zu Dach und liefern Sie das Paket aus.',
     jeuxToitsRegle: 'Wischen Sie nach rechts oder links, um zu laufen, nach oben, um zu springen, und nach unten, um anzuhalten und sich zu ducken. Sie können auch auf den Bildschirm tippen, um anzuhalten.',
@@ -437,8 +437,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Goldpakete: {n}/3',
     jeuxToitsEtoileSansFaute: 'Kein Leben verloren',
     jeuxToitsBossVie: 'Drohne',
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxToitsTitre: 'Dakenronde',
     jeuxToitsTexte: 'Spring van dak naar dak en bezorg het pakket bij de klant.',
     jeuxToitsRegle: 'Veeg naar rechts of links om te rennen, omhoog om te springen en omlaag om te stoppen en te bukken. U kunt ook op het scherm tikken om te stoppen.',
@@ -510,8 +510,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Gouden pakketten: {n}/3',
     jeuxToitsEtoileSansFaute: 'Geen leven verloren',
     jeuxToitsBossVie: 'Drone',
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxToitsTitre: 'Giro dei tetti',
     jeuxToitsTexte: 'Salti da un tetto all\'altro e consegni il pacco al cliente.',
     jeuxToitsRegle: 'Scorra il dito a destra o a sinistra per correre, verso l\'alto per saltare, verso il basso per fermarsi e abbassarsi. Può anche toccare lo schermo per fermarsi.',
@@ -583,8 +583,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Pacchi dorati: {n}/3',
     jeuxToitsEtoileSansFaute: 'Nessuna vita persa',
     jeuxToitsBossVie: 'Drone',
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxToitsTitre: 'Rota dos telhados',
     jeuxToitsTexte: 'Salte de telhado em telhado e entregue a encomenda ao cliente.',
     jeuxToitsRegle: 'Deslize o dedo para a direita ou para a esquerda para correr, para cima para saltar e para baixo para parar e se agachar. Também pode tocar no ecrã para parar.',
@@ -656,8 +656,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Pacotes dourados: {n}/3',
     jeuxToitsEtoileSansFaute: 'Nenhuma vida perdida',
     jeuxToitsBossVie: 'Drone',
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxToitsTitre: '屋根の上の配達',
     jeuxToitsTexte: '屋根から屋根へ跳んで、お客様に荷物を届けましょう。',
     jeuxToitsRegle: '右か左にスワイプして走り、上にスワイプしてジャンプ、下にスワイプすると止まってしゃがみます。画面をタップしても止まります。',
@@ -729,8 +729,8 @@ export default {
     jeuxToitsEtoileSpeciaux: '金の荷物：{n}/3',
     jeuxToitsEtoileSansFaute: 'ミスなし',
     jeuxToitsBossVie: 'ドローン',
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxToitsTitre: 'ส่งของบนหลังคา',
     jeuxToitsTexte: 'กระโดดข้ามหลังคาและส่งพัสดุให้ลูกค้า',
     jeuxToitsRegle: 'ปัดไปทางขวาหรือซ้ายเพื่อวิ่ง ปัดขึ้นเพื่อกระโดด ปัดลงเพื่อหยุดและก้มตัว แตะหน้าจอเพื่อหยุดได้เช่นกัน',
@@ -802,8 +802,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'พัสดุทอง: {n}/3',
     jeuxToitsEtoileSansFaute: 'ไม่เสียชีวิตเลย',
     jeuxToitsBossVie: 'โดรน',
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxToitsTitre: 'Taktur',
     jeuxToitsTexte: 'Hoppa från tak till tak och leverera paketet till kunden.',
     jeuxToitsRegle: 'Svep åt höger eller vänster för att springa, uppåt för att hoppa och nedåt för att stanna och huka dig. Du kan också trycka på skärmen för att stanna.',
@@ -875,8 +875,8 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Guldpaket: {n}/3',
     jeuxToitsEtoileSansFaute: 'Inga liv förlorade',
     jeuxToitsBossVie: 'Drönare',
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxToitsTitre: 'Доставка по крышам',
     jeuxToitsTexte: 'Прыгайте с крыши на крышу и доставьте посылку клиенту.',
     jeuxToitsRegle: 'Проведите пальцем вправо или влево, чтобы бежать, вверх, чтобы прыгнуть, вниз, чтобы остановиться и пригнуться. Можно также коснуться экрана, чтобы остановиться.',
@@ -948,5 +948,5 @@ export default {
     jeuxToitsEtoileSpeciaux: 'Золотые посылки: {n}/3',
     jeuxToitsEtoileSansFaute: 'Без потери жизней',
     jeuxToitsBossVie: 'Дрон',
-  },
+  }; },
 };

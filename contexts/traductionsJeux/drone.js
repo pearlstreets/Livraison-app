@@ -1,6 +1,6 @@
 // Mini-jeu « Drone express » (screens/JeuDroneScreen.js).
 export default {
-  fr: {
+  get fr() { return {
     jeuxDroneRegleCourte: 'Touchez l\'écran pour faire monter le drone.',
     jeuxDroneResume: 'Passez entre les obstacles et attrapez les colis.',
     jeuxDroneTitre: 'Drone express',
@@ -26,8 +26,8 @@ export default {
     jeuxDroneCouloir: "Couloir d'immeubles : suivez le passage",
     jeuxDronePortes: "Portes automatiques : elles s'ouvrent à votre approche",
     jeuxDronePluieColis: "Pluie de colis : attrapez-les tous",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxDroneRegleCourte: 'Tap the screen to make the drone climb.',
     jeuxDroneResume: 'Fly between the obstacles and catch the parcels.',
     jeuxDroneTitre: 'Drone express',
@@ -53,8 +53,8 @@ export default {
     jeuxDroneCouloir: "Building corridor: follow the passage",
     jeuxDronePortes: "Automatic doors: they open as you approach",
     jeuxDronePluieColis: "Parcel shower: catch them all",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxDroneRegleCourte: 'Toque la pantalla para que el dron suba.',
     jeuxDroneResume: 'Pase entre los obstáculos y atrape los paquetes.',
     jeuxDroneTitre: 'Dron exprés',
@@ -80,8 +80,8 @@ export default {
     jeuxDroneCouloir: "Pasillo de edificios: siga el paso",
     jeuxDronePortes: "Puertas automáticas: se abren cuando se acerca",
     jeuxDronePluieColis: "Lluvia de paquetes: atrápelos todos",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxDroneRegleCourte: '点击屏幕让无人机上升。',
     jeuxDroneResume: '从障碍之间穿过，并接住包裹。',
     jeuxDroneTitre: '无人机快递',
@@ -107,8 +107,8 @@ export default {
     jeuxDroneCouloir: "楼宇通道：沿着通道飞行",
     jeuxDronePortes: "自动门：您靠近时会打开",
     jeuxDronePluieColis: "包裹雨：全部接住",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxDroneRegleCourte: 'المس الشاشة لرفع الطائرة المسيّرة.',
     jeuxDroneResume: 'مرّ بين العقبات والتقط الطرود.',
     jeuxDroneTitre: 'درون إكسبرس',
@@ -134,8 +134,8 @@ export default {
     jeuxDroneCouloir: "ممر بين المباني: اتبعوا الممر",
     jeuxDronePortes: "أبواب تلقائية: تنفتح عند اقترابكم",
     jeuxDronePluieColis: "مطر من الطرود: التقطوها كلها",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxDroneRegleCourte: 'Tippen Sie auf den Bildschirm, damit die Drohne steigt.',
     jeuxDroneResume: 'Fliegen Sie zwischen den Hindernissen hindurch und fangen Sie die Pakete.',
     jeuxDroneTitre: 'Drohnen-Express',
@@ -161,8 +161,8 @@ export default {
     jeuxDroneCouloir: "Häuserschlucht: Folgen Sie dem Durchgang",
     jeuxDronePortes: "Automatiktüren: Sie öffnen sich, wenn Sie näher kommen",
     jeuxDronePluieColis: "Paketregen: Fangen Sie alle",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxDroneRegleCourte: 'Tik op het scherm om de drone te laten stijgen.',
     jeuxDroneResume: 'Vlieg tussen de obstakels door en vang de pakketjes.',
     jeuxDroneTitre: 'Drone express',
@@ -188,8 +188,8 @@ export default {
     jeuxDroneCouloir: "Gang tussen gebouwen: volg de doorgang",
     jeuxDronePortes: "Automatische deuren: ze gaan open als u nadert",
     jeuxDronePluieColis: "Pakketregen: vang ze allemaal",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxDroneRegleCourte: 'Tocchi lo schermo per far salire il drone.',
     jeuxDroneResume: 'Passi tra gli ostacoli e afferri i pacchi.',
     jeuxDroneTitre: 'Drone express',
@@ -215,8 +215,8 @@ export default {
     jeuxDroneCouloir: "Corridoio di palazzi: segua il passaggio",
     jeuxDronePortes: "Porte automatiche: si aprono al suo arrivo",
     jeuxDronePluieColis: "Pioggia di pacchi: li prenda tutti",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxDroneRegleCourte: 'Toque no ecrã para fazer subir o drone.',
     jeuxDroneResume: 'Passe entre os obstáculos e apanhe as encomendas.',
     jeuxDroneTitre: 'Drone expresso',
@@ -242,8 +242,8 @@ export default {
     jeuxDroneCouloir: "Corredor de prédios: siga a passagem",
     jeuxDronePortes: "Portas automáticas: abrem-se quando se aproxima",
     jeuxDronePluieColis: "Chuva de encomendas: apanhe-as todas",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxDroneRegleCourte: '画面をタップしてドローンを上昇させます。',
     jeuxDroneResume: '障害物の間を抜けて、荷物をキャッチしてください。',
     jeuxDroneTitre: 'ドローン速達',
@@ -269,8 +269,8 @@ export default {
     jeuxDroneCouloir: "ビルの通路：すき間に沿って進みましょう",
     jeuxDronePortes: "自動ドア：近づくと開きます",
     jeuxDronePluieColis: "荷物の雨：全部キャッチしましょう",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxDroneRegleCourte: 'แตะหน้าจอเพื่อให้โดรนบินขึ้น',
     jeuxDroneResume: 'บินผ่านระหว่างสิ่งกีดขวางและเก็บพัสดุ',
     jeuxDroneTitre: 'โดรนด่วน',
@@ -296,8 +296,8 @@ export default {
     jeuxDroneCouloir: "ทางระหว่างตึก: บินตามช่องทาง",
     jeuxDronePortes: "ประตูอัตโนมัติ: จะเปิดเมื่อคุณเข้าใกล้",
     jeuxDronePluieColis: "ฝนพัสดุ: เก็บให้ครบทุกชิ้น",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxDroneRegleCourte: 'Tryck på skärmen för att få drönaren att stiga.',
     jeuxDroneResume: 'Flyg mellan hindren och fånga paketen.',
     jeuxDroneTitre: 'Drönarexpress',
@@ -323,8 +323,8 @@ export default {
     jeuxDroneCouloir: "Husgång: följ passagen",
     jeuxDronePortes: "Automatiska dörrar: de öppnas när du närmar dig",
     jeuxDronePluieColis: "Paketregn: fånga alla",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxDroneRegleCourte: 'Касайтесь экрана, чтобы дрон поднимался.',
     jeuxDroneResume: 'Пролетайте между препятствиями и ловите посылки.',
     jeuxDroneTitre: 'Дрон-экспресс',
@@ -350,5 +350,5 @@ export default {
     jeuxDroneCouloir: "Коридор из зданий: держитесь прохода",
     jeuxDronePortes: "Автоматические двери: они открываются при вашем приближении",
     jeuxDronePluieColis: "Дождь из посылок: соберите все",
-  },
+  }; },
 };
