@@ -1,6 +1,6 @@
 // Mini-jeu « Mémoire du livreur » (screens/JeuMemoireScreen.js), textes repris d'AppUser (jeuMemoire.*).
 export default {
-  fr: {
+  get fr() { return {
     jeuxMemoireRegleCourte: 'Retournez deux cartes pour trouver les paires.',
     jeuxMemoireResume: 'Allez vite et sans faute pour gagner plus de points.',
     jeuxMemoireTitre: 'Mémoire du livreur',
@@ -26,8 +26,8 @@ export default {
     jeuxMemoirePalier: 'Palier {n} points !',
     jeuxMemoirePiege: "Colis piégé : -{n} s",
     jeuxMemoireAnnoncePieges: "Niveau suivant : {n} colis piégé(s). Retenez où ils sont et n'y touchez plus.",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxMemoireRegleCourte: 'Turn over two cards to find the pairs.',
     jeuxMemoireResume: 'Be quick and make no mistakes to earn more points.',
     jeuxMemoireTitre: 'Courier memory',
@@ -53,8 +53,8 @@ export default {
     jeuxMemoirePalier: '{n} points milestone!',
     jeuxMemoirePiege: "Trapped parcel: -{n} s",
     jeuxMemoireAnnoncePieges: "Next level: {n} trapped parcel(s). Remember where they are and don't touch them again.",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxMemoireRegleCourte: 'Dé la vuelta a dos cartas para encontrar las parejas.',
     jeuxMemoireResume: 'Sea rápido y no falle para ganar más puntos.',
     jeuxMemoireTitre: 'Memoria del repartidor',
@@ -80,8 +80,8 @@ export default {
     jeuxMemoirePalier: '¡Hito de {n} puntos!',
     jeuxMemoirePiege: "Paquete trampa: -{n} s",
     jeuxMemoireAnnoncePieges: "Siguiente nivel: {n} paquete(s) trampa. Recuerde dónde están y no los vuelva a tocar.",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxMemoireRegleCourte: '翻开两张卡片，找出配对。',
     jeuxMemoireResume: '又快又准，就能获得更多分数。',
     jeuxMemoireTitre: '骑手记忆',
@@ -107,8 +107,8 @@ export default {
     jeuxMemoirePalier: '达成{n}分！',
     jeuxMemoirePiege: "陷阱包裹：-{n} 秒",
     jeuxMemoireAnnoncePieges: "下一关：{n} 个陷阱包裹。记住它们的位置，别再碰它们。",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxMemoireRegleCourte: 'اقلب بطاقتين للعثور على الأزواج.',
     jeuxMemoireResume: 'كن سريعًا وبلا أخطاء لتربح نقاطًا أكثر.',
     jeuxMemoireTitre: 'ذاكرة عامل التوصيل',
@@ -134,8 +134,8 @@ export default {
     jeuxMemoirePalier: 'إنجاز {n} نقطة!',
     jeuxMemoirePiege: "طرد مفخخ: -{n} ث",
     jeuxMemoireAnnoncePieges: "المستوى التالي: {n} طرد مفخخ. تذكر مكانها ولا تلمسها مجددًا.",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxMemoireRegleCourte: 'Decken Sie zwei Karten auf, um die Paare zu finden.',
     jeuxMemoireResume: 'Seien Sie schnell und fehlerfrei, um mehr Punkte zu holen.',
     jeuxMemoireTitre: 'Kurier-Memory',
@@ -161,8 +161,8 @@ export default {
     jeuxMemoirePalier: 'Meilenstein {n} Punkte!',
     jeuxMemoirePiege: "Falle: -{n} s",
     jeuxMemoireAnnoncePieges: "Nächstes Level: {n} Paketfalle(n). Merken Sie sich, wo sie liegen, und tippen Sie sie nicht mehr an.",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxMemoireRegleCourte: 'Draai twee kaarten om en zoek de paren.',
     jeuxMemoireResume: 'Wees snel en foutloos voor meer punten.',
     jeuxMemoireTitre: 'Bezorgersmemory',
@@ -188,8 +188,8 @@ export default {
     jeuxMemoirePalier: 'Mijlpaal {n} punten!',
     jeuxMemoirePiege: "Valpakket: -{n} s",
     jeuxMemoireAnnoncePieges: "Volgend level: {n} valpakket(ten). Onthoud waar ze liggen en raak ze niet meer aan.",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxMemoireRegleCourte: 'Giri due carte per trovare le coppie.',
     jeuxMemoireResume: 'Sia veloce e non sbagli per ottenere più punti.',
     jeuxMemoireTitre: 'Memoria del rider',
@@ -215,8 +215,8 @@ export default {
     jeuxMemoirePalier: 'Traguardo {n} punti!',
     jeuxMemoirePiege: "Pacco trappola: -{n} s",
     jeuxMemoireAnnoncePieges: "Prossimo livello: {n} pacco/i trappola. Ricordate dove sono e non toccateli più.",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxMemoireRegleCourte: 'Vire duas cartas para encontrar os pares.',
     jeuxMemoireResume: 'Seja rápido e sem erros para ganhar mais pontos.',
     jeuxMemoireTitre: 'Memória do entregador',
@@ -242,8 +242,8 @@ export default {
     jeuxMemoirePalier: 'Marco de {n} pontos!',
     jeuxMemoirePiege: "Pacote armadilha: -{n} s",
     jeuxMemoireAnnoncePieges: "Próximo nível: {n} pacote(s) armadilha. Lembre-se de onde estão e não volte a tocá-los.",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxMemoireRegleCourte: 'カードを2枚めくってペアを見つけます。',
     jeuxMemoireResume: '素早く、ミスなく進めるほど高得点です。',
     jeuxMemoireTitre: '配達員の神経衰弱',
@@ -269,8 +269,8 @@ export default {
     jeuxMemoirePalier: '{n}ポイント達成！',
     jeuxMemoirePiege: "トラップ荷物：-{n} 秒",
     jeuxMemoireAnnoncePieges: "次のレベル：トラップ荷物 {n} 個。場所を覚えて、二度と触らないでください。",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxMemoireRegleCourte: 'เปิดไพ่สองใบเพื่อหาคู่',
     jeuxMemoireResume: 'ยิ่งเร็วและไม่พลาด ยิ่งได้คะแนนมาก',
     jeuxMemoireTitre: 'ความจำไรเดอร์',
@@ -296,8 +296,8 @@ export default {
     jeuxMemoirePalier: 'ถึง {n} คะแนนแล้ว!',
     jeuxMemoirePiege: "พัสดุกับดัก: -{n} วิ",
     jeuxMemoireAnnoncePieges: "ด่านถัดไป: พัสดุกับดัก {n} ชิ้น จำตำแหน่งไว้และอย่าแตะอีก",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxMemoireRegleCourte: 'Vänd två kort för att hitta paren.',
     jeuxMemoireResume: 'Var snabb och gör inga fel för fler poäng.',
     jeuxMemoireTitre: 'Budets memory',
@@ -323,8 +323,8 @@ export default {
     jeuxMemoirePalier: 'Milstolpe {n} poäng!',
     jeuxMemoirePiege: "Fällpaket: -{n} s",
     jeuxMemoireAnnoncePieges: "Nästa nivå: {n} fällpaket. Kom ihåg var de ligger och rör dem inte igen.",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxMemoireRegleCourte: 'Переворачивайте по две карты, чтобы найти пары.',
     jeuxMemoireResume: 'Действуйте быстро и без ошибок, чтобы набрать больше очков.',
     jeuxMemoireTitre: 'Память курьера',
@@ -350,5 +350,5 @@ export default {
     jeuxMemoirePalier: 'Рубеж {n} очков!',
     jeuxMemoirePiege: "Посылка-ловушка: -{n} с",
     jeuxMemoireAnnoncePieges: "Следующий уровень: посылок-ловушек: {n}. Запомните, где они, и больше их не трогайте.",
-  },
+  }; },
 };

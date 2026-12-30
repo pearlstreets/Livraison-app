@@ -1,7 +1,7 @@
 // Mini-jeu « Pile de colis » (screens/JeuPileScreen.js), textes repris d AppUser
 // (mêmes clés jeuPile.*, jeux.*, jeuxSocle.*, jeuxRecompenses.* que dans AppUser).
 export default {
-  fr: {
+  get fr() { return {
     "jeuPile.regleCourte": 'Touchez l\'écran pour lâcher le colis sur la pile.',
     "jeuPile.resume": 'Visez juste : ce qui dépasse tombe.',
     "jeuPile.titre": "Pile de colis",
@@ -37,8 +37,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Série parfaite x{n} !",
     "jeuPile.regleVariantes": "Dès le niveau 3, certains colis prennent de l'élan au centre. Colis doré posé pile : une vie rendue.",
     "jeuPile.vieGagnee": "+1 vie",
-  },
-  en: {
+  }; },
+  get en() { return {
     "jeuPile.regleCourte": 'Tap the screen to drop the parcel on the stack.',
     "jeuPile.resume": 'Aim well: whatever sticks out falls off.',
     "jeuPile.titre": "Parcel stack",
@@ -74,8 +74,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Perfect streak x{n}!",
     "jeuPile.regleVariantes": "From level 3, some parcels speed up in the middle. Golden parcel placed perfectly: one life back.",
     "jeuPile.vieGagnee": "+1 life",
-  },
-  es: {
+  }; },
+  get es() { return {
     "jeuPile.regleCourte": 'Toque la pantalla para soltar el paquete sobre la pila.',
     "jeuPile.resume": 'Apunte bien: lo que sobresale se cae.',
     "jeuPile.titre": "Pila de paquetes",
@@ -111,8 +111,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "¡Racha perfecta x{n}!",
     "jeuPile.regleVariantes": "Desde el nivel 3, algunos paquetes aceleran en el centro. Paquete dorado colocado justo: recuperas una vida.",
     "jeuPile.vieGagnee": "+1 vida",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     "jeuPile.regleCourte": '点击屏幕，把包裹放到堆上。',
     "jeuPile.resume": '请对准：超出的部分会掉落。',
     "jeuPile.titre": "包裹叠叠乐",
@@ -148,8 +148,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "完美连击 x{n}！",
     "jeuPile.regleVariantes": "从第 3 关起，部分包裹会在中间加速。金色包裹放得正好：恢复一条命。",
     "jeuPile.vieGagnee": "+1 条命",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     "jeuPile.regleCourte": 'المس الشاشة لإسقاط الطرد على الكومة.',
     "jeuPile.resume": 'صوّب جيدًا: ما يتجاوز الحافة يسقط.',
     "jeuPile.titre": "كومة الطرود",
@@ -185,8 +185,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "سلسلة مثالية x{n}!",
     "jeuPile.regleVariantes": "من المستوى 3، تتسارع بعض الطرود في المنتصف. الطرد الذهبي الموضوع بدقة: تستعيد حياة واحدة.",
     "jeuPile.vieGagnee": "+1 حياة",
-  },
-  de: {
+  }; },
+  get de() { return {
     "jeuPile.regleCourte": 'Tippen Sie auf den Bildschirm, um das Paket auf den Stapel fallen zu lassen.',
     "jeuPile.resume": 'Zielen Sie genau: Was übersteht, fällt herunter.',
     "jeuPile.titre": "Paketstapel",
@@ -222,8 +222,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Perfekte Serie x{n}!",
     "jeuPile.regleVariantes": "Ab Level 3 werden manche Pakete in der Mitte schneller. Goldenes Paket genau gestapelt: ein Leben zurück.",
     "jeuPile.vieGagnee": "+1 Leben",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     "jeuPile.regleCourte": 'Tik op het scherm om het pakketje op de stapel te laten vallen.',
     "jeuPile.resume": 'Mik goed: wat uitsteekt, valt eraf.',
     "jeuPile.titre": "Pakkettenstapel",
@@ -259,8 +259,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Perfecte reeks x{n}!",
     "jeuPile.regleVariantes": "Vanaf level 3 versnellen sommige pakketten in het midden. Gouden pakket precies geplaatst: één leven terug.",
     "jeuPile.vieGagnee": "+1 leven",
-  },
-  it: {
+  }; },
+  get it() { return {
     "jeuPile.regleCourte": 'Tocchi lo schermo per lasciar cadere il pacco sulla pila.',
     "jeuPile.resume": 'Miri bene: ciò che sporge cade.',
     "jeuPile.titre": "Pila di pacchi",
@@ -296,8 +296,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Serie perfetta x{n}!",
     "jeuPile.regleVariantes": "Dal livello 3, alcuni pacchi accelerano al centro. Pacco dorato posato alla perfezione: una vita in più.",
     "jeuPile.vieGagnee": "+1 vita",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     "jeuPile.regleCourte": 'Toque no ecrã para largar a encomenda na pilha.',
     "jeuPile.resume": 'Aponte bem: o que sobra cai.',
     "jeuPile.titre": "Pilha de encomendas",
@@ -333,8 +333,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Sequência perfeita x{n}!",
     "jeuPile.regleVariantes": "A partir do nível 3, alguns pacotes aceleram no centro. Pacote dourado colocado na perfeição: recupera uma vida.",
     "jeuPile.vieGagnee": "+1 vida",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     "jeuPile.regleCourte": '画面をタップして荷物を積み上げます。',
     "jeuPile.resume": '狙いを定めてください。はみ出た部分は落ちます。',
     "jeuPile.titre": "荷物タワー",
@@ -370,8 +370,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "パーフェクト連続 x{n}！",
     "jeuPile.regleVariantes": "レベル3から、一部の荷物は中央で加速します。金の荷物をぴったり置くと、ライフが1つ戻ります。",
     "jeuPile.vieGagnee": "ライフ+1",
-  },
-  th: {
+  }; },
+  get th() { return {
     "jeuPile.regleCourte": 'แตะหน้าจอเพื่อปล่อยพัสดุลงบนกอง',
     "jeuPile.resume": 'เล็งให้ตรง ส่วนที่ล้นออกมาจะหล่นไป',
     "jeuPile.titre": "กองพัสดุ",
@@ -407,8 +407,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "ต่อเนื่องสมบูรณ์แบบ x{n}!",
     "jeuPile.regleVariantes": "ตั้งแต่ด่าน 3 พัสดุบางชิ้นจะเร่งความเร็วตรงกลาง วางพัสดุสีทองได้พอดี: ได้ชีวิตคืน 1 ชีวิต",
     "jeuPile.vieGagnee": "+1 ชีวิต",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     "jeuPile.regleCourte": 'Tryck på skärmen för att släppa paketet på högen.',
     "jeuPile.resume": 'Sikta rätt: det som sticker ut ramlar av.',
     "jeuPile.titre": "Paketstapel",
@@ -444,8 +444,8 @@ export default {
     "jeuxRecompenses.serieParfaite": "Perfekt svit x{n}!",
     "jeuPile.regleVariantes": "Från nivå 3 får vissa paket fart i mitten. Gyllene paket som hamnar exakt: ett liv tillbaka.",
     "jeuPile.vieGagnee": "+1 liv",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     "jeuPile.regleCourte": 'Коснитесь экрана, чтобы опустить посылку на стопку.',
     "jeuPile.resume": 'Цельтесь точно: всё, что выступает, падает.',
     "jeuPile.titre": "Стопка посылок",
@@ -481,5 +481,5 @@ export default {
     "jeuxRecompenses.serieParfaite": "Идеальная серия x{n}!",
     "jeuPile.regleVariantes": "С 3-го уровня некоторые посылки ускоряются в центре. Золотая посылка, поставленная точно: одна жизнь возвращается.",
     "jeuPile.vieGagnee": "+1 жизнь",
-  },
+  }; },
 };

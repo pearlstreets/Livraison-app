@@ -34,48 +34,19 @@ import { CurrencyProvider } from './contexts/CurrencyContext';
 import { useLocationTracking } from './hooks/useLocationTracking';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
-import LoginScreen from './screens/LoginScreen';
 import LancementAnime from './components/LancementAnime';
 import OrdersScreen from './screens/OrdersScreen';
-import EarningsScreen from './screens/EarningsScreen';
-import WeekDetailScreen from './screens/WeekDetailScreen';
-import WalletScreen from './screens/WalletScreen';
-import InboxScreen from './screens/InboxScreen';
-import MenuScreen from './screens/MenuScreen';
-import EditProfileScreen from './screens/EditProfileScreen';
-import DocumentsScreen from './screens/DocumentsScreen';
-import VehicleScreen from './screens/VehicleScreen';
-import RatingsScreen from './screens/RatingsScreen';
-import OpportunitiesScreen from './screens/OpportunitiesScreen';
-import HelpScreen from './screens/HelpScreen';
-import HelpDetailScreen from './screens/HelpDetailScreen';
-import ContactSupportScreen from './screens/ContactSupportScreen';
-import DocumentDetailScreen from './screens/DocumentDetailScreen';
-import DocumentsSeuilScreen from './screens/DocumentsSeuilScreen';
-import DeliveryFlowScreen from './screens/DeliveryFlowScreen';
-import DeliveryHistoryScreen from './screens/DeliveryHistoryScreen';
-import DeliveryDetailScreen from './screens/DeliveryDetailScreen';
-import TicketChatScreen from './screens/TicketChatScreen';
-import ReportProblemScreen from './screens/ReportProblemScreen';
-import TicketsListScreen from './screens/TicketsListScreen';
-import EditIbanScreen from './screens/EditIbanScreen';
-import PayoutSetupScreen from './screens/PayoutSetupScreen';
-import WarningsScreen from './screens/WarningsScreen';
-import HeatmapScreen from './screens/HeatmapScreen';
-import MapScreen from './screens/MapScreen';
 import CarteDemandeModal from './components/CarteDemandeModal';
-import ChangePasswordScreen from './screens/ChangePasswordScreen';
-import OpportunityDetailScreen from './screens/OpportunityDetailScreen';
-import VersementsListScreen from './screens/VersementsListScreen';
-import VersementDetailScreen from './screens/VersementDetailScreen';
-import VerificationIdentiteScreen from './screens/VerificationIdentiteScreen';
-import ReleveComptableScreen from './screens/ReleveComptableScreen';
-import NotificationsReglagesScreen from './screens/NotificationsReglagesScreen';
-import MesTrajetsScreen from './screens/MesTrajetsScreen';
-import MonStatutScreen from './screens/MonStatutScreen';
 import { texteSelonStatut } from './utils/texteSelonStatut';
-// Mini-jeux (≈ 1,2 Mo de code) chargés à leur ouverture seulement
-// (getComponent plus bas), plus au lancement de l'app.
+// Seul l'accueil est chargé au lancement. Les autres écrans (≈ 0,8 Mo de code)
+// et les mini-jeux (≈ 1,2 Mo) le sont à leur ouverture (getComponent plus bas) ;
+// les plus utilisés sont préparés au calme, une fois l'accueil affiché.
+const ECRANS_A_PREPARER = [
+  () => require('./screens/DeliveryFlowScreen'),
+  () => require('./screens/InboxScreen'),
+  () => require('./screens/EarningsScreen'),
+  () => require('./screens/MenuScreen'),
+];
 import { ecranDeplie, largeurMoitie, tabletteDeplie } from './utils/deuxEcrans';
 import { createDeuxEcransNavigator, AuMilieu } from './navigation/DeuxEcransStack';
 import { demarrerEcransUsage, noterEcran, noterEcranCourant } from './services/ecransUsage';
@@ -246,17 +217,17 @@ function HomeStackScreen() {
   return (
     <HomeStack.Navigator {...moitiesAccueil} screenOptions={{ headerShown: false, detachInactiveScreens: true }}>
       <HomeStack.Screen name="OrdersMain" component={OrdersScreen} />
-      <HomeStack.Screen name="DeliveryFlow" component={DeliveryFlowScreen} />
-      <HomeStack.Screen name="Heatmap" component={HeatmapScreen} />
-      <HomeStack.Screen name="RouteMap" component={MapScreen} />
-      <HomeStack.Screen name="VerificationIdentite" component={VerificationIdentiteScreen} />
-      <HomeStack.Screen name="DocumentsSeuil" component={DocumentsSeuilScreen} />
+      <HomeStack.Screen name="DeliveryFlow" getComponent={() => require('./screens/DeliveryFlowScreen').default} />
+      <HomeStack.Screen name="Heatmap" getComponent={() => require('./screens/HeatmapScreen').default} />
+      <HomeStack.Screen name="RouteMap" getComponent={() => require('./screens/MapScreen').default} />
+      <HomeStack.Screen name="VerificationIdentite" getComponent={() => require('./screens/VerificationIdentiteScreen').default} />
+      <HomeStack.Screen name="DocumentsSeuil" getComponent={() => require('./screens/DocumentsSeuilScreen').default} />
       {/* Ouverts depuis l'écran « Comment livrez-vous ? » de l'accueil : le retour revient à l'accueil. */}
-      <HomeStack.Screen name="Vehicle" component={VehicleScreen} />
-      <HomeStack.Screen name="MonStatut" component={MonStatutScreen} />
-      <HomeStack.Screen name="ContactSupport" component={ContactSupportScreen} />
-      <HomeStack.Screen name="TicketChat" component={TicketChatScreen} />
-      <HomeStack.Screen name="DocumentDetail" component={DocumentDetailScreen} />
+      <HomeStack.Screen name="Vehicle" getComponent={() => require('./screens/VehicleScreen').default} />
+      <HomeStack.Screen name="MonStatut" getComponent={() => require('./screens/MonStatutScreen').default} />
+      <HomeStack.Screen name="ContactSupport" getComponent={() => require('./screens/ContactSupportScreen').default} />
+      <HomeStack.Screen name="TicketChat" getComponent={() => require('./screens/TicketChatScreen').default} />
+      <HomeStack.Screen name="DocumentDetail" getComponent={() => require('./screens/DocumentDetailScreen').default} />
     </HomeStack.Navigator>
   );
 }
@@ -264,14 +235,14 @@ function HomeStackScreen() {
 function EarningsStackScreen() {
   return (
     <EarningsStack.Navigator {...moitiesRevenus} screenOptions={{ headerShown: false, detachInactiveScreens: true }}>
-      <EarningsStack.Screen name="EarningsMain" component={EarningsScreen} />
-      <EarningsStack.Screen name="WeekDetail" component={WeekDetailScreen} />
-      <EarningsStack.Screen name="Wallet" component={WalletScreen} />
-      <EarningsStack.Screen name="EditIban" component={EditIbanScreen} />
-      <EarningsStack.Screen name="PayoutSetup" component={PayoutSetupScreen} />
-      <EarningsStack.Screen name="VersementsList" component={VersementsListScreen} />
-      <EarningsStack.Screen name="VersementDetail" component={VersementDetailScreen} />
-      <EarningsStack.Screen name="ReleveComptable" component={ReleveComptableScreen} />
+      <EarningsStack.Screen name="EarningsMain" getComponent={() => require('./screens/EarningsScreen').default} />
+      <EarningsStack.Screen name="WeekDetail" getComponent={() => require('./screens/WeekDetailScreen').default} />
+      <EarningsStack.Screen name="Wallet" getComponent={() => require('./screens/WalletScreen').default} />
+      <EarningsStack.Screen name="EditIban" getComponent={() => require('./screens/EditIbanScreen').default} />
+      <EarningsStack.Screen name="PayoutSetup" getComponent={() => require('./screens/PayoutSetupScreen').default} />
+      <EarningsStack.Screen name="VersementsList" getComponent={() => require('./screens/VersementsListScreen').default} />
+      <EarningsStack.Screen name="VersementDetail" getComponent={() => require('./screens/VersementDetailScreen').default} />
+      <EarningsStack.Screen name="ReleveComptable" getComponent={() => require('./screens/ReleveComptableScreen').default} />
     </EarningsStack.Navigator>
   );
 }
@@ -279,33 +250,33 @@ function EarningsStackScreen() {
 function MenuStackScreen() {
   return (
     <MenuStack.Navigator {...moitiesProfil} screenOptions={{ detachInactiveScreens: true }}>
-      <MenuStack.Screen name="MenuMain" component={MenuScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="EditProfile" component={EditProfileScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Wallet" component={WalletScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Documents" component={DocumentsScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Vehicle" component={VehicleScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Ratings" component={RatingsScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Opportunities" component={OpportunitiesScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="OpportunityDetail" component={OpportunityDetailScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Help" component={HelpScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="HelpDetail" component={HelpDetailScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="ContactSupport" component={ContactSupportScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="DocumentDetail" component={DocumentDetailScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="DocumentsSeuil" component={DocumentsSeuilScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="DeliveryHistory" component={DeliveryHistoryScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="DeliveryDetail" component={DeliveryDetailScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="TicketChat" component={TicketChatScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="ReportProblem" component={ReportProblemScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="TicketsList" component={TicketsListScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="EditIban" component={EditIbanScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="PayoutSetup" component={PayoutSetupScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="VersementsList" component={VersementsListScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="VersementDetail" component={VersementDetailScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="Warnings" component={WarningsScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="NotificationsReglages" component={NotificationsReglagesScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="MesTrajets" component={MesTrajetsScreen} options={{ headerShown: false }} />
-      <MenuStack.Screen name="MonStatut" component={MonStatutScreen} options={{ headerShown: false }} />
+      <MenuStack.Screen name="MenuMain" getComponent={() => require('./screens/MenuScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="EditProfile" getComponent={() => require('./screens/EditProfileScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Wallet" getComponent={() => require('./screens/WalletScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Documents" getComponent={() => require('./screens/DocumentsScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Vehicle" getComponent={() => require('./screens/VehicleScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Ratings" getComponent={() => require('./screens/RatingsScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Opportunities" getComponent={() => require('./screens/OpportunitiesScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="OpportunityDetail" getComponent={() => require('./screens/OpportunityDetailScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Help" getComponent={() => require('./screens/HelpScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="HelpDetail" getComponent={() => require('./screens/HelpDetailScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="ContactSupport" getComponent={() => require('./screens/ContactSupportScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="DocumentDetail" getComponent={() => require('./screens/DocumentDetailScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="DocumentsSeuil" getComponent={() => require('./screens/DocumentsSeuilScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="DeliveryHistory" getComponent={() => require('./screens/DeliveryHistoryScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="DeliveryDetail" getComponent={() => require('./screens/DeliveryDetailScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="TicketChat" getComponent={() => require('./screens/TicketChatScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="ReportProblem" getComponent={() => require('./screens/ReportProblemScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="TicketsList" getComponent={() => require('./screens/TicketsListScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="EditIban" getComponent={() => require('./screens/EditIbanScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="PayoutSetup" getComponent={() => require('./screens/PayoutSetupScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="VersementsList" getComponent={() => require('./screens/VersementsListScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="VersementDetail" getComponent={() => require('./screens/VersementDetailScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="Warnings" getComponent={() => require('./screens/WarningsScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="ChangePassword" getComponent={() => require('./screens/ChangePasswordScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="NotificationsReglages" getComponent={() => require('./screens/NotificationsReglagesScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="MesTrajets" getComponent={() => require('./screens/MesTrajetsScreen').default} options={{ headerShown: false }} />
+      <MenuStack.Screen name="MonStatut" getComponent={() => require('./screens/MonStatutScreen').default} options={{ headerShown: false }} />
       <MenuStack.Screen name="Jeux" getComponent={() => require('./screens/JeuxScreen').default} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuToits" getComponent={() => require('./screens/JeuToitsScreen').default} options={{ headerShown: false }} />
       <MenuStack.Screen name="JeuSommet" getComponent={() => require('./screens/JeuSommetScreen').default} options={{ headerShown: false }} />
@@ -323,7 +294,7 @@ function MenuStackScreen() {
 function InboxStackScreen() {
   return (
     <InboxStack.Navigator screenOptions={{ headerShown: false }}>
-      <InboxStack.Screen name="InboxMain" component={InboxScreen} />
+      <InboxStack.Screen name="InboxMain" getComponent={() => require('./screens/InboxScreen').default} />
     </InboxStack.Navigator>
   );
 }
@@ -356,6 +327,13 @@ function Main() {
     if (!ongletsAffiches) return undefined;
     const minuteur = setTimeout(ouvrirDestinationEnAttente, 0);
     return () => clearTimeout(minuteur);
+  }, [ongletsAffiches]);
+
+  // Écrans les plus ouverts chargés un par un, une fois l'accueil affiché.
+  useEffect(() => {
+    if (!ongletsAffiches) return undefined;
+    const minuteurs = ECRANS_A_PREPARER.map((charger, i) => setTimeout(() => { try { charger(); } catch (_) {} }, 2500 + i * 500));
+    return () => minuteurs.forEach(clearTimeout);
   }, [ongletsAffiches]);
 
   // Une seule demande d'autorisation, au premier lancement (et le canal
@@ -397,7 +375,10 @@ function Main() {
   }, [horsConnexion]);
 
   if (bootstrapping) return null;
-  if (!user) return DEPLIE || TABLETTE ? <AuMilieu><LoginScreen /></AuMilieu> : <LoginScreen />;
+  if (!user) {
+    const LoginScreen = require('./screens/LoginScreen').default;
+    return DEPLIE || TABLETTE ? <AuMilieu><LoginScreen /></AuMilieu> : <LoginScreen />;
+  }
 
   const barre = [BARRE, { backgroundColor: colors.card, borderTopColor: colors.border }];
 
@@ -428,7 +409,7 @@ function Main() {
           const routeName = getFocusedRouteNameFromRoute(route) ?? 'OrdersMain';
           return { headerShown: false, tabBarLabel: t('tabHome'), tabBarStyle: routeName === 'DeliveryFlow' ? { display: 'none' } : barre };
         }} />
-      <Tab.Screen name="MessagesTab" component={DEPLIE ? InboxStackScreen : InboxScreen} options={{ headerShown: false, tabBarLabel: t('tabMessages') }} />
+      <Tab.Screen name="MessagesTab" {...(DEPLIE ? { component: InboxStackScreen } : { getComponent: () => require('./screens/InboxScreen').default })} options={{ headerShown: false, tabBarLabel: t('tabMessages') }} />
       <Tab.Screen name="Revenus" component={EarningsStackScreen} options={{ headerShown: false, tabBarLabel: texteSelonStatut(t, 'tabEarnings', user) }} />
       <Tab.Screen name="Profil" component={MenuStackScreen} options={({ route }) => ({ headerShown: false, tabBarLabel: t('tabProfile'), tabBarBadge: totalProfileNotifs > 0 ? totalProfileNotifs : undefined, tabBarBadgeStyle: { backgroundColor: '#e74c3c', fontSize: 10 }, ...(['JeuToits', 'JeuSommet', 'JeuDrone', 'JeuSlalom', 'JeuCoupe', 'JeuMemoire', 'JeuBasket', 'JeuPile'].includes(getFocusedRouteNameFromRoute(route)) ? { tabBarStyle: { display: 'none' } } : {}) })}
         listeners={({ navigation }) => ({
