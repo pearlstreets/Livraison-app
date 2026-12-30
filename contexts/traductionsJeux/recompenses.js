@@ -1,7 +1,7 @@
 // Récompenses communes des mini-jeux livreur (components/RecompensesJeu.js) :
 // paliers, record, séries, bonus du Slalom, étoiles de fin.
 export default {
-  fr: {
+  get fr() { return {
     jeuRecompPalier: 'Palier {n} points !',
     jeuRecompRecord: 'Nouveau record !',
     jeuRecompSerie: 'Série de {n} !',
@@ -20,8 +20,8 @@ export default {
     jeuRecompMeilleurMois: 'Meilleur score du mois : {n}',
     jeuRecompConnecterMois: 'Connectez-vous pour compter vos points au classement du mois',
     jeuRecompLivre: 'Livré !',
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuRecompPalier: '{n} points milestone!',
     jeuRecompRecord: 'New record!',
     jeuRecompSerie: '{n} in a row!',
@@ -40,8 +40,8 @@ export default {
     jeuRecompMeilleurMois: 'Best score this month: {n}',
     jeuRecompConnecterMois: 'Sign in to count your points in the monthly ranking',
     jeuRecompLivre: 'Delivered!',
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuRecompPalier: '¡Hito de {n} puntos!',
     jeuRecompRecord: '¡Nuevo récord!',
     jeuRecompSerie: '¡{n} seguidos!',
@@ -60,8 +60,8 @@ export default {
     jeuRecompMeilleurMois: 'Mejor puntuación del mes: {n}',
     jeuRecompConnecterMois: 'Inicie sesión para sumar sus puntos en la clasificación del mes',
     jeuRecompLivre: '¡Entregado!',
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuRecompPalier: '达成{n}分！',
     jeuRecompRecord: '新纪录！',
     jeuRecompSerie: '连续{n}个！',
@@ -80,8 +80,8 @@ export default {
     jeuRecompMeilleurMois: '本月最高分：{n}',
     jeuRecompConnecterMois: '请登录，您的分数将计入本月排行榜',
     jeuRecompLivre: '已送达！',
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuRecompPalier: 'إنجاز {n} نقطة!',
     jeuRecompRecord: 'رقم قياسي جديد!',
     jeuRecompSerie: '{n} على التوالي!',
@@ -100,8 +100,8 @@ export default {
     jeuRecompMeilleurMois: 'أفضل نتيجة هذا الشهر: {n}',
     jeuRecompConnecterMois: 'سجّلوا الدخول لاحتساب نقاطكم في ترتيب الشهر',
     jeuRecompLivre: 'تم التوصيل!',
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuRecompPalier: 'Meilenstein {n} Punkte!',
     jeuRecompRecord: 'Neuer Rekord!',
     jeuRecompSerie: '{n} in Folge!',
@@ -120,8 +120,8 @@ export default {
     jeuRecompMeilleurMois: 'Bester Punktestand des Monats: {n}',
     jeuRecompConnecterMois: 'Melden Sie sich an, damit Ihre Punkte in der Monatswertung zählen',
     jeuRecompLivre: 'Geliefert!',
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuRecompPalier: 'Mijlpaal {n} punten!',
     jeuRecompRecord: 'Nieuw record!',
     jeuRecompSerie: '{n} op rij!',
@@ -140,8 +140,8 @@ export default {
     jeuRecompMeilleurMois: 'Beste score van de maand: {n}',
     jeuRecompConnecterMois: 'Meld u aan om uw punten te laten tellen in het maandklassement',
     jeuRecompLivre: 'Geleverd!',
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuRecompPalier: 'Traguardo {n} punti!',
     jeuRecompRecord: 'Nuovo record!',
     jeuRecompSerie: '{n} di fila!',
@@ -160,8 +160,8 @@ export default {
     jeuRecompMeilleurMois: 'Miglior punteggio del mese: {n}',
     jeuRecompConnecterMois: 'Acceda per contare i Suoi punti nella classifica del mese',
     jeuRecompLivre: 'Consegnato!',
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuRecompPalier: 'Marco de {n} pontos!',
     jeuRecompRecord: 'Novo recorde!',
     jeuRecompSerie: '{n} seguidos!',
@@ -180,8 +180,8 @@ export default {
     jeuRecompMeilleurMois: 'Melhor pontuação do mês: {n}',
     jeuRecompConnecterMois: 'Inicie sessão para contar os seus pontos na classificação do mês',
     jeuRecompLivre: 'Entregue!',
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuRecompPalier: '{n}ポイント達成！',
     jeuRecompRecord: '新記録！',
     jeuRecompSerie: '{n}連続！',
@@ -200,8 +200,8 @@ export default {
     jeuRecompMeilleurMois: '今月のベストスコア：{n}',
     jeuRecompConnecterMois: 'ログインすると今月のランキングにポイントが加算されます',
     jeuRecompLivre: 'お届け完了！',
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuRecompPalier: 'ถึง {n} คะแนนแล้ว!',
     jeuRecompRecord: 'สถิติใหม่!',
     jeuRecompSerie: '{n} ครั้งติดต่อกัน!',
@@ -220,8 +220,8 @@ export default {
     jeuRecompMeilleurMois: 'คะแนนสูงสุดของเดือน: {n}',
     jeuRecompConnecterMois: 'กรุณาเข้าสู่ระบบเพื่อนับคะแนนของท่านในอันดับประจำเดือน',
     jeuRecompLivre: 'ส่งถึงแล้ว!',
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuRecompPalier: 'Milstolpe {n} poäng!',
     jeuRecompRecord: 'Nytt rekord!',
     jeuRecompSerie: '{n} i rad!',
@@ -240,8 +240,8 @@ export default {
     jeuRecompMeilleurMois: 'Bästa poäng denna månad: {n}',
     jeuRecompConnecterMois: 'Logga in för att dina poäng ska räknas i månadens topplista',
     jeuRecompLivre: 'Levererat!',
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuRecompPalier: 'Рубеж {n} очков!',
     jeuRecompRecord: 'Новый рекорд!',
     jeuRecompSerie: '{n} подряд!',
@@ -260,5 +260,5 @@ export default {
     jeuRecompMeilleurMois: 'Лучший результат месяца: {n}',
     jeuRecompConnecterMois: 'Войдите, чтобы ваши очки учитывались в рейтинге месяца',
     jeuRecompLivre: 'Доставлено!',
-  },
+  }; },
 };

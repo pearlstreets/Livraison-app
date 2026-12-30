@@ -1,6 +1,6 @@
 // Mini-jeu « Slalom urbain » (screens/JeuSlalomScreen.js), textes repris de l'app client. Titre et texte de la carte : hub.js.
 export default {
-  fr: {
+  get fr() { return {
     jeuxSlalomRegleCourte: 'Glissez pour changer de voie, vers le haut pour sauter, vers le bas pour vous baisser.',
     jeuxSlalomResume: 'Ramassez sacs et étoiles. Deux chocs coup sur coup et la police vous arrête.',
     jeuxSlalomRegle: "Glissez à gauche ou à droite pour changer de voie, vers le haut pour sauter et vers le bas pour vous baisser. Ramassez des sacs d'achat (5 points) et des étoiles (25 points).",
@@ -30,8 +30,8 @@ export default {
     jeuxSlalomQuartier_port: "Le port",
     jeuxSlalomQuartier_parc: "Le parc",
     jeuxSlalomQuartier_nuit: "Nuit néon",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxSlalomRegleCourte: 'Swipe to change lanes, up to jump, down to duck.',
     jeuxSlalomResume: 'Collect bags and stars. Two crashes in a row and the police stop you.',
     jeuxSlalomRegle: "Swipe left or right to change lane, up to jump and down to duck. Collect shopping bags (5 points) and stars (25 points).",
@@ -61,8 +61,8 @@ export default {
     jeuxSlalomQuartier_port: "The harbour",
     jeuxSlalomQuartier_parc: "The park",
     jeuxSlalomQuartier_nuit: "Neon night",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxSlalomRegleCourte: 'Deslice para cambiar de carril, hacia arriba para saltar, hacia abajo para agacharse.',
     jeuxSlalomResume: 'Recoja bolsas y estrellas. Dos choques seguidos y la policía le detiene.',
     jeuxSlalomRegle: "Deslice a la izquierda o a la derecha para cambiar de carril, hacia arriba para saltar y hacia abajo para agacharse. Recoja bolsas de compra (5 puntos) y estrellas (25 puntos).",
@@ -92,8 +92,8 @@ export default {
     jeuxSlalomQuartier_port: "El puerto",
     jeuxSlalomQuartier_parc: "El parque",
     jeuxSlalomQuartier_nuit: "Noche de neón",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxSlalomRegleCourte: '左右滑动换道，向上滑动跳跃，向下滑动下蹲。',
     jeuxSlalomResume: '收集购物袋和星星。连续撞两次，警察就会拦下您。',
     jeuxSlalomRegle: "向左或向右滑动换道，向上滑动跳跃，向下滑动蹲下。收集购物袋（5分）和星星（25分）。",
@@ -123,8 +123,8 @@ export default {
     jeuxSlalomQuartier_port: "港口",
     jeuxSlalomQuartier_parc: "公园",
     jeuxSlalomQuartier_nuit: "霓虹之夜",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxSlalomRegleCourte: 'اسحب لتغيير المسار، وللأعلى للقفز، وللأسفل للانحناء.',
     jeuxSlalomResume: 'اجمع الأكياس والنجوم. اصطدامان متتاليان وتوقفك الشرطة.',
     jeuxSlalomRegle: "اسحبوا إلى اليسار أو اليمين لتغيير المسار، وإلى الأعلى للقفز وإلى الأسفل للانحناء. اجمعوا أكياس التسوق (5 نقاط) والنجوم (25 نقطة).",
@@ -154,8 +154,8 @@ export default {
     jeuxSlalomQuartier_port: "الميناء",
     jeuxSlalomQuartier_parc: "الحديقة",
     jeuxSlalomQuartier_nuit: "ليلة النيون",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxSlalomRegleCourte: 'Wischen Sie zum Spurwechsel, nach oben zum Springen, nach unten zum Ducken.',
     jeuxSlalomResume: 'Sammeln Sie Taschen und Sterne. Zwei Zusammenstöße kurz hintereinander und die Polizei hält Sie an.',
     jeuxSlalomRegle: "Wischen Sie nach links oder rechts, um die Spur zu wechseln, nach oben zum Springen und nach unten zum Ducken. Sammeln Sie Einkaufstüten (5 Punkte) und Sterne (25 Punkte).",
@@ -185,8 +185,8 @@ export default {
     jeuxSlalomQuartier_port: "Der Hafen",
     jeuxSlalomQuartier_parc: "Der Park",
     jeuxSlalomQuartier_nuit: "Neonnacht",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxSlalomRegleCourte: 'Veeg om van rijstrook te wisselen, omhoog om te springen, omlaag om te bukken.',
     jeuxSlalomResume: 'Verzamel tassen en sterren. Twee botsingen kort na elkaar en de politie houdt u aan.',
     jeuxSlalomRegle: "Veeg naar links of rechts om van baan te wisselen, omhoog om te springen en omlaag om te bukken. Verzamel boodschappentassen (5 punten) en sterren (25 punten).",
@@ -216,8 +216,8 @@ export default {
     jeuxSlalomQuartier_port: "De haven",
     jeuxSlalomQuartier_parc: "Het park",
     jeuxSlalomQuartier_nuit: "Neonnacht",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxSlalomRegleCourte: 'Scorra per cambiare corsia, verso l\'alto per saltare, verso il basso per abbassarsi.',
     jeuxSlalomResume: 'Raccolga borse e stelle. Due urti di fila e la polizia la ferma.',
     jeuxSlalomRegle: "Scorra a sinistra o a destra per cambiare corsia, verso l'alto per saltare e verso il basso per abbassarsi. Raccolga borse della spesa (5 punti) e stelle (25 punti).",
@@ -247,8 +247,8 @@ export default {
     jeuxSlalomQuartier_port: "Il porto",
     jeuxSlalomQuartier_parc: "Il parco",
     jeuxSlalomQuartier_nuit: "Notte al neon",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxSlalomRegleCourte: 'Deslize para mudar de faixa, para cima para saltar, para baixo para se baixar.',
     jeuxSlalomResume: 'Apanhe sacos e estrelas. Dois choques seguidos e a polícia apanha-o.',
     jeuxSlalomRegle: "Deslize para a esquerda ou para a direita para mudar de faixa, para cima para saltar e para baixo para se abaixar. Apanhe sacos de compras (5 pontos) e estrelas (25 pontos).",
@@ -278,8 +278,8 @@ export default {
     jeuxSlalomQuartier_port: "O porto",
     jeuxSlalomQuartier_parc: "O parque",
     jeuxSlalomQuartier_nuit: "Noite de néon",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxSlalomRegleCourte: 'スワイプで車線変更、上でジャンプ、下でしゃがみます。',
     jeuxSlalomResume: '袋と星を集めてください。続けて2回ぶつかると警察に止められます。',
     jeuxSlalomRegle: "左右にスワイプしてレーンを変え、上にスワイプでジャンプ、下にスワイプでしゃがみます。買い物袋（5ポイント）と星（25ポイント）を集めてください。",
@@ -309,8 +309,8 @@ export default {
     jeuxSlalomQuartier_port: "港",
     jeuxSlalomQuartier_parc: "公園",
     jeuxSlalomQuartier_nuit: "ネオンの夜",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxSlalomRegleCourte: 'ปัดเพื่อเปลี่ยนเลน ปัดขึ้นเพื่อกระโดด ปัดลงเพื่อก้มหลบ',
     jeuxSlalomResume: 'เก็บถุงและดาว ชนติดกันสองครั้งตำรวจจะจับคุณ',
     jeuxSlalomRegle: "ปัดซ้ายหรือขวาเพื่อเปลี่ยนเลน ปัดขึ้นเพื่อกระโดด และปัดลงเพื่อก้มตัว เก็บถุงช้อปปิ้ง (5 คะแนน) และดาว (25 คะแนน)",
@@ -340,8 +340,8 @@ export default {
     jeuxSlalomQuartier_port: "ท่าเรือ",
     jeuxSlalomQuartier_parc: "สวนสาธารณะ",
     jeuxSlalomQuartier_nuit: "ค่ำคืนนีออน",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxSlalomRegleCourte: 'Svep för att byta fil, uppåt för att hoppa, nedåt för att ducka.',
     jeuxSlalomResume: 'Samla påsar och stjärnor. Två krockar i rad och polisen stoppar dig.',
     jeuxSlalomRegle: "Svep åt vänster eller höger för att byta fil, uppåt för att hoppa och nedåt för att ducka. Samla shoppingpåsar (5 poäng) och stjärnor (25 poäng).",
@@ -371,8 +371,8 @@ export default {
     jeuxSlalomQuartier_port: "Hamnen",
     jeuxSlalomQuartier_parc: "Parken",
     jeuxSlalomQuartier_nuit: "Neonnatt",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxSlalomRegleCourte: 'Проведите пальцем, чтобы сменить полосу, вверх, чтобы прыгнуть, вниз, чтобы пригнуться.',
     jeuxSlalomResume: 'Собирайте пакеты и звёзды. Два столкновения подряд, и полиция вас остановит.',
     jeuxSlalomRegle: "Проведите пальцем влево или вправо, чтобы сменить полосу, вверх, чтобы прыгнуть, и вниз, чтобы пригнуться. Собирайте пакеты с покупками (5 очков) и звёзды (25 очков).",
@@ -402,5 +402,5 @@ export default {
     jeuxSlalomQuartier_port: "Порт",
     jeuxSlalomQuartier_parc: "Парк",
     jeuxSlalomQuartier_nuit: "Неоновая ночь",
-  },
+  }; },
 };
