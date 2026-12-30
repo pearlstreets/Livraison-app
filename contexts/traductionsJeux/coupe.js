@@ -1,6 +1,6 @@
 // Mini-jeu « Fruits express » (screens/JeuCoupeScreen.js).
 export default {
-  fr: {
+  get fr() { return {
     jeuxCoupeRegleCourte: 'Glissez le doigt pour trancher les fruits.',
     jeuxCoupeResume: 'Ne ratez aucun fruit et ne tranchez jamais un colis fragile.',
     jeuxCoupeTitre: 'Fruits express',
@@ -22,8 +22,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Bouclier prêt',
     jeuxCoupeAnnonceProtege: 'Colis protégé',
     jeuxCoupeAnnonceVent: "Coup de vent",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxCoupeRegleCourte: 'Swipe your finger to slice the fruit.',
     jeuxCoupeResume: 'Do not miss any fruit and never slice a fragile parcel.',
     jeuxCoupeTitre: 'Fruit express',
@@ -45,8 +45,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Shield ready',
     jeuxCoupeAnnonceProtege: 'Parcel protected',
     jeuxCoupeAnnonceVent: "Gust of wind",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxCoupeRegleCourte: 'Deslice el dedo para cortar la fruta.',
     jeuxCoupeResume: 'No deje caer ninguna fruta y nunca corte un paquete frágil.',
     jeuxCoupeTitre: 'Fruta exprés',
@@ -68,8 +68,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Escudo listo',
     jeuxCoupeAnnonceProtege: 'Paquete protegido',
     jeuxCoupeAnnonceVent: "Ráfaga de viento",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxCoupeRegleCourte: '滑动手指切水果。',
     jeuxCoupeResume: '不要漏掉任何水果，也千万别切到易碎包裹。',
     jeuxCoupeTitre: '水果快递',
@@ -91,8 +91,8 @@ export default {
     jeuxCoupeAnnonceBouclier: '护盾就绪',
     jeuxCoupeAnnonceProtege: '包裹已受保护',
     jeuxCoupeAnnonceVent: "一阵风",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxCoupeRegleCourte: 'مرّر إصبعك لتقطيع الفواكه.',
     jeuxCoupeResume: 'لا تفوّت أي فاكهة ولا تقطع أبدًا طردًا قابلًا للكسر.',
     jeuxCoupeTitre: 'فواكه إكسبرس',
@@ -114,8 +114,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'الدرع جاهز',
     jeuxCoupeAnnonceProtege: 'الطرد محمي',
     jeuxCoupeAnnonceVent: "هبة ريح",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxCoupeRegleCourte: 'Wischen Sie mit dem Finger, um das Obst zu zerschneiden.',
     jeuxCoupeResume: 'Verpassen Sie keine Frucht und zerschneiden Sie nie ein zerbrechliches Paket.',
     jeuxCoupeTitre: 'Obst-Express',
@@ -137,8 +137,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Schild bereit',
     jeuxCoupeAnnonceProtege: 'Paket geschützt',
     jeuxCoupeAnnonceVent: "Windstoß",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxCoupeRegleCourte: 'Veeg met uw vinger om het fruit door te snijden.',
     jeuxCoupeResume: 'Mis geen enkel stuk fruit en snijd nooit in een breekbaar pakketje.',
     jeuxCoupeTitre: 'Fruit express',
@@ -160,8 +160,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Schild klaar',
     jeuxCoupeAnnonceProtege: 'Pakket beschermd',
     jeuxCoupeAnnonceVent: "Windvlaag",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxCoupeRegleCourte: 'Faccia scorrere il dito per tagliare la frutta.',
     jeuxCoupeResume: 'Non manchi nessun frutto e non tagli mai un pacco fragile.',
     jeuxCoupeTitre: 'Frutta express',
@@ -183,8 +183,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Scudo pronto',
     jeuxCoupeAnnonceProtege: 'Pacco protetto',
     jeuxCoupeAnnonceVent: "Colpo di vento",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxCoupeRegleCourte: 'Deslize o dedo para cortar a fruta.',
     jeuxCoupeResume: 'Não falhe nenhuma fruta e nunca corte uma encomenda frágil.',
     jeuxCoupeTitre: 'Fruta expressa',
@@ -206,8 +206,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Escudo pronto',
     jeuxCoupeAnnonceProtege: 'Pacote protegido',
     jeuxCoupeAnnonceVent: "Rajada de vento",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxCoupeRegleCourte: '指を滑らせてフルーツを切ります。',
     jeuxCoupeResume: 'フルーツを逃さず、割れ物の荷物は絶対に切らないでください。',
     jeuxCoupeTitre: 'フルーツ速達',
@@ -229,8 +229,8 @@ export default {
     jeuxCoupeAnnonceBouclier: '盾の準備完了',
     jeuxCoupeAnnonceProtege: '荷物を守りました',
     jeuxCoupeAnnonceVent: "突風",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxCoupeRegleCourte: 'ปัดนิ้วเพื่อหั่นผลไม้',
     jeuxCoupeResume: 'อย่าพลาดผลไม้สักลูก และอย่าหั่นพัสดุแตกง่ายเด็ดขาด',
     jeuxCoupeTitre: 'ผลไม้ด่วน',
@@ -252,8 +252,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'โล่พร้อมแล้ว',
     jeuxCoupeAnnonceProtege: 'ปกป้องพัสดุแล้ว',
     jeuxCoupeAnnonceVent: "ลมกระโชก",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxCoupeRegleCourte: 'Dra med fingret för att skära frukten.',
     jeuxCoupeResume: 'Missa ingen frukt och skär aldrig i ett ömtåligt paket.',
     jeuxCoupeTitre: 'Fruktexpress',
@@ -275,8 +275,8 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Skölden är redo',
     jeuxCoupeAnnonceProtege: 'Paketet skyddat',
     jeuxCoupeAnnonceVent: "Vindby",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxCoupeRegleCourte: 'Проводите пальцем, чтобы разрезать фрукты.',
     jeuxCoupeResume: 'Не пропускайте ни одного фрукта и никогда не режьте хрупкую посылку.',
     jeuxCoupeTitre: 'Фрукты-экспресс',
@@ -298,5 +298,5 @@ export default {
     jeuxCoupeAnnonceBouclier: 'Щит готов',
     jeuxCoupeAnnonceProtege: 'Посылка защищена',
     jeuxCoupeAnnonceVent: "Порыв ветра",
-  },
+  }; },
 };

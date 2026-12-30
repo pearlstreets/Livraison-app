@@ -1,7 +1,7 @@
 // Socle commun des mini-jeux : bandeau de classement, reprise de partie, indice des gestes.
 // (components/BandeauClassement.js, ReprisePartie.js, IndiceGestes.js)
 export default {
-  fr: {
+  get fr() { return {
     jeuxRang: '{n}e',
     jeuxRang1: '1er',
     jeuxBandeauVous: 'Vous : {rang} · record {n}',
@@ -43,8 +43,8 @@ export default {
     jeuxConsigneCoupe: "Glissez pour trancher les fruits, jamais les colis fragiles.",
     jeuxConsigneMemoire: "Retournez deux cartes à la fois pour trouver toutes les paires.",
     jeuxConsigneBasket: "Glissez vers le haut depuis le ballon : plus le geste est long, plus le tir est fort.",
-  },
-  en: {
+  }; },
+  get en() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'You: {rang} · best {n}',
@@ -86,8 +86,8 @@ export default {
     jeuxConsigneCoupe: "Swipe to slice the fruit, never the fragile parcels.",
     jeuxConsigneMemoire: "Flip two cards at a time to find all the pairs.",
     jeuxConsigneBasket: "Swipe up from the ball: the longer the swipe, the stronger the shot.",
-  },
-  es: {
+  }; },
+  get es() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Usted: {rang} · récord {n}',
@@ -129,8 +129,8 @@ export default {
     jeuxConsigneCoupe: "Deslice para cortar la fruta, nunca los paquetes frágiles.",
     jeuxConsigneMemoire: "Dé la vuelta a dos cartas a la vez para encontrar todas las parejas.",
     jeuxConsigneBasket: "Deslice hacia arriba desde el balón: cuanto más largo el gesto, más fuerte el tiro.",
-  },
-  zh: {
+  }; },
+  get zh() { return {
     jeuxRang: '第{n}名',
     jeuxRang1: '第1名',
     jeuxBandeauVous: '您：{rang} · 纪录 {n}',
@@ -172,8 +172,8 @@ export default {
     jeuxConsigneCoupe: "滑动切开水果，千万别切到易碎包裹。",
     jeuxConsigneMemoire: "每次翻开两张牌，找出所有配对。",
     jeuxConsigneBasket: "从篮球向上滑动：滑得越长，投得越有力。",
-  },
-  ar: {
+  }; },
+  get ar() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'أنتم: {rang} · الرقم القياسي {n}',
@@ -215,8 +215,8 @@ export default {
     jeuxConsigneCoupe: "اسحبوا لتقطيع الفواكه، ولا تقطعوا الطرود القابلة للكسر أبدًا.",
     jeuxConsigneMemoire: "اقلبوا بطاقتين في كل مرة للعثور على جميع الأزواج.",
     jeuxConsigneBasket: "اسحبوا إلى الأعلى من الكرة: كلما طالت الحركة، كانت الرمية أقوى.",
-  },
-  de: {
+  }; },
+  get de() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Sie: {rang} · Rekord {n}',
@@ -258,8 +258,8 @@ export default {
     jeuxConsigneCoupe: "Wischen Sie, um das Obst zu schneiden, aber nie die zerbrechlichen Pakete.",
     jeuxConsigneMemoire: "Decken Sie jeweils zwei Karten auf, um alle Paare zu finden.",
     jeuxConsigneBasket: "Wischen Sie vom Ball nach oben: Je länger die Geste, desto stärker der Wurf.",
-  },
-  nl: {
+  }; },
+  get nl() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'U: {rang} · record {n}',
@@ -301,8 +301,8 @@ export default {
     jeuxConsigneCoupe: "Veeg om het fruit te snijden, nooit de breekbare pakketten.",
     jeuxConsigneMemoire: "Draai telkens twee kaarten om en vind alle paren.",
     jeuxConsigneBasket: "Veeg omhoog vanaf de bal: hoe langer de beweging, hoe harder het schot.",
-  },
-  it: {
+  }; },
+  get it() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Lei: {rang} · record {n}',
@@ -344,8 +344,8 @@ export default {
     jeuxConsigneCoupe: "Scorra per tagliare la frutta, mai i pacchi fragili.",
     jeuxConsigneMemoire: "Giri due carte alla volta per trovare tutte le coppie.",
     jeuxConsigneBasket: "Scorra verso l'alto dalla palla: più lungo è il gesto, più forte è il tiro.",
-  },
-  pt: {
+  }; },
+  get pt() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Você: {rang} · recorde {n}',
@@ -387,8 +387,8 @@ export default {
     jeuxConsigneCoupe: "Deslize para cortar a fruta, nunca as encomendas frágeis.",
     jeuxConsigneMemoire: "Vire duas cartas de cada vez para encontrar todos os pares.",
     jeuxConsigneBasket: "Deslize para cima a partir da bola: quanto mais longo o gesto, mais forte o lançamento.",
-  },
-  ja: {
+  }; },
+  get ja() { return {
     jeuxRang: '{n}位',
     jeuxRang1: '1位',
     jeuxBandeauVous: 'あなた：{rang} · ベスト {n}',
@@ -430,8 +430,8 @@ export default {
     jeuxConsigneCoupe: "スワイプでフルーツを切りましょう。壊れ物の荷物は切らないで。",
     jeuxConsigneMemoire: "カードを2枚ずつめくって、すべてのペアを見つけましょう。",
     jeuxConsigneBasket: "ボールから上にスワイプ：長くスワイプするほど強いシュートになります。",
-  },
-  th: {
+  }; },
+  get th() { return {
     jeuxRang: 'อันดับ {n}',
     jeuxRang1: 'อันดับ 1',
     jeuxBandeauVous: 'คุณ: {rang} · สถิติ {n}',
@@ -473,8 +473,8 @@ export default {
     jeuxConsigneCoupe: "ปัดเพื่อหั่นผลไม้ แต่ห้ามโดนพัสดุแตกง่าย",
     jeuxConsigneMemoire: "เปิดไพ่ครั้งละสองใบเพื่อหาคู่ให้ครบทุกคู่",
     jeuxConsigneBasket: "ปัดขึ้นจากลูกบอล ยิ่งปัดยาว ยิ่งยิงแรง",
-  },
-  sv: {
+  }; },
+  get sv() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Du: {rang} · rekord {n}',
@@ -516,8 +516,8 @@ export default {
     jeuxConsigneCoupe: "Svep för att skära frukten, aldrig de ömtåliga paketen.",
     jeuxConsigneMemoire: "Vänd två kort åt gången för att hitta alla par.",
     jeuxConsigneBasket: "Svep uppåt från bollen: ju längre svep, desto hårdare skott.",
-  },
-  ru: {
+  }; },
+  get ru() { return {
     jeuxRang: '#{n}',
     jeuxRang1: '#1',
     jeuxBandeauVous: 'Вы: {rang} · рекорд {n}',
@@ -559,5 +559,5 @@ export default {
     jeuxConsigneCoupe: "Проводите пальцем, чтобы резать фрукты, но не хрупкие посылки.",
     jeuxConsigneMemoire: "Открывайте по две карты, чтобы найти все пары.",
     jeuxConsigneBasket: "Проведите вверх от мяча: чем длиннее жест, тем сильнее бросок.",
-  },
+  }; },
 };
