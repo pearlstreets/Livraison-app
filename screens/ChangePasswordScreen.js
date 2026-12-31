@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import StatusBarShield from '../components/StatusBarShield';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { authService } from '../services/authService';
 import { useAuth } from '../contexts/AuthContext';
 import useSecureScreen from '../hooks/useSecureScreen';
 import BoutonRetour from '../components/BoutonRetour';
@@ -24,7 +23,7 @@ function messageErreur(err, t) {
 
 export default function ChangePasswordScreen({ navigation }) {
   const { t } = useLanguage();
-  const { reconnecterApresMotDePasse, logout } = useAuth();
+  const { changerMotDePasse, reconnecterApresMotDePasse, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const { dark, colors } = useTheme();
   const s = useMemo(() => makeStyles(dark, colors), [dark, colors]);
@@ -54,7 +53,7 @@ export default function ChangePasswordScreen({ navigation }) {
     }
     setSaving(true);
     try {
-      await authService.updatePassword(currentPwd, newPwd);
+      await changerMotDePasse(currentPwd, newPwd);
     } catch (err) {
       Alert.alert(t('error'), messageErreur(err, t));
       setSaving(false);
