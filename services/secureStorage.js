@@ -40,6 +40,64 @@ let migrationEnCours = null;
 let migrationFaite = false;
 let dernierEchec = 0;
 const aReecrire = {};
+// Clés retirées volontairement (déconnexion) : une lecture partie avant la
+// suppression, ou une suppression refusée, ne les fait pas revenir.
+const retirees = {};
+// Change à chaque écriture ou suppression : une lecture lente ne remplace
+// jamais une valeur plus récente.
+const versions = {};
+// Écritures et suppressions du trousseau, l'une après l'autre.
+let fileTrousseau = Promise.resolve();
+function enFile(fn) {
+  const suite = fileTrousseau.then(fn, fn);
+  fileTrousseau = suite.catch(() => {});
+  return suite;
+}
+
+function noterValeur(cle, valeur) {
+  versions[cle] = (versions[cle] || 0) + 1;
+  memoire[cle] = valeur;
+  delete retirees[cle];
+}
+
+function noterRetrait(cle) {
+  versions[cle] = (versions[cle] || 0) + 1;
+  delete memoire[cle];
+  delete aReecrire[cle];
+  retirees[cle] = true;
+}
+
+// Écrit la valeur la plus récente (celle de la mémoire au moment d'écrire).
+// Écriture refusée (iPhone verrouillé, Keystore occupé) : un second essai,
+// puis la mémoire sert et la valeur est réécrite à une prochaine lecture.
+function ecrireTrousseau(cle) {
+  return enFile(async () => {
+    for (let essai = 0; essai < 2; essai++) {
+      if (retirees[cle] || memoire[cle] == null) return;
+      const valeur = memoire[cle];
+      try {
+        await SecureStore.setItemAsync(cle, valeur, optionsTrousseau());
+        if (memoire[cle] === valeur) delete aReecrire[cle];
+        return;
+      } catch {
+        if (memoire[cle] != null) aReecrire[cle] = true;
+      }
+    }
+  });
+}
+
+function effacerTrousseau(cle) {
+  return enFile(async () => {
+    for (let essai = 0; essai < 2; essai++) {
+      // Nouvelle connexion entre-temps : son jeton reste.
+      if (!retirees[cle]) return;
+      try {
+        await SecureStore.deleteItemAsync(cle);
+        return;
+      } catch { /* second essai */ }
+    }
+  });
+}
 
 async function migrerTrousseau() {
   const options = optionsTrousseau();
@@ -52,12 +110,16 @@ async function migrerTrousseau() {
     return;
   }
   for (const cle of CLES_JETONS) {
-    const valeur = await SecureStore.getItemAsync(cle);
+    if (retirees[cle]) continue;
+    const lue = await SecureStore.getItemAsync(cle);
+    // Écriture encore en attente : la mémoire est plus récente que le trousseau.
+    const valeur = aReecrire[cle] && memoire[cle] != null ? memoire[cle] : lue;
     if (valeur == null) continue;
     memoire[cle] = valeur;
     await SecureStore.deleteItemAsync(cle);
     try {
       await SecureStore.setItemAsync(cle, valeur, options);
+      delete aReecrire[cle];
     } catch (e) {
       // Réécriture refusée : on remet l'entrée telle qu'elle était. Si même
       // cela échoue, la valeur gardée en mémoire sert et sera réécrite à la
@@ -78,7 +140,7 @@ function attendreMigration() {
   if (migrationFaite) return Promise.resolve();
   if (!migrationEnCours) {
     if (dernierEchec && Date.now() - dernierEchec < DELAI_NOUVEL_ESSAI_MS) return Promise.resolve();
-    migrationEnCours = migrerTrousseau()
+    migrationEnCours = enFile(migrerTrousseau)
       .catch(() => { dernierEchec = Date.now(); })
       .finally(() => { migrationEnCours = null; });
   }
@@ -132,11 +194,12 @@ const secureStorage = {
       return;
     }
 
+    if (typeof value !== 'string') throw new Error('Invalid secure value');
+
     await attendreMigration();
-    memoire[key] = value;
-    delete aReecrire[key];
+    noterValeur(key, value);
     if (SecureStore) {
-      await SecureStore.setItemAsync(key, value, optionsTrousseau());
+      await ecrireTrousseau(key);
     } else {
       await AsyncStorage.setItem(key, obfuscate(value));
     }
@@ -153,36 +216,67 @@ const secureStorage = {
   async getSecure(key) {
     await attendreMigration();
     // Check expiry
-    const expiryStr = await AsyncStorage.getItem(key + EXPIRY_SUFFIX);
+    const expiryStr = await AsyncStorage.getItem(key + EXPIRY_SUFFIX).catch(() => null);
     if (expiryStr && Date.now() > Number(expiryStr)) {
       await this.removeSecure(key);
       return null;
     }
 
+    if (retirees[key]) return null;
     if (SecureStore) {
+      // Dernière écriture refusée : la mémoire est plus récente que le trousseau.
+      if (aReecrire[key] && memoire[key] != null) {
+        await ecrireTrousseau(key);
+        return memoire[key] ?? null;
+      }
+      const version = versions[key];
       try {
         const value = await SecureStore.getItemAsync(key, optionsTrousseau());
-        if (value == null && aReecrire[key] && memoire[key] != null) {
-          // Entrée perdue pendant la migration : on la réécrit depuis la mémoire.
-          try {
-            await SecureStore.setItemAsync(key, memoire[key], optionsTrousseau());
-            delete aReecrire[key];
-          } catch {
-            // Nouvel essai à la prochaine lecture.
-          }
-          return memoire[key];
+        // Écrite ou retirée pendant la lecture : la mémoire fait foi.
+        if (versions[key] !== version) return memoire[key] ?? null;
+        if (value == null && memoire[key] != null) {
+          // Entrée perdue par le téléphone : on la réécrit depuis la mémoire.
+          await ecrireTrousseau(key);
+          return memoire[key] ?? null;
         }
         if (value != null) memoire[key] = value;
         return value;
       } catch (e) {
+        if (retirees[key]) return null;
         if (memoire[key] != null) return memoire[key];
         throw e;
       }
     }
 
+    const version = versions[key];
     const raw = await AsyncStorage.getItem(key);
+    if (versions[key] !== version) return memoire[key] ?? null;
     if (!raw) return null;
     return deobfuscate(raw);
+  },
+
+  /**
+   * Range la paire reçue d'un rafraîchissement, seulement si `ancien` est
+   * encore le jeton en place : jamais par-dessus une déconnexion ni une
+   * connexion plus récente. Renvoie false si rien n'a été écrit.
+   */
+  async remplacerJetons(ancien, access, refresh) {
+    if ((await this.getSecure('refreshToken')) !== ancien) return false;
+    await Promise.all([
+      refresh ? this.setSecure('refreshToken', refresh) : null,
+      this.setSecure('accessToken', access),
+    ]);
+    return true;
+  },
+
+  /**
+   * Retire les jetons, seulement si `refuse` est encore le jeton en place
+   * (une connexion plus récente reste). Renvoie false si rien n'a été retiré.
+   */
+  async retirerJetonsRefuses(refuse) {
+    if ((await this.getSecure('refreshToken')) !== refuse) return false;
+    await Promise.all(CLES_JETONS.map((cle) => this.removeSecure(cle)));
+    return true;
   },
 
   /**
@@ -190,11 +284,8 @@ const secureStorage = {
    */
   async removeSecure(key) {
     await attendreMigration();
-    delete memoire[key];
-    delete aReecrire[key];
-    if (SecureStore) {
-      await SecureStore.deleteItemAsync(key).catch(() => {});
-    }
+    noterRetrait(key);
+    if (SecureStore) await effacerTrousseau(key);
     await AsyncStorage.multiRemove([key, key + EXPIRY_SUFFIX]).catch(() => {});
   },
 
@@ -203,20 +294,16 @@ const secureStorage = {
    */
   async clearAll() {
     await attendreMigration();
-    Object.keys(memoire).forEach((k) => { delete memoire[k]; });
-    Object.keys(aReecrire).forEach((k) => { delete aReecrire[k]; });
+    // SecureStore does not have a "clear all", so remove known keys.
+    // Jetons retirés en premier : un stockage illisible ensuite n'empêche pas
+    // la déconnexion.
+    new Set([...CLES_JETONS, ...Object.keys(memoire)]).forEach(noterRetrait);
+    if (SecureStore) await Promise.all(CLES_JETONS.map(effacerTrousseau));
     // Le marqueur de migration reste : les jetons écrits ensuite ont déjà la
     // bonne accessibilité.
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k !== MARQUEUR_MIGRATION && k !== CLE_REVOCATIONS_PUSH);
     if (keys.length > 0) {
       await AsyncStorage.multiRemove(keys);
-    }
-    if (SecureStore) {
-      // SecureStore does not have a "clear all", so remove known keys
-      const secureKeys = ['accessToken', 'refreshToken'];
-      for (const k of secureKeys) {
-        await SecureStore.deleteItemAsync(k).catch(() => {});
-      }
     }
   },
 };
