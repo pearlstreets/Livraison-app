@@ -128,7 +128,10 @@ export function setOnSessionPurgee(rappel) {
   surSessionPurgee = typeof rappel === 'function' ? rappel : null;
 }
 
-async function purgerSession() {
+// Ferme la session refusée par le serveur. Une connexion faite entre-temps
+// (autre jeton en place) n'est jamais touchée.
+async function purgerSession(jetonRefuse) {
+  if (!(await secureStorage.retirerJetonsRefuses(jetonRefuse).catch(() => false))) return;
   // Session déjà perdue : l'appareil ne peut plus être retiré côté serveur
   // (route authentifiée), le retrait est gardé en attente et rejoué au
   // prochain enregistrement. Import tardif : pushDirect importe api.
@@ -137,12 +140,43 @@ async function purgerSession() {
   } catch {
     // Module indisponible : rien à oublier.
   }
-  await secureStorage.removeSecure('accessToken');
-  await secureStorage.removeSecure('refreshToken');
-  await AsyncStorage.removeItem('userData');
+  await AsyncStorage.removeItem('userData').catch(() => {});
   if (surSessionPurgee) {
     try { surSessionPurgee(); } catch { /* l'écran se mettra à jour au prochain appel */ }
   }
+}
+
+// Session vraiment fermée : seulement un 401 du point de rafraîchissement avec
+// le corps JSON de l'API. Coupure, délai dépassé, 400, 403, 429, 5xx ou page
+// HTML : la session reste et une prochaine requête retentera.
+function estRefusDeSession(erreur) {
+  const corps = erreur?.response?.data;
+  return erreur?.response?.status === 401
+    && !!corps && typeof corps === 'object' && !Array.isArray(corps)
+    && !!(corps.detail || corps.code || corps.message);
+}
+
+// Compte porté par un jeton (contenu lu sans vérification), null si illisible.
+function compteDuJeton(jeton) {
+  try {
+    const partie = String(jeton).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const contenu = JSON.parse(atob(partie + '='.repeat((4 - (partie.length % 4)) % 4)));
+    return contenu.user_id != null ? String(contenu.user_id) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Échange un jeton contre une paire neuve et la range avant de la rendre.
+async function echangerJeton(refreshToken) {
+  // Délai borné : sans lui, un réseau muet bloquait tous les appels en
+  // attente de ce rafraîchissement.
+  const { data } = await axios.post(`${API_BASE}/api/v1/delivery/token/refresh/`, { refresh: refreshToken }, { timeout: 8000 });
+  // Réponse sans jeton (page d'un portail Wi-Fi...) : rien n'est touché.
+  if (!data || typeof data.access !== 'string' || !data.access) throw new Error('Invalid refresh response');
+  const range = await secureStorage.remplacerJetons(refreshToken, data.access, data.refresh);
+  // Déconnexion ou nouvelle connexion pendant l'échange : sa session fait foi.
+  return range ? data.access : null;
 }
 
 // Un seul rafraîchissement à la fois : le serveur fait tourner le jeton de
@@ -157,12 +191,23 @@ export function rafraichirJetons() {
     rafraichissementEnCours = (async () => {
       const refreshToken = await secureStorage.getSecure('refreshToken');
       if (!refreshToken) return null;
-      // Délai borné : sans lui, un réseau muet bloquait tous les appels en
-      // attente de ce rafraîchissement.
-      const { data } = await axios.post(`${API_BASE}/api/v1/delivery/token/refresh/`, { refresh: refreshToken }, { timeout: 8000 });
-      await secureStorage.setSecure('accessToken', data.access);
-      if (data.refresh) await secureStorage.setSecure('refreshToken', data.refresh);
-      return data.access;
+      try {
+        return await echangerJeton(refreshToken);
+      } catch (erreur) {
+        if (!estRefusDeSession(erreur)) throw erreur;
+        // Avant de fermer : un jeton plus récent du même compte a sa chance.
+        const actuel = await secureStorage.getSecure('refreshToken');
+        if (actuel && actuel !== refreshToken && compteDuJeton(actuel) === compteDuJeton(refreshToken)) {
+          try {
+            return await echangerJeton(actuel);
+          } catch (seconde) {
+            if (estRefusDeSession(seconde)) seconde.jetonRefuse = actuel;
+            throw seconde;
+          }
+        }
+        erreur.jetonRefuse = refreshToken;
+        throw erreur;
+      }
     })().finally(() => { rafraichissementEnCours = null; });
   }
   return rafraichissementEnCours;
@@ -186,16 +231,19 @@ api.interceptors.response.use(
       } catch (refreshError) {
         // Réseau coupé (tunnel, zone blanche) ou serveur indisponible : la
         // session reste valable, on ne déconnecte pas le livreur ; la prochaine
-        // requête retentera. Seul un jeton refusé (400/401) ferme la session.
-        const statut = refreshError?.response?.status;
-        if (statut !== 400 && statut !== 401) return Promise.reject(createSafeError(refreshError));
-        await purgerSession();
+        // requête retentera. Seul un jeton refusé (401 de l'API) ferme la session.
+        if (!refreshError?.jetonRefuse) {
+          // Un 4xx du rafraîchissement (pare-feu, trop de requêtes) n'est pas la
+          // réponse de l'appel d'origine : présenté comme une coupure.
+          const statut = refreshError?.response?.status;
+          return Promise.reject(createSafeError(statut >= 500 ? refreshError : null));
+        }
+        await purgerSession(refreshError.jetonRefuse);
         return Promise.reject(createSafeError('Session expired'));
       }
-      if (!access) {
-        await purgerSession();
-        return Promise.reject(createSafeError('Session expired'));
-      }
+      // Aucune session sur ce téléphone (visiteur, déconnexion en cours) :
+      // rien à fermer.
+      if (!access) return Promise.reject(createSafeError(error));
       originalRequest.headers.Authorization = `Bearer ${access}`;
       return api(originalRequest);
     }
