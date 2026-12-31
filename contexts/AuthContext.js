@@ -649,12 +649,31 @@ export function AuthProvider({ children }) {
     return () => setOnSessionPurgee(null);
   }, [logout]);
 
+  // Dès que le serveur accepte le nouveau mot de passe, il refuse les anciens
+  // jetons : la garde est posée avant l'appel, et levée par la reconnexion.
+  const changerMotDePasse = useCallback(async (actuel, nouveau) => {
+    reconnexionRef.current = true;
+    try {
+      return await authService.updatePassword(actuel, nouveau);
+    } catch (e) {
+      reconnexionRef.current = false;
+      // Session refusée pendant l'appel : la fermeture retenue reprend.
+      secureStorage.getSecure('accessToken')
+        .then((jeton) => { if (!jeton) logout(); })
+        .catch(() => {});
+      throw e;
+    }
+  }, [logout]);
+
   // Mot de passe changé depuis le profil : le serveur refuse désormais les
   // jetons d'avant. Nouvelle connexion aussitôt avec le nouveau mot de passe,
   // pour que le livreur reste connecté. Renvoie false si elle échoue.
   const reconnecterApresMotDePasse = useCallback(async (nouveauMotDePasse) => {
     const adresse = String(user?.email || '').trim();
-    if (!adresse) return false;
+    if (!adresse) {
+      reconnexionRef.current = false;
+      return false;
+    }
     // Un appel parti avec l'ancien jeton peut échouer pendant ce temps : sa
     // purge ne doit pas déconnecter le livreur qu'on reconnecte.
     reconnexionRef.current = true;
@@ -871,7 +890,7 @@ export function AuthProvider({ children }) {
   // Valeur du contexte recréée seulement quand une de ses parties change :
   // les écrans abonnés ne se redessinent plus à chaque rendu du fournisseur.
   const value = useMemo(() => ({
-    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, reconnecterApresMotDePasse,
+    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, changerMotDePasse, reconnecterApresMotDePasse,
     warnings, accountActive, rating, totalDeliveries,
     cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
     deliveryHistory, addToHistory, markOrderReported, refreshAll, refreshHistory,
@@ -882,7 +901,7 @@ export function AuthProvider({ children }) {
     isOnline, setIsOnline, setIsOnlineState, activeDelivery, setActiveDelivery, warningsList, ratingsSummary, refreshRatings,
     readOpportunities, markOpportunityRead, getUnreadOpportunitiesCount, setOpportunityIds,
   }), [
-    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, reconnecterApresMotDePasse,
+    bootstrapping, user, login, register, logout, deleteAccount, updateUser, updateDocument, changerMotDePasse, reconnecterApresMotDePasse,
     warnings, accountActive, rating, totalDeliveries,
     cancelOrder, applyCancelResult, weeklyCancels, maxWeeklyCancels, MAX_WEEKLY_CANCELS, reactivateAccount,
     deliveryHistory, addToHistory, markOrderReported, refreshAll, refreshHistory,
