@@ -1,54 +1,15 @@
-import api from './api';
+import api, { rafraichirJetons } from './api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import secureStorage from './secureStorage';
 import { isValidEmail, sanitizeForApi } from '../utils/validation';
-import { arreterSuivi, suiviEnCours } from './positionLivreur';
+import { arreterSuivi } from './positionLivreur';
 import { retirerAppareil } from './pushDirect';
 
-// Session timeout: auto-logout after 30 minutes of inactivity
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
-let sessionTimer = null;
-// Déconnexion de l'interface (logout d'AuthContext), posée par le contexte.
-// Sans elle, la fin de session retirait l'appareil et vidait le stockage mais
-// l'écran restait connecté : plus aucun push, appels en échec.
-let surFinDeSession = null;
-
-function setOnSessionTimeout(rappel) {
-  surFinDeSession = typeof rappel === 'function' ? rappel : null;
-}
-
-// « Rester connecté » (case de l'écran de connexion, cochée par défaut) :
-// ni déconnexion d'inactivité ni plafond de rafraîchissements. Décochée :
-// fin de session à 30 min et session effacée au prochain lancement.
+// « Rester connecté » (case de l'écran de connexion, cochée par défaut).
+// Décochée : session effacée au prochain lancement. Aucune minuterie : la
+// session ne se ferme jamais pendant l'utilisation.
 const CLE_RESTER_CONNECTE = 'resterConnecte';
 let resterConnecte = true;
-
-function resetSessionTimer() {
-  if (resterConnecte) {
-    clearSessionTimer();
-    return;
-  }
-  if (sessionTimer) clearTimeout(sessionTimer);
-  sessionTimer = setTimeout(() => {
-    // Livreur en ligne ou en course : sa position part sans qu'il touche
-    // l'écran. Une déconnexion silencieuse couperait son suivi : on réarme.
-    if (suiviEnCours()) {
-      resetSessionTimer();
-      return;
-    }
-    // Le logout du contexte appelle authService.logout() puis remet user à
-    // null : l'écran de connexion s'affiche.
-    if (surFinDeSession) surFinDeSession();
-    else authService.logout();
-  }, SESSION_TIMEOUT_MS);
-}
-
-function clearSessionTimer() {
-  if (sessionTimer) {
-    clearTimeout(sessionTimer);
-    sessionTimer = null;
-  }
-}
 
 // Seuls ces champs du profil sont gardés en AsyncStorage (non chiffré).
 // Jamais l'IBAN, les documents, le téléphone, l'adresse ni l'e-mail : le profil
@@ -63,10 +24,6 @@ function userReduit(user) {
   });
   return reduit;
 }
-
-// Token rotation: track refresh count to detect abuse
-let refreshCount = 0;
-const MAX_REFRESHES_PER_SESSION = 50;
 
 // Biometric auth placeholder
 // TODO: Implement with expo-local-authentication
@@ -109,14 +66,12 @@ export const authService = {
     });
 
     // Store tokens securely
-    await secureStorage.setSecure('accessToken', data.access_token);
     await secureStorage.setSecure('refreshToken', data.refresh_token);
+    await secureStorage.setSecure('accessToken', data.access_token);
     // Profil réduit seulement (voir CHAMPS_USER_STOCKES).
     const reduit = userReduit(data.user);
     if (reduit) await AsyncStorage.setItem('userData', JSON.stringify(reduit));
 
-    refreshCount = 0;
-    resetSessionTimer();
     return data;
   },
 
@@ -165,8 +120,6 @@ export const authService = {
     }
 
     // Clear ALL sensitive data from storage
-    clearSessionTimer();
-    refreshCount = 0;
     // Plus aucune position envoyée après la déconnexion (tâche d'arrière-plan
     // arrêtée), quel que soit le chemin qui a mené ici.
     arreterSuivi().catch(() => {});
@@ -189,8 +142,6 @@ export const authService = {
     // Après la suppression seulement (le serveur retire déjà les jetons du
     // compte) : si elle échoue, l'appareil reste enregistré.
     await retirerAppareil();
-    clearSessionTimer();
-    refreshCount = 0;
     arreterSuivi().catch(() => {});
     await secureStorage.clearAll();
   },
@@ -203,33 +154,18 @@ export const authService = {
   },
 
   async refreshToken() {
-    // Token rotation guard
-    if (!resterConnecte && refreshCount >= MAX_REFRESHES_PER_SESSION) {
-      await this.logout();
-      throw new Error('Session expired. Please log in again.');
-    }
-
-    const refreshToken = await secureStorage.getSecure('refreshToken');
-    if (!refreshToken) throw new Error('No refresh token');
-
-    const { data } = await api.post('/api/v1/delivery/token/refresh/', { refresh: refreshToken });
-    await secureStorage.setSecure('accessToken', data.access);
-    if (data.refresh) {
-      await secureStorage.setSecure('refreshToken', data.refresh);
-    }
-    refreshCount++;
-    resetSessionTimer();
-    return data;
+    // Même chemin que l'intercepteur : un seul rafraîchissement à la fois.
+    const access = await rafraichirJetons();
+    if (!access) throw new Error('No refresh token');
+    return { access };
   },
 
   async getProfile() {
-    resetSessionTimer();
     const { data } = await api.get('/api/v1/delivery/profile/');
     return data;
   },
 
   async updateProfile(updates) {
-    resetSessionTimer();
     const { data } = await api.put('/api/v1/delivery/profile/', updates);
     return data;
   },
@@ -282,9 +218,4 @@ export const authService = {
     });
     return data;
   },
-
-  // Session management
-  resetSessionTimer,
-  clearSessionTimer,
-  setOnSessionTimeout,
 };

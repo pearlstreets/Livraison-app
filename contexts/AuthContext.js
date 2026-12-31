@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { useLanguage } from './LanguageContext';
 import { isValidEmail } from '../utils/validation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -24,6 +24,24 @@ const AuthContext = createContext(null);
 const CLE_OPPORTUNITES_LUES = 'pearl_opportunites_lues';
 // Notifications déjà ouvertes (le serveur n'a pas d'état « lu »), voir InboxScreen.
 export const CLE_NOTIFICATIONS_LUES = 'pearl_notifications_lues';
+
+// Jetons du téléphone. Lecture refusée (iPhone verrouillé, Keystore occupé) :
+// quelques essais courts, puis l'erreur remonte ; ce n'est pas « déconnecté ».
+const DELAIS_LECTURE_MS = [300, 800, 1500];
+async function sessionPresente(delais = DELAIS_LECTURE_MS) {
+  for (let essai = 0; ; essai++) {
+    try {
+      const jetons = await Promise.all([
+        secureStorage.getSecure('accessToken'),
+        secureStorage.getSecure('refreshToken'),
+      ]);
+      return jetons.some(Boolean);
+    } catch (e) {
+      if (essai >= delais.length) throw e;
+      await new Promise((resolve) => setTimeout(resolve, delais[essai]));
+    }
+  }
+}
 
 // Backend list endpoints answer with several shapes ({results}, {data}, raw array).
 function extractList(resp) {
@@ -392,75 +410,105 @@ export function AuthProvider({ children }) {
   }, [refreshEarnings, refreshWarnings, refreshTickets, refreshOpportunities]);
 
   // Restore an existing session on cold start.
-  // Sans réseau (sous-sol, zone blanche) la session reste valable : le profil
-  // gardé sur le téléphone est affiché et le serveur est relu en arrière-plan,
-  // au lieu de renvoyer le livreur à l'écran de connexion.
+  // Sans réseau, serveur en panne ou trousseau momentanément illisible, la
+  // session reste valable : le profil gardé sur le téléphone est affiché et le
+  // serveur est relu en arrière-plan et au retour au premier plan, au lieu de
+  // renvoyer le livreur à l'écran de connexion.
   const relectureRef = useRef(null);
+  // Change à chaque déconnexion ou connexion : une relecture partie avant ne
+  // rouvre jamais la session.
+  const sessionRef = useRef(0);
+  const connexionRef = useRef(false);
   useEffect(() => {
     let actif = true;
+    let echecs = 0;
+    let relectureDue = false;
+    const session = sessionRef.current;
+    const perimee = () => !actif || session !== sessionRef.current;
     // Seul le profil est attendu avant le premier écran (il décide de
     // l'écran : connexion, statut, accueil). Gains, avertissements, tickets
     // et opportunités sont relus ensuite, sans bloquer l'ouverture (avant le
     // 14/12, 4 à 6 requêtes de plus étaient attendues).
     const relireProfil = async () => {
       const prof = await authService.getProfile();
-      if (!actif) return;
+      if (perimee()) return;
       applyProfile(prof?.data || prof);
       refreshDemarrage().catch(() => {});
     };
+    // Vrai s'il reste une session à ouvrir. « Rester connecté » décoché : la
+    // session ne survit pas à la fermeture de l'app.
+    const sessionAOuvrir = async () => {
+      if (!(await sessionPresente())) return false;
+      if (await authService.chargerResterConnecte()) return true;
+      if (!perimee() && !connexionRef.current) await authService.logout().catch(() => {});
+      return false;
+    };
+    const relire = async () => {
+      if (relectureRef.current) clearTimeout(relectureRef.current);
+      relectureRef.current = null;
+      relectureDue = false;
+      if (perimee()) return;
+      try {
+        if (await sessionAOuvrir()) await relireProfil();
+        else if (!perimee()) setUser(null);
+      } catch (e) {
+        await garderSession();
+      }
+    };
     const relireEnArrierePlan = () => {
-      relectureRef.current = setTimeout(async () => {
-        relectureRef.current = null;
-        if (!actif) return;
-        try {
-          if (!(await secureStorage.getSecure('accessToken'))) return;
-          await relireProfil();
-        } catch (e) {
-          if (actif && e?.isNetworkError) relireEnArrierePlan();
-        }
-      }, 15000);
+      relectureDue = true;
+      echecs += 1;
+      relectureRef.current = setTimeout(relire, Math.min(15000 * echecs, 60000));
+    };
+    // Échec du démarrage : la session n'est perdue que si les jetons ne sont
+    // plus là (retirés après un refus du serveur). Sinon profil gardé.
+    const garderSession = async () => {
+      const lisible = await sessionPresente([]).catch(() => null);
+      if (perimee()) return;
+      if (lisible === false) {
+        setUser(null);
+        return;
+      }
+      const garde = await authService.getStoredUser().catch(() => null);
+      if (perimee()) return;
+      // Trousseau illisible et aucun profil gardé : peut-être personne de
+      // connecté, l'écran de connexion s'affiche mais la relecture continue.
+      if (garde || lisible) {
+        setUser((u) => u || adaptProfile(garde || {}));
+        if (garde?.account_active === false) setAccountActive(false);
+      }
+      relireEnArrierePlan();
     };
     (async () => {
       try {
-        // Lectures locales en parallèle (stockage et trousseau), une seule
-        // lecture du jeton.
-        const [, resterConnecte, jeton] = await Promise.all([
+        // Lectures locales en parallèle (stockage et trousseau).
+        const [, ouvrir] = await Promise.all([
           authService.reduireUserDataStocke(),
-          authService.chargerResterConnecte(),
-          secureStorage.getSecure('accessToken'),
+          sessionAOuvrir(),
         ]);
-        let token = jeton;
-        // « Rester connecté » décoché : la session ne survit pas à la
-        // fermeture de l'app, retour à l'écran de connexion.
-        if (!resterConnecte && token) {
-          await authService.logout().catch(() => {});
-          token = null;
-        }
-        if (token) await relireProfil();
+        if (ouvrir) await relireProfil();
       } catch (e) {
-        if (e?.isNetworkError && (await secureStorage.getSecure('accessToken').catch(() => null))) {
-          const garde = await authService.getStoredUser().catch(() => null);
-          if (garde && actif) {
-            setUser((u) => u || adaptProfile(garde));
-            if (garde.account_active === false) setAccountActive(false);
-            relireEnArrierePlan();
-          }
-        }
-        // Sinon : pas de session valable, l'écran de connexion s'affiche.
+        await garderSession();
       } finally {
         if (actif) setBootstrapping(false);
       }
     })();
+    const abonnement = AppState.addEventListener('change', (etat) => {
+      if (etat === 'active' && relectureDue) relire();
+    });
     return () => {
       actif = false;
+      abonnement.remove();
       if (relectureRef.current) clearTimeout(relectureRef.current);
     };
   }, [applyProfile, refreshDemarrage]);
 
   const login = useCallback(async (email, password) => {
     if (!isValidEmail(String(email || '').trim())) return { ok: false, error: 'invalid_email' };
+    connexionRef.current = true;
     try {
       const res = await authService.login(String(email).trim(), password);
+      sessionRef.current += 1;
       applyProfile(res?.user);
       await refreshDemarrage();
       return { ok: true };
@@ -474,6 +522,8 @@ export function AuthProvider({ children }) {
       // Statut et coupure réseau remontés à l'écran : seul un refus des
       // identifiants compte comme une tentative ratée.
       return { ok: false, error: e?.message || 'login_failed', status: e?.status, network: !!e?.isNetworkError, serverMessage: e?.serverMessage || null, code: e?.code || null };
+    } finally {
+      connexionRef.current = false;
     }
   }, [applyProfile, refreshDemarrage]);
 
@@ -552,6 +602,7 @@ export function AuthProvider({ children }) {
   // Remet à zéro tout l'état du compte (déconnexion, suppression) : aucun
   // chiffre du compte précédent ne reste affiché au compte suivant.
   const viderEtatCompte = useCallback(() => {
+    sessionRef.current += 1;
     setUser(null);
     setWeeklyEarnings([]);
     setVersements([]);
@@ -584,13 +635,6 @@ export function AuthProvider({ children }) {
     viderEtatCompte();
   }, [viderEtatCompte]);
 
-  // Fin de session (30 min) : passe par ce logout pour que l'écran revienne
-  // à la connexion, pas seulement par celui du service.
-  useEffect(() => {
-    authService.setOnSessionTimeout(() => { logout(); });
-    return () => authService.setOnSessionTimeout(null);
-  }, [logout]);
-
   // Session refusée par le serveur (jetons vidés par l'intercepteur) : retour
   // à l'écran de connexion, suivi de position arrêté. Si une nouvelle
   // connexion a déjà reposé un jeton entre-temps, rien n'est touché.
@@ -600,7 +644,7 @@ export function AuthProvider({ children }) {
       if (reconnexionRef.current) return;
       secureStorage.getSecure('accessToken')
         .then((jeton) => { if (!jeton) logout(); })
-        .catch(() => { logout(); });
+        .catch(() => { /* lecture refusée : jamais une déconnexion */ });
     });
     return () => setOnSessionPurgee(null);
   }, [logout]);
