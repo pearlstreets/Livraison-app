@@ -15,6 +15,7 @@ if (!__DEV__) {
 //     <domain includeSubdomains="true">api.pearlstreets.com</domain>
 //   </domain-config>
 // </network-security-config>
+import './utils/evitementClavier';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DefaultTheme, getFocusedRouteNameFromRoute } from '@react-navigation/native';
